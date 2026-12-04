@@ -1,0 +1,97 @@
+name: Repository Hygiene
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  unity-repo-hygiene:
+    name: Unity Meta, JSON & Code Hygiene
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate Unity repository hygiene
+        shell: python3 {0}
+        run: |
+          import json
+          import os
+          import re
+          import sys
+          from pathlib import Path
+
+          errors = []
+
+          # 1. Verify .meta pairing inside Assets/ (ignoring dotfiles like .gitkeep)
+          assets_root = Path("Assets")
+          if not assets_root.is_dir():
+              errors.append("Assets/ directory is missing.")
+          else:
+              for root, dirs, files in os.walk(assets_root):
+                  root_path = Path(root)
+                  # Skip hidden folders
+                  dirs[:] = [d for d in dirs if not d.startswith(".")]
+
+                  for d in dirs:
+                      dir_path = root_path / d
+                      meta_path = Path(f"{dir_path}.meta")
+                      if not meta_path.is_file():
+                          errors.append(f"Missing .meta for directory: {dir_path}")
+
+                  for f in files:
+                      if f.startswith(".") or f.endswith(".meta"):
+                          continue
+                      file_path = root_path / f
+                      meta_path = Path(f"{file_path}.meta")
+                      if not meta_path.is_file():
+                          errors.append(f"Missing .meta for file: {file_path}")
+
+                  for f in files:
+                      if not f.endswith(".meta"):
+                          continue
+                      meta_path = root_path / f
+                      target_path = root_path / f[:-5]
+                      if not target_path.exists():
+                          errors.append(f"Orphaned .meta file: {meta_path}")
+
+          # 2. Validate JSON syntax in .asmdef and Packages/manifest.json
+          json_targets = list(Path("Assets").rglob("*.asmdef"))
+          manifest = Path("Packages/manifest.json")
+          if manifest.is_file():
+              json_targets.append(manifest)
+
+          for jf in json_targets:
+              try:
+                  with jf.open("r", encoding="utf-8-sig") as fp:
+                      json.load(fp)
+              except Exception as exc:
+                  errors.append(f"Invalid JSON in {jf}: {exc}")
+
+          # 3. Disallow FindObjectOfType in Assets/_Project/Scripts (GDD 9.4)
+          scripts_root = Path("Assets/_Project/Scripts")
+          if scripts_root.is_dir():
+              pattern = re.compile(r"\bFindObjectOfType\b")
+              for cs_file in scripts_root.rglob("*.cs"):
+                  content = cs_file.read_text(encoding="utf-8-sig", errors="replace")
+                  if pattern.search(content):
+                      errors.append(f"Forbidden FindObjectOfType usage in {cs_file} (use FindFirstObjectByType or DI/EventBus)")
+
+          # 4. Disallow tracked temporary save/build artifacts
+          forbidden_exts = (".tmp", ".apk", ".aab")
+          for p in Path(".").rglob("*"):
+              if ".git" in p.parts:
+                  continue
+              if p.is_file() and p.suffix.lower() in forbidden_exts:
+                  errors.append(f"Forbidden temporary/build file in repository: {p}")
+
+          if errors:
+              print("Repository hygiene check failed:")
+              for err in errors:
+                  print(f"  - {err}")
+              sys.exit(1)
+
+          print("All Unity repository hygiene checks passed.")
