@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using PixelFrontier.Combat;
 using PixelFrontier.Core;
+using PixelFrontier.Inventory;
 using UnityEngine;
 
 namespace PixelFrontier.World
@@ -9,6 +10,7 @@ namespace PixelFrontier.World
     public sealed class PickupItem : MonoBehaviour, IPoolable
     {
         [Header("Item")]
+        [SerializeField] private ItemDataSO itemData;
         [SerializeField] private string itemId = "wood";
         [SerializeField] private string displayName = "Madera";
         [SerializeField] private int amount = 1;
@@ -132,11 +134,33 @@ namespace PixelFrontier.World
         {
             _collected = true;
 
-            int newTotal = GetSessionCount(itemId) + amount;
-            SessionCounts[itemId] = newTotal;
+            string resolvedId = itemData != null && !string.IsNullOrEmpty(itemData.itemId) ? itemData.itemId : itemId;
+            string resolvedName = itemData != null && !string.IsNullOrEmpty(itemData.displayName) ? itemData.displayName : displayName;
 
-            AddToSaveInventory(itemId, amount);
-            EventBus.Publish(new PickupCollectedEvent(itemId, displayName, amount, newTotal));
+            int newTotal;
+            var inv = PixelFrontier.Inventory.InventoryManager.Instance;
+            if (inv != null)
+            {
+                ItemDataSO resolvedItem = itemData != null ? itemData : inv.ItemDatabase?.GetItemById(resolvedId);
+                if (resolvedItem != null)
+                {
+                    inv.AddItem(resolvedItem, amount);
+                    newTotal = inv.GetItemCount(resolvedItem);
+                }
+                else
+                {
+                    newTotal = GetSessionCount(resolvedId) + amount;
+                    AddToSaveInventory(resolvedId, amount);
+                }
+            }
+            else
+            {
+                newTotal = GetSessionCount(resolvedId) + amount;
+                AddToSaveInventory(resolvedId, amount);
+            }
+
+            SessionCounts[resolvedId] = newTotal;
+            EventBus.Publish(new PickupCollectedEvent(resolvedId, resolvedName, amount, newTotal));
 
             if (ObjectPool.Instance != null)
             {

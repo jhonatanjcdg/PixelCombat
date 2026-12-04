@@ -107,6 +107,7 @@ GameObject:
   - component: {fileID: 5119167820334812692}
   - component: {fileID: 1865833861178497248}
   - component: {fileID: 5290297089827427451}
+  - component: {fileID: 7835048710741827153}
   m_Layer: 9
   m_Name: Player
   m_TagString: Player
@@ -331,3 +332,19 @@ MonoBehaviour:
     m_Bits: 3072
   slashVisual: {fileID: 1215971767901737342}
   slashVisualDuration: 0.12
+--- !u!114 &7835048710741827153
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5548665413757392343}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b74d7b794f65e5b4197e572459e94786, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Player.PlayerInteractor
+  interactRadius: 1.6
+  interactableLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295

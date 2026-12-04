@@ -170,6 +170,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2db04288314de284cae76556b0c01adc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.World.PickupItem
+  itemData: {fileID: 11400000, guid: c24d3925a1d87fc4e86c0094dd14bb92, type: 2}
   itemId: gelatin
   displayName: Gelatina
   amount: 1

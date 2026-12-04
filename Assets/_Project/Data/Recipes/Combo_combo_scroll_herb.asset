@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b62b8bb6c1e2a4a47b7a44503977e7c8, type: 3}
+  m_Name: Combo_combo_scroll_herb
+  m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Crafting.CombinationRecipeSO
+  recipeId: combo_scroll_herb
+  ingredients:
+  - {fileID: 11400000, guid: 8fbdddcbd35828143ac1cfb83ddb000b, type: 2}
+  - {fileID: 11400000, guid: 1506a4acf86bfbd4f9fece2a60c51d3a, type: 2}
+  isOrderSensitive: 0
+  resultItem: {fileID: 11400000, guid: 5193fa5d524c88d43aaac90a5efd32f3, type: 2}
+  resultQuantity: 1
+  baseSuccessRate: 70
+  requiredBookId: 

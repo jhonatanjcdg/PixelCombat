@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 12dbf1ad1308ba847b2b53464c3221be, type: 3}
+  m_Name: Item_minor_health_potion
+  m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Inventory.ItemDataSO
+  itemId: minor_health_potion
+  displayName: "Poci\xF3n de Salud Menor"
+  description: Restaura 35 HP al usarla desde la Hotbar.
+  icon: {fileID: 21300000, guid: 0a2bec74ad3eef04a9936c74939eae40, type: 3}
+  category: 7
+  rarity: 0
+  maxStack: 20
+  sellPrice: 12
+  bonusHP: 0
+  bonusDEF: 0
+  bonusATK: 0
+  bonusMP: 0
+  attackSpeed: 1
+  knockback: 3
+  healAmount: 35
+  unlockedBookId: 

@@ -33,8 +33,19 @@ namespace PixelFrontier.Player
         private readonly Collider2D[] _hitBuffer = new Collider2D[16];
         private readonly HashSet<IDamageable> _damagedThisSwing = new();
 
+        private float _equipmentAttackSpeed;
+        private float _equipmentKnockback;
+
         public bool IsAutoAttackEnabled { get; private set; }
-        public float AttackCooldown => 1.0f / Mathf.Max(0.1f, attackSpeed);
+        public float EffectiveAttackSpeed => _equipmentAttackSpeed > 0f ? _equipmentAttackSpeed : attackSpeed;
+        public float EffectiveKnockback => _equipmentKnockback > 0f ? _equipmentKnockback : knockbackForce;
+        public float AttackCooldown => 1.0f / Mathf.Max(0.1f, EffectiveAttackSpeed);
+
+        public void SetEquipmentCombatModifiers(float weaponAttackSpeed, float weaponKnockback)
+        {
+            _equipmentAttackSpeed = weaponAttackSpeed;
+            _equipmentKnockback = weaponKnockback;
+        }
 
         private void Awake()
         {
@@ -160,7 +171,7 @@ namespace PixelFrontier.Player
                     _stats.Attack,
                     skillMultiplier,
                     facing,
-                    knockbackForce,
+                    EffectiveKnockback,
                     gameObject);
 
                 target.TakeDamage(in damageInfo);

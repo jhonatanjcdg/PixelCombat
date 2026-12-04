@@ -6,13 +6,31 @@ namespace PixelFrontier.UI
     public sealed class TouchControls : MonoBehaviour
     {
         [SerializeField] private PlayerController playerController;
+        [SerializeField] private PlayerInteractor playerInteractor;
         [SerializeField] private TouchHoldButton leftButton;
         [SerializeField] private TouchHoldButton rightButton;
         [SerializeField] private TouchHoldButton attackButton;
         [SerializeField] private TouchHoldButton jumpButton;
+        [SerializeField] private UnityEngine.UI.Button interactButton;
 
         private bool _leftHeld;
         private bool _rightHeld;
+
+        private void Awake()
+        {
+            if (interactButton != null)
+            {
+                interactButton.onClick.AddListener(HandleInteractClicked);
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (interactButton != null)
+            {
+                interactButton.onClick.RemoveListener(HandleInteractClicked);
+            }
+        }
 
         private void OnEnable()
         {
@@ -64,6 +82,14 @@ namespace PixelFrontier.UI
             if (playerController != null)
             {
                 playerController.SetTouchJumpHeld(held);
+            }
+        }
+
+        private void HandleInteractClicked()
+        {
+            if (playerInteractor != null)
+            {
+                playerInteractor.TriggerInteract();
             }
         }
 

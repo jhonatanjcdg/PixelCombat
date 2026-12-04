@@ -74,4 +74,60 @@ namespace PixelFrontier.Combat
             NewTotal = newTotal;
         }
     }
+
+    public readonly struct InventoryChangedEvent : IGameEvent
+    {
+    }
+
+    public readonly struct EquipmentChangedEvent : IGameEvent
+    {
+    }
+
+    public readonly struct ActiveBookChangedEvent : IGameEvent
+    {
+        public string ActiveBookId { get; }
+
+        public ActiveBookChangedEvent(string activeBookId)
+        {
+            ActiveBookId = activeBookId;
+        }
+    }
+
+    public readonly struct CombinationResultEvent : IGameEvent
+    {
+        public bool Success { get; }
+        public string ResultName { get; }
+        public int Quantity { get; }
+        public string Message { get; }
+
+        public CombinationResultEvent(bool success, string resultName, int quantity, string message)
+        {
+            Success = success;
+            ResultName = resultName;
+            Quantity = quantity;
+            Message = message;
+        }
+    }
+
+    public readonly struct SmeltingUpdatedEvent : IGameEvent
+    {
+        public string CompletedItemName { get; }
+
+        public SmeltingUpdatedEvent(string completedItemName = null)
+        {
+            CompletedItemName = completedItemName;
+        }
+    }
+
+    public readonly struct InteractPromptChangedEvent : IGameEvent
+    {
+        public bool IsVisible { get; }
+        public string PromptText { get; }
+
+        public InteractPromptChangedEvent(bool isVisible, string promptText)
+        {
+            IsVisible = isVisible;
+            PromptText = promptText;
+        }
+    }
 }

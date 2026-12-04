@@ -170,6 +170,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2db04288314de284cae76556b0c01adc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.World.PickupItem
+  itemData: {fileID: 11400000, guid: 8196991b07c7ee741b64485e84f1886f, type: 2}
   itemId: wood
   displayName: Madera
   amount: 1

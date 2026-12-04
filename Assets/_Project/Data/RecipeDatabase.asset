@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5897312e507629e419bdce7b8e9200e5, type: 3}
+  m_Name: RecipeDatabase
+  m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Crafting.RecipeDatabaseSO
+  combinationRecipes:
+  - {fileID: 11400000, guid: 79014e5779b519940a54dc279c14b6bd, type: 2}
+  - {fileID: 11400000, guid: d197a984e6fa0bc4baa4ba9930dd3131, type: 2}
+  - {fileID: 11400000, guid: d2ef77f29b7f2454b8a2267e52d715c9, type: 2}
+  - {fileID: 11400000, guid: 327165129a49d4c47964097638ee1cdf, type: 2}
+  - {fileID: 11400000, guid: ca9ea53871814b84eb9f6e3aa922e6f7, type: 2}
+  - {fileID: 11400000, guid: e360471ccb63ec74d8586ef04b8f9d1c, type: 2}
+  - {fileID: 11400000, guid: 4fe18321226bb1940bbebf8880327da5, type: 2}
+  - {fileID: 11400000, guid: a0c25c13420ade1418cd12d5e421a2f2, type: 2}
+  - {fileID: 11400000, guid: a91e100a5ad60b6409c672752674f8e8, type: 2}
+  - {fileID: 11400000, guid: a77b6c0e1a320eb4b907229672bb6371, type: 2}
+  - {fileID: 11400000, guid: 8cde240f579d50846a7c5efc3205d9f6, type: 2}
+  - {fileID: 11400000, guid: d982b4898888d154b93c599cab8cf56d, type: 2}
+  - {fileID: 11400000, guid: 17c9c7088b25071488c360c693f11cb3, type: 2}
+  - {fileID: 11400000, guid: c118296c1a506c64dba3d2e2fdf5db9d, type: 2}
+  - {fileID: 11400000, guid: c70fb8b15c0c2d94e83035ec727d74a8, type: 2}
+  smeltingRecipes:
+  - {fileID: 11400000, guid: 5e03fafd6b357dd4abe60806e81b2ee6, type: 2}
+  - {fileID: 11400000, guid: 1f21394466425584ea2516fc6655fe26, type: 2}

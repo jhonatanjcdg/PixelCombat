@@ -27,14 +27,19 @@ namespace PixelFrontier.Player
         private Vector3 _spawnPosition;
         private PlayerController _controller;
 
+        private int _bonusHP;
+        private int _bonusDEF;
+        private int _bonusATK;
+        private int _bonusMP;
+
         public int CurrentHP { get; private set; }
-        public int MaxHP => maxHP;
+        public int MaxHP => maxHP + _bonusHP;
         public int CurrentMP { get; private set; }
-        public int MaxMP => maxMP;
+        public int MaxMP => maxMP + _bonusMP;
         public float CurrentSP { get; private set; }
         public float MaxSP => maxSP;
-        public int Attack => attack;
-        public int Defense => defense;
+        public int Attack => attack + _bonusATK;
+        public int Defense => defense + _bonusDEF;
         public float KnockbackResist => 0f;
         public bool IsAlive { get; private set; } = true;
         public float TimeSinceLastStaminaSpend { get; private set; }
@@ -54,6 +59,10 @@ namespace PixelFrontier.Player
 
         private void Start()
         {
+            if (PixelFrontier.Inventory.EquipmentManager.Instance != null)
+            {
+                PixelFrontier.Inventory.EquipmentManager.Instance.BindPlayer(this, GetComponent<PlayerCombat>());
+            }
             PublishVitals();
         }
 
@@ -85,14 +94,43 @@ namespace PixelFrontier.Player
 
         public void InitializeVitals()
         {
-            CurrentHP = maxHP;
-            CurrentMP = maxMP;
-            CurrentSP = maxSP;
+            CurrentHP = MaxHP;
+            CurrentMP = MaxMP;
+            CurrentSP = MaxSP;
             IsAlive = true;
             TimeSinceLastStaminaSpend = staminaRegenDelay;
             _invulnerabilityTimer = 0f;
             _respawnTimer = 0f;
             _initialized = true;
+            PublishVitals();
+        }
+
+        public void ApplyEquipmentBonuses(int bonusHp, int bonusDef, int bonusAtk, int bonusMp)
+        {
+            int prevMaxHp = MaxHP;
+            int prevMaxMp = MaxMP;
+
+            _bonusHP = Mathf.Max(0, bonusHp);
+            _bonusDEF = Mathf.Max(0, bonusDef);
+            _bonusATK = Mathf.Max(0, bonusAtk);
+            _bonusMP = Mathf.Max(0, bonusMp);
+
+            if (_initialized)
+            {
+                if (MaxHP > prevMaxHp) CurrentHP = Mathf.Min(MaxHP, CurrentHP + (MaxHP - prevMaxHp));
+                else CurrentHP = Mathf.Min(MaxHP, CurrentHP);
+
+                if (MaxMP > prevMaxMp) CurrentMP = Mathf.Min(MaxMP, CurrentMP + (MaxMP - prevMaxMp));
+                else CurrentMP = Mathf.Min(MaxMP, CurrentMP);
+
+                PublishVitals();
+            }
+        }
+
+        public void Heal(int amount)
+        {
+            if (!IsAlive || amount <= 0) return;
+            CurrentHP = Mathf.Min(MaxHP, CurrentHP + amount);
             PublishVitals();
         }
 
@@ -160,7 +198,7 @@ namespace PixelFrontier.Player
 
             DamageCalculator.CalculationResult calc = DamageCalculator.Calculate(
                 damageInfo.RawAttackerAtk,
-                defense,
+                Defense,
                 damageInfo.SkillMultiplier);
 
             bool killed = ApplyDirectDamage(calc.Damage, calc.IsCritical);
@@ -223,7 +261,7 @@ namespace PixelFrontier.Player
 
         private void PublishVitals()
         {
-            EventBus.Publish(new PlayerVitalsChangedEvent(CurrentHP, maxHP, CurrentMP, maxMP, CurrentSP, maxSP));
+            EventBus.Publish(new PlayerVitalsChangedEvent(CurrentHP, MaxHP, CurrentMP, MaxMP, CurrentSP, maxSP));
         }
     }
 }

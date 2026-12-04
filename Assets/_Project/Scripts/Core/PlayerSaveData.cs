@@ -13,6 +13,21 @@ namespace PixelFrontier.Core
         public int quantity;
     }
 
+    [Serializable]
+    public struct EquippedSlotSaveData
+    {
+        public int slotIndex;
+        public string itemId;
+    }
+
+    [Serializable]
+    public struct SmeltingJobSaveData
+    {
+        public string recipeId;
+        public float remainingSeconds;
+        public float totalSeconds;
+    }
+
     /// <summary>
     /// Root JSON-serializable player progression DTO compatible with UnityEngine.JsonUtility and IL2CPP.
     /// </summary>
@@ -40,6 +55,11 @@ namespace PixelFrontier.Core
         public bool secretWallBroken;
 
         public List<InventorySlotSaveData> inventory = new();
+        public List<InventorySlotSaveData> hotbar = new();
+        public List<InventorySlotSaveData> storageVault = new();
+        public List<EquippedSlotSaveData> equippedItems = new();
+        public List<SmeltingJobSaveData> smeltingQueue = new();
+        public long lastSmeltUtcUnixMs;
         public List<string> discoveredRecipeIds = new();
         public List<string> completedQuestIds = new();
         public List<string> activeQuestIds = new();
@@ -63,6 +83,11 @@ namespace PixelFrontier.Core
                 smelterUnlocked = false,
                 secretWallBroken = false,
                 inventory = new List<InventorySlotSaveData>(),
+                hotbar = new List<InventorySlotSaveData>(),
+                storageVault = new List<InventorySlotSaveData>(),
+                equippedItems = new List<EquippedSlotSaveData>(),
+                smeltingQueue = new List<SmeltingJobSaveData>(),
+                lastSmeltUtcUnixMs = 0,
                 discoveredRecipeIds = new List<string>(),
                 completedQuestIds = new List<string>(),
                 activeQuestIds = new List<string>()

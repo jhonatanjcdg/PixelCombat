@@ -1,5 +1,6 @@
 using PixelFrontier.Combat;
 using PixelFrontier.Core;
+using PixelFrontier.Inventory;
 using PixelFrontier.Player;
 using PixelFrontier.World;
 using TMPro;
@@ -32,11 +33,31 @@ namespace PixelFrontier.UI
         [SerializeField] private TextMeshProUGUI stoneCountText;
         [SerializeField] private TextMeshProUGUI gelatinCountText;
 
+        [Header("Panels & Prompts (Phase 2)")]
+        [SerializeField] private UnityEngine.UI.Button inventoryButton;
+        [SerializeField] private UnityEngine.UI.Button pauseButton;
+        [SerializeField] private GameObject inventoryPanel;
+        [SerializeField] private GameObject pausePanel;
+        [SerializeField] private GameObject interactButtonRoot;
+        [SerializeField] private TextMeshProUGUI interactPromptText;
+
         private void Awake()
         {
             if (autoAttackButton != null)
             {
                 autoAttackButton.onClick.AddListener(HandleAutoAttackClicked);
+            }
+            if (inventoryButton != null)
+            {
+                inventoryButton.onClick.AddListener(ToggleInventoryPanel);
+            }
+            if (pauseButton != null)
+            {
+                pauseButton.onClick.AddListener(TogglePausePanel);
+            }
+            if (interactButtonRoot != null)
+            {
+                interactButtonRoot.SetActive(false);
             }
         }
 
@@ -46,6 +67,14 @@ namespace PixelFrontier.UI
             {
                 autoAttackButton.onClick.RemoveListener(HandleAutoAttackClicked);
             }
+            if (inventoryButton != null)
+            {
+                inventoryButton.onClick.RemoveListener(ToggleInventoryPanel);
+            }
+            if (pauseButton != null)
+            {
+                pauseButton.onClick.RemoveListener(TogglePausePanel);
+            }
         }
 
         private void OnEnable()
@@ -53,6 +82,8 @@ namespace PixelFrontier.UI
             EventBus.Subscribe<PlayerVitalsChangedEvent>(HandleVitalsChanged);
             EventBus.Subscribe<AutoAttackToggledEvent>(HandleAutoAttackToggled);
             EventBus.Subscribe<PickupCollectedEvent>(HandlePickupCollected);
+            EventBus.Subscribe<InventoryChangedEvent>(HandleInventoryChanged);
+            EventBus.Subscribe<InteractPromptChangedEvent>(HandleInteractPromptChanged);
 
             RefreshInitialCounters();
         }
@@ -62,6 +93,8 @@ namespace PixelFrontier.UI
             EventBus.Unsubscribe<PlayerVitalsChangedEvent>(HandleVitalsChanged);
             EventBus.Unsubscribe<AutoAttackToggledEvent>(HandleAutoAttackToggled);
             EventBus.Unsubscribe<PickupCollectedEvent>(HandlePickupCollected);
+            EventBus.Unsubscribe<InventoryChangedEvent>(HandleInventoryChanged);
+            EventBus.Unsubscribe<InteractPromptChangedEvent>(HandleInteractPromptChanged);
         }
 
         private void Start()
@@ -131,6 +164,39 @@ namespace PixelFrontier.UI
             }
         }
 
+        private void HandleInventoryChanged(InventoryChangedEvent evt)
+        {
+            RefreshInitialCounters();
+        }
+
+        private void HandleInteractPromptChanged(InteractPromptChangedEvent evt)
+        {
+            if (interactButtonRoot != null)
+            {
+                interactButtonRoot.SetActive(evt.IsVisible);
+            }
+            if (interactPromptText != null)
+            {
+                interactPromptText.text = evt.PromptText;
+            }
+        }
+
+        private void ToggleInventoryPanel()
+        {
+            if (inventoryPanel != null)
+            {
+                inventoryPanel.SetActive(!inventoryPanel.activeSelf);
+            }
+        }
+
+        private void TogglePausePanel()
+        {
+            if (pausePanel != null)
+            {
+                pausePanel.SetActive(!pausePanel.activeSelf);
+            }
+        }
+
         private void UpdateAutoAttackVisual(bool enabled)
         {
             if (autoAttackBackground != null)
@@ -145,6 +211,15 @@ namespace PixelFrontier.UI
 
         private void RefreshInitialCounters()
         {
+            InventoryManager inv = InventoryManager.Instance;
+            if (inv != null)
+            {
+                if (woodCountText != null) woodCountText.text = inv.GetItemCount("wood").ToString();
+                if (stoneCountText != null) stoneCountText.text = inv.GetItemCount("stone").ToString();
+                if (gelatinCountText != null) gelatinCountText.text = inv.GetItemCount("gelatin").ToString();
+                return;
+            }
+
             if (woodCountText != null) woodCountText.text = PickupItem.GetSessionCount("wood").ToString();
             if (stoneCountText != null) stoneCountText.text = PickupItem.GetSessionCount("stone").ToString();
             if (gelatinCountText != null) gelatinCountText.text = PickupItem.GetSessionCount("gelatin").ToString();

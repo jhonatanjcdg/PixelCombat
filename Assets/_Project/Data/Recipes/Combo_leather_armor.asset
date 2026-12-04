@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b62b8bb6c1e2a4a47b7a44503977e7c8, type: 3}
+  m_Name: Combo_leather_armor
+  m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Crafting.CombinationRecipeSO
+  recipeId: leather_armor
+  ingredients:
+  - {fileID: 11400000, guid: c24d3925a1d87fc4e86c0094dd14bb92, type: 2}
+  - {fileID: 11400000, guid: 8fbdddcbd35828143ac1cfb83ddb000b, type: 2}
+  - {fileID: 11400000, guid: 8196991b07c7ee741b64485e84f1886f, type: 2}
+  isOrderSensitive: 0
+  resultItem: {fileID: 11400000, guid: 70fae3dd9e6c4bc498b9dd9150573fcc, type: 2}
+  resultQuantity: 1
+  baseSuccessRate: 75
+  requiredBookId: 
