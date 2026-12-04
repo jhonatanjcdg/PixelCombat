@@ -1,4 +1,5 @@
 using PixelFrontier.Inventory;
+using PixelFrontier.Player;
 using UnityEngine;
 
 namespace PixelFrontier.Combat
@@ -17,5 +18,12 @@ namespace PixelFrontier.Combat
         public int minDrops = 1;
         public int maxDrops = 2;
         public int goldDrop = 5;
+
+        [Header("Phase 4: Status Effect & Pet Egg")]
+        public bool inflictsStatus;
+        public StatusEffectType statusEffect;
+        [Range(0f, 1f)] public float statusApplyChance = 0.5f;
+        public GameObject eggPickupPrefab;
+        [Range(0f, 1f)] public float eggDropChance = 0.12f;
     }
 }

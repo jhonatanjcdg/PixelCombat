@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a14915a2bb1bff247a48e374776824bc, type: 3}
+  m_Name: pet_bat
+  m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Pets.PetDataSO
+  petId: pet_bat
+  displayName: "Murci\xE9lago"
+  evolvedDisplayName: "Se\xF1or Murci\xE9lago"
+  rarity: 1
+  eggItemId: egg_bat
+  baseSprite: {fileID: 21300000, guid: 4b45ca33f8434fd419dc5d588d438fe8, type: 3}
+  evolvedSprite: {fileID: 21300000, guid: bcf7a3238f104354daaba3c0a5e44dff, type: 3}
+  evolveLevel: 10
+  incubationSeconds: 60
+  baseAttackDamage: 7
+  attackInterval: 1.5
+  attackRange: 3.5
+  followSpeed: 6.5
+  passiveType: 1
+  passiveValue: 1.5

@@ -197,7 +197,13 @@ namespace PixelFrontier.Crafting
                 inventory.AddItem(preview.ResultItem, preview.ResultQuantity);
                 RecordDiscoveredRecipe(preview.Recipe.recipeId);
                 string msg = $"¡Éxito! Creaste {preview.ResultQuantity}x {preview.ResultItem.displayName}.";
-                EventBus.Publish(new CombinationResultEvent(true, preview.ResultItem.displayName, preview.ResultQuantity, msg));
+                EventBus.Publish(new CombinationResultEvent(
+                    true,
+                    preview.ResultItem.displayName,
+                    preview.ResultQuantity,
+                    msg,
+                    preview.ResultItem.itemId,
+                    activeBookId));
                 return new CombinationAttemptResult(true, true, preview.ResultItem, preview.ResultQuantity, clampedRoll, preview.TotalSuccessRate, msg);
             }
             else

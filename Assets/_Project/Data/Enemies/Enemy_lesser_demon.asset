@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 38a7968d886c8cb468821ff3a498555e, type: 3}
+  m_Name: Enemy_lesser_demon
+  m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Combat.EnemyDataSO
+  enemyId: lesser_demon
+  displayName: Demonio Menor
+  prefab: {fileID: 2726538913721223033, guid: 6a88fbd6419a5fd4ca0848cda48f2ffa, type: 3}
+  maxHP: 160
+  defense: 10
+  attackDamage: 32
+  moveSpeed: 3.2
+  dropItem: {fileID: 11400000, guid: 99a27ec373135cd459d74bae27747d2d, type: 2}
+  minDrops: 1
+  maxDrops: 2
+  goldDrop: 5
+  inflictsStatus: 1
+  statusEffect: 3
+  statusApplyChance: 0.65
+  eggPickupPrefab: {fileID: 0}
+  eggDropChance: 0.12

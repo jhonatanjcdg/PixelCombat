@@ -1,6 +1,8 @@
 using PixelFrontier.Core;
 using PixelFrontier.Crafting;
 using PixelFrontier.Inventory;
+using PixelFrontier.Pets;
+using PixelFrontier.Quests;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -13,7 +15,10 @@ namespace PixelFrontier.World
         StorageVault,
         Portal,
         StarterSupplyCrate,
-        PortalAltar
+        PortalAltar,
+        PetHatchery,
+        ChestVault,
+        Merchant
     }
 
     public sealed class InteractableStation : MonoBehaviour, IInteractable
@@ -31,7 +36,17 @@ namespace PixelFrontier.World
 
         private bool _crateOpened;
 
-        public string InteractPrompt => $"[E] {stationTitle}";
+        public string InteractPrompt
+        {
+            get
+            {
+                if (stationKind == StationKind.SmeltingFurnace && IsSmelterLocked())
+                {
+                    return "Horno bloqueado (Completa Misión 3)";
+                }
+                return $"[E] {stationTitle}";
+            }
+        }
         public Transform Transform => transform;
 
         public void Configure(StationKind kind, string title, string sceneTarget = null, GameObject panel = null)
@@ -47,10 +62,19 @@ namespace PixelFrontier.World
             switch (stationKind)
             {
                 case StationKind.CombinationTable:
-                case StationKind.SmeltingFurnace:
                 case StationKind.StorageVault:
                 case StationKind.PortalAltar:
+                case StationKind.PetHatchery:
+                case StationKind.ChestVault:
+                case StationKind.Merchant:
                     if (panelToOpen != null)
+                    {
+                        panelToOpen.SetActive(true);
+                    }
+                    break;
+
+                case StationKind.SmeltingFurnace:
+                    if (!IsSmelterLocked() && panelToOpen != null)
                     {
                         panelToOpen.SetActive(true);
                     }
@@ -64,6 +88,13 @@ namespace PixelFrontier.World
                     GrantStarterSupplies();
                     break;
             }
+        }
+
+        private static bool IsSmelterLocked()
+        {
+            if (QuestManager.Instance == null) return false;
+            PlayerSaveData save = GameManager.Instance != null ? GameManager.Instance.CurrentSaveData : null;
+            return save != null && !save.smelterUnlocked;
         }
 
         private void PersistAndLoadTargetScene()
@@ -81,6 +112,14 @@ namespace PixelFrontier.World
                 if (SmeltingSystem.Instance != null && GameManager.Instance.CurrentSaveData != null)
                 {
                     SmeltingSystem.Instance.SaveToPlayerData(GameManager.Instance.CurrentSaveData);
+                }
+                if (PetHatchery.Instance != null && GameManager.Instance.CurrentSaveData != null)
+                {
+                    PetHatchery.Instance.SaveToPlayerData(GameManager.Instance.CurrentSaveData);
+                }
+                if (QuestManager.Instance != null && GameManager.Instance.CurrentSaveData != null)
+                {
+                    QuestManager.Instance.SaveToPlayerData(GameManager.Instance.CurrentSaveData);
                 }
                 if (GameManager.Instance.CurrentSaveData != null)
                 {

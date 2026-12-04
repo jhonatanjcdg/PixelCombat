@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0a8f8fecbf957a4499d5077e38e0403a, type: 3}
+  m_Name: Catalog_SurvivalTokens
+  m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Inventory.MerchantCatalogSO
+  merchantTitle: Mercader de Supervivencia (Tokens)
+  currencyType: 1
+  allowSellBackpack: 0
+  offers:
+  - item: {fileID: 11400000, guid: cf5c421aa7c5f9c4db99fda75c229817, type: 2}
+    price: 3
+    quantity: 2
+  - item: {fileID: 11400000, guid: fb7ff42462c7f3b4a8315d1e95d6d4d9, type: 2}
+    price: 5
+    quantity: 1
+  - item: {fileID: 11400000, guid: 98a8953a5a541d741ab6eec435d3c33c, type: 2}
+    price: 15
+    quantity: 1
+  - item: {fileID: 11400000, guid: a73b4756ad4da8e47bd6d398813cdcc7, type: 2}
+    price: 15
+    quantity: 1
+  - item: {fileID: 11400000, guid: cd24085a7fbe1e147b503befc4f0dea5, type: 2}
+    price: 20
+    quantity: 1
+  - item: {fileID: 11400000, guid: 8d385115fcbf17545a3b8f49ed6f4b9a, type: 2}
+    price: 20
+    quantity: 1
+  - item: {fileID: 11400000, guid: ddd1c11505bd13f4eb43bda0187e2e0a, type: 2}
+    price: 25
+    quantity: 1
+  - item: {fileID: 11400000, guid: a55c2039044189341bd390c04dd6dc59, type: 2}
+    price: 30
+    quantity: 1
+  - item: {fileID: 11400000, guid: 13653d499404a6a47944620f4fae071b, type: 2}
+    price: 50
+    quantity: 1

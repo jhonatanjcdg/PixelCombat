@@ -24,6 +24,7 @@ namespace PixelFrontier.Player
 
         private Rigidbody2D _rb;
         private PlayerStats _stats;
+        private StatusEffectHandler _statusHandler;
 
         private InputAction _moveAction;
         private InputAction _jumpAction;
@@ -53,6 +54,7 @@ namespace PixelFrontier.Player
             _rb.gravityScale = 3.0f;
 
             _stats = GetComponent<PlayerStats>();
+            _statusHandler = GetComponent<StatusEffectHandler>();
             if (spriteRenderer == null)
             {
                 spriteRenderer = GetComponentInChildren<SpriteRenderer>();
@@ -185,7 +187,8 @@ namespace PixelFrontier.Player
                 _isGrounded = false;
             }
 
-            _rb.linearVelocity = new Vector2(inputX * moveSpeed, targetVy);
+            float speedMult = _statusHandler != null ? _statusHandler.MoveSpeedMultiplier : 1f;
+            _rb.linearVelocity = new Vector2(inputX * moveSpeed * speedMult, targetVy);
         }
 
         private float GetHorizontalInput()

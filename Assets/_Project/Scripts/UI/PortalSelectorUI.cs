@@ -1,6 +1,8 @@
 using PixelFrontier.Core;
 using PixelFrontier.Crafting;
 using PixelFrontier.Inventory;
+using PixelFrontier.Pets;
+using PixelFrontier.Quests;
 using PixelFrontier.World;
 using TMPro;
 using UnityEngine;
@@ -93,6 +95,8 @@ namespace PixelFrontier.UI
                     InventoryManager.Instance?.SaveToPlayerData(save);
                     EquipmentManager.Instance?.SaveToPlayerData(save);
                     SmeltingSystem.Instance?.SaveToPlayerData(save);
+                    PetHatchery.Instance?.SaveToPlayerData(save);
+                    QuestManager.Instance?.SaveToPlayerData(save);
                     save.lastSceneName = _selectedWorld.sceneName;
                 }
                 GameManager.Instance.SaveGame();

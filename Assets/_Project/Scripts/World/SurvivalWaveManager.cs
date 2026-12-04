@@ -13,7 +13,12 @@ namespace PixelFrontier.World
         [SerializeField] private GameObject[] nightEnemyPrefabs;
         [SerializeField] private GameObject[] dayResourcePrefabs;
 
+        [Header("Phase 4: Night Boss every 6 days")]
+        [SerializeField] private int nightBossIntervalDays = 6;
+        [SerializeField] private GameObject nightBossPrefab;
+
         private float _spawnTimer;
+        private bool _bossSpawnedThisNight;
 
         private void OnEnable()
         {
@@ -63,6 +68,7 @@ namespace PixelFrontier.World
             }
 
             int tokens = GameManager.Instance?.CurrentSaveData?.survivalTokens ?? tokensPerNight;
+            EventBus.Publish(new SurvivalNightCompletedEvent(survivedDay));
             EventBus.Publish(new DayNightChangedEvent(
                 dayNightCycle != null ? dayNightCycle.DayNumber : survivedDay + 1,
                 false,
@@ -70,15 +76,53 @@ namespace PixelFrontier.World
                 tokens));
         }
 
+        public bool ShouldSpawnNightBoss(int dayNumber)
+        {
+            return dayNumber > 0 && nightBossIntervalDays > 0 && (dayNumber % nightBossIntervalDays) == 0;
+        }
+
+        public void InitializeForTests(DayNightCycle cycle, GameObject bossPrefab, int intervalDays = 6)
+        {
+            dayNightCycle = cycle;
+            nightBossPrefab = bossPrefab;
+            nightBossIntervalDays = intervalDays;
+            _bossSpawnedThisNight = false;
+        }
+
+        public GameObject TrySpawnNightBossForDay(int dayNumber)
+        {
+            if (_bossSpawnedThisNight || !ShouldSpawnNightBoss(dayNumber) || nightBossPrefab == null)
+            {
+                return null;
+            }
+
+            _bossSpawnedThisNight = true;
+            return Instantiate(nightBossPrefab, new Vector3(spawnEdgeOffsetX * 0.75f, 0.1f, 0f), Quaternion.identity);
+        }
+
+        [ContextMenu("Debug: Spawn Night Boss Now")]
+        public void DebugSpawnNightBossNow()
+        {
+            if (nightBossPrefab != null)
+            {
+                Instantiate(nightBossPrefab, new Vector3(8.5f, 0.1f, 0f), Quaternion.identity);
+            }
+        }
+
         private void HandlePhaseChanged(bool isNight)
         {
             if (!isNight)
             {
+                _bossSpawnedThisNight = false;
                 SpawnDayResources();
             }
             else
             {
                 _spawnTimer = 1.0f;
+                if (dayNightCycle != null)
+                {
+                    TrySpawnNightBossForDay(dayNightCycle.DayNumber);
+                }
             }
         }
 

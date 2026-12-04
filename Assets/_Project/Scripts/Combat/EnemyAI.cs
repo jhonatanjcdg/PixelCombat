@@ -1,4 +1,5 @@
 using PixelFrontier.Core;
+using PixelFrontier.Player;
 using PixelFrontier.World;
 using UnityEngine;
 
@@ -24,11 +25,19 @@ namespace PixelFrontier.Combat
         [SerializeField] private float hurtStunDuration = 0.22f;
 
         [Header("Visuals & Drops")]
+        [SerializeField] private string enemyId = "slime";
         [SerializeField] private SpriteRenderer spriteRenderer;
         [SerializeField] private WorldHealthBar healthBar;
         [SerializeField] private GameObject pickupPrefab;
         [SerializeField] private int minDrops = 1;
         [SerializeField] private int maxDrops = 2;
+
+        [Header("Status Effect & Pet Egg (Phase 4)")]
+        [SerializeField] private bool inflictsStatus;
+        [SerializeField] private StatusEffectType statusEffectToInflict;
+        [SerializeField] [Range(0f, 1f)] private float statusApplyChance = 0.5f;
+        [SerializeField] private GameObject eggPickupPrefab;
+        [SerializeField] [Range(0f, 1f)] private float eggDropChance = 0.12f;
 
         private Rigidbody2D _rb;
         private Transform _playerTransform;
@@ -202,29 +211,51 @@ namespace PixelFrontier.Combat
             float hitDir = Mathf.Abs(dx) > 0.01f ? Mathf.Sign(dx) : _patrolDirection;
             var info = new DamageInfo(attackDamage, 1f, hitDir, knockbackForce, gameObject);
             _playerDamageable.TakeDamage(in info);
+
+            if (inflictsStatus && _playerTransform != null && Random.value <= statusApplyChance)
+            {
+                if (_playerTransform.TryGetComponent(out StatusEffectHandler handler))
+                {
+                    handler.ApplyEffect(statusEffectToInflict);
+                }
+            }
         }
 
         private void Die()
         {
             SpawnDrops();
+            EventBus.Publish(new EnemyKilledEvent(enemyId, false));
             gameObject.SetActive(false);
         }
 
         private void SpawnDrops()
         {
-            if (pickupPrefab == null || ObjectPool.Instance == null)
+            if (ObjectPool.Instance == null)
             {
                 return;
             }
 
-            int dropCount = Random.Range(minDrops, maxDrops + 1);
-            for (int i = 0; i < dropCount; i++)
+            if (pickupPrefab != null)
             {
-                Vector3 spawnPos = transform.position + new Vector3(Random.Range(-0.25f, 0.25f), 0.5f, 0f);
-                GameObject drop = ObjectPool.Instance.Spawn(pickupPrefab, spawnPos, Quaternion.identity);
-                if (drop != null && drop.TryGetComponent(out PickupItem pickup))
+                int dropCount = Random.Range(minDrops, maxDrops + 1);
+                for (int i = 0; i < dropCount; i++)
                 {
-                    pickup.Launch(new Vector2(Random.Range(-2.2f, 2.2f), Random.Range(3.2f, 4.8f)));
+                    Vector3 spawnPos = transform.position + new Vector3(Random.Range(-0.25f, 0.25f), 0.5f, 0f);
+                    GameObject drop = ObjectPool.Instance.Spawn(pickupPrefab, spawnPos, Quaternion.identity);
+                    if (drop != null && drop.TryGetComponent(out PickupItem pickup))
+                    {
+                        pickup.Launch(new Vector2(Random.Range(-2.2f, 2.2f), Random.Range(3.2f, 4.8f)));
+                    }
+                }
+            }
+
+            if (eggPickupPrefab != null && Random.value <= eggDropChance)
+            {
+                Vector3 eggPos = transform.position + new Vector3(0f, 0.7f, 0f);
+                GameObject eggDrop = ObjectPool.Instance.Spawn(eggPickupPrefab, eggPos, Quaternion.identity);
+                if (eggDrop != null && eggDrop.TryGetComponent(out PickupItem eggPickup))
+                {
+                    eggPickup.Launch(new Vector2(Random.Range(-1.5f, 1.5f), 4.6f));
                 }
             }
         }

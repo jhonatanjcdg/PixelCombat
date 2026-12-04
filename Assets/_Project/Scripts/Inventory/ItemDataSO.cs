@@ -1,3 +1,4 @@
+using PixelFrontier.Player;
 using UnityEngine;
 
 namespace PixelFrontier.Inventory
@@ -48,10 +49,18 @@ namespace PixelFrontier.Inventory
         public int bonusMP;
         public float attackSpeed = 1.0f;
         public float knockback = 3.0f;
+        public StatusEffectMask grantsImmunityMask = StatusEffectMask.None;
 
-        [Header("Consumable / Book")]
+        [Header("Consumable / Book / Egg")]
         public int healAmount;
+        public float restoreStaminaAmount;
+        public StatusEffectMask curesStatusMask = StatusEffectMask.None;
         public string unlockedBookId;
+        public string petId;
+
+        [Header("Upgrade Card")]
+        public int cardBonusATK;
+        public int cardBonusDEF;
 
         public bool IsEquippable =>
             category == ItemCategory.Weapon ||

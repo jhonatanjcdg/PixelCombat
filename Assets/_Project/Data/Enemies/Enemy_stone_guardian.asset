@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 38a7968d886c8cb468821ff3a498555e, type: 3}
+  m_Name: Enemy_stone_guardian
+  m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Combat.EnemyDataSO
+  enemyId: stone_guardian
+  displayName: "Guardi\xE1n de Piedra"
+  prefab: {fileID: 1971188694375652264, guid: c76ed304a291e474db6baf39372dcd50, type: 3}
+  maxHP: 140
+  defense: 10
+  attackDamage: 28
+  moveSpeed: 2
+  dropItem: {fileID: 11400000, guid: 69bee6590192f884fbb2205f80fd0ac5, type: 2}
+  minDrops: 1
+  maxDrops: 2
+  goldDrop: 5
+  inflictsStatus: 1
+  statusEffect: 1
+  statusApplyChance: 0.65
+  eggPickupPrefab: {fileID: 0}
+  eggDropChance: 0.12

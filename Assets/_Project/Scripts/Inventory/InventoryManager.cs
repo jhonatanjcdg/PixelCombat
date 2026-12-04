@@ -307,23 +307,35 @@ namespace PixelFrontier.Inventory
             InventorySlot slot = _hotbar[hotbarIndex];
             if (slot.IsEmpty) return false;
 
-            if (slot.item.category == ItemCategory.Consumable && slot.item.healAmount > 0)
+            if (slot.item.category == ItemCategory.Consumable &&
+                (slot.item.healAmount > 0 || slot.item.restoreStaminaAmount > 0f || slot.item.curesStatusMask != StatusEffectMask.None))
             {
                 if (playerStats == null || !playerStats.IsAlive)
                 {
-                    statusMessage = "No puedes curarte ahora.";
+                    statusMessage = "No puedes usar consumibles ahora.";
                     return false;
                 }
 
-                if (playerStats.CurrentHP >= playerStats.MaxHP)
+                StatusEffectHandler statusHandler = playerStats.GetComponent<StatusEffectHandler>();
+                int curedCount = (statusHandler != null && slot.item.curesStatusMask != StatusEffectMask.None)
+                    ? statusHandler.CureEffects(slot.item.curesStatusMask)
+                    : 0;
+                bool healed = slot.item.healAmount > 0 && playerStats.CurrentHP < playerStats.MaxHP;
+                bool staminaRestored = slot.item.restoreStaminaAmount > 0f && playerStats.CurrentSP < playerStats.MaxSP;
+
+                if (!healed && !staminaRestored && curedCount == 0)
                 {
-                    statusMessage = "HP ya está al máximo.";
+                    statusMessage = "No es necesario usar esto ahora.";
                     return false;
                 }
 
-                playerStats.Heal(slot.item.healAmount);
+                if (healed) playerStats.Heal(slot.item.healAmount);
+                if (staminaRestored) playerStats.RestoreStamina(slot.item.restoreStaminaAmount);
+
                 RemoveFromSlot(InventoryContainerType.Hotbar, hotbarIndex, 1);
-                statusMessage = $"+{slot.item.healAmount} HP ({slot.item.displayName})";
+                statusMessage = curedCount > 0
+                    ? $"Curado estado ({slot.item.displayName})"
+                    : $"Usado: {slot.item.displayName}";
                 return true;
             }
 

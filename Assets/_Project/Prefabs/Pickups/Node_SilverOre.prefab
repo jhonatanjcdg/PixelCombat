@@ -1,0 +1,83 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &3651573587507226726
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 165494161950304968, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
+      propertyPath: maxHP
+      value: 55
+      objectReference: {fileID: 0}
+    - target: {fileID: 165494161950304968, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
+      propertyPath: nodeName
+      value: SilverOre
+      objectReference: {fileID: 0}
+    - target: {fileID: 165494161950304968, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
+      propertyPath: pickupPrefab
+      value: 
+      objectReference: {fileID: 8561417613383109687, guid: 07256b2e88e99b4418d3d81341699a55, type: 3}
+    - target: {fileID: 537916368840291075, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
+      propertyPath: m_Name
+      value: Node_SilverOre
+      objectReference: {fileID: 0}
+    - target: {fileID: 7085379915935905324, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7085379915935905324, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7085379915935905324, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7085379915935905324, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 7085379915935905324, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7085379915935905324, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7085379915935905324, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7085379915935905324, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7085379915935905324, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7085379915935905324, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7188776466359796363, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
+      propertyPath: m_Sprite
+      value: 
+      objectReference: {fileID: 21300000, guid: 18257ad6f8de208419b19e1f1663b838, type: 3}
+    - target: {fileID: 9160103614443035373, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
+      propertyPath: m_SpriteTilingProperty.pivot.y
+      value: 0.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 9160103614443035373, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
+      propertyPath: m_SpriteTilingProperty.oldSize.x
+      value: 1.25
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}

@@ -31,6 +31,13 @@ namespace PixelFrontier.Player
         private int _bonusDEF;
         private int _bonusATK;
         private int _bonusMP;
+        private int _cardBonusATK;
+        private int _cardBonusDEF;
+        private int _petBonusATK;
+        private int _petBonusDEF;
+        private float _petMpRegenPerSecond;
+        private float _mpRegenAccumulator;
+        private StatusEffectHandler _statusHandler;
 
         public int CurrentHP { get; private set; }
         public int MaxHP => maxHP + _bonusHP;
@@ -38,8 +45,16 @@ namespace PixelFrontier.Player
         public int MaxMP => maxMP + _bonusMP;
         public float CurrentSP { get; private set; }
         public float MaxSP => maxSP;
-        public int Attack => attack + _bonusATK;
-        public int Defense => defense + _bonusDEF;
+        public int Attack => attack + _bonusATK + _cardBonusATK + _petBonusATK;
+        public int Defense
+        {
+            get
+            {
+                int rawDef = defense + _bonusDEF + _cardBonusDEF + _petBonusDEF;
+                float mult = _statusHandler != null ? _statusHandler.DefenseMultiplier : 1f;
+                return Mathf.Max(0, Mathf.RoundToInt(rawDef * mult));
+            }
+        }
         public float KnockbackResist => 0f;
         public bool IsAlive { get; private set; } = true;
         public float TimeSinceLastStaminaSpend { get; private set; }
@@ -50,6 +65,7 @@ namespace PixelFrontier.Player
         private void Awake()
         {
             _controller = GetComponent<PlayerController>();
+            _statusHandler = GetComponent<StatusEffectHandler>();
             _spawnPosition = transform.position;
             if (!_initialized)
             {
@@ -98,6 +114,7 @@ namespace PixelFrontier.Player
             }
 
             TickStaminaRegen(dt);
+            TickManaRegen(dt);
         }
 
         public void InitializeVitals()
@@ -131,6 +148,50 @@ namespace PixelFrontier.Player
                 if (MaxMP > prevMaxMp) CurrentMP = Mathf.Min(MaxMP, CurrentMP + (MaxMP - prevMaxMp));
                 else CurrentMP = Mathf.Min(MaxMP, CurrentMP);
 
+                PublishVitals();
+            }
+        }
+
+        public void ApplyCardBonuses(int bonusAtk, int bonusDef)
+        {
+            _cardBonusATK = Mathf.Max(0, bonusAtk);
+            _cardBonusDEF = Mathf.Max(0, bonusDef);
+            PublishVitals();
+        }
+
+        public void ApplyPetBonuses(int bonusAtk, int bonusDef, float mpRegenPerSecond)
+        {
+            _petBonusATK = Mathf.Max(0, bonusAtk);
+            _petBonusDEF = Mathf.Max(0, bonusDef);
+            _petMpRegenPerSecond = Mathf.Max(0f, mpRegenPerSecond);
+            PublishVitals();
+        }
+
+        public void BindStatusHandler(StatusEffectHandler handler)
+        {
+            _statusHandler = handler;
+        }
+
+        public void RestoreStamina(float amount)
+        {
+            if (!IsAlive || amount <= 0f) return;
+            CurrentSP = Mathf.Min(maxSP, CurrentSP + amount);
+            PublishVitals();
+        }
+
+        private void TickManaRegen(float deltaTime)
+        {
+            if (_petMpRegenPerSecond <= 0f || !IsAlive || CurrentMP >= MaxMP || deltaTime <= 0f)
+            {
+                return;
+            }
+
+            _mpRegenAccumulator += _petMpRegenPerSecond * deltaTime;
+            int wholeMp = Mathf.FloorToInt(_mpRegenAccumulator);
+            if (wholeMp > 0)
+            {
+                _mpRegenAccumulator -= wholeMp;
+                CurrentMP = Mathf.Min(MaxMP, CurrentMP + wholeMp);
                 PublishVitals();
             }
         }
@@ -173,6 +234,11 @@ namespace PixelFrontier.Player
             }
 
             if (!IsAlive || deltaTime <= 0f)
+            {
+                return;
+            }
+
+            if (_statusHandler != null && _statusHandler.IsStaminaRegenBlocked)
             {
                 return;
             }

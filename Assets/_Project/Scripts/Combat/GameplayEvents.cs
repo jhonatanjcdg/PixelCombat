@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using PixelFrontier.Core;
+using PixelFrontier.Player;
 using UnityEngine;
 
 namespace PixelFrontier.Combat
@@ -99,13 +101,23 @@ namespace PixelFrontier.Combat
         public string ResultName { get; }
         public int Quantity { get; }
         public string Message { get; }
+        public string ResultItemId { get; }
+        public string UsedBookId { get; }
 
-        public CombinationResultEvent(bool success, string resultName, int quantity, string message)
+        public CombinationResultEvent(
+            bool success,
+            string resultName,
+            int quantity,
+            string message,
+            string resultItemId = null,
+            string usedBookId = null)
         {
             Success = success;
             ResultName = resultName;
             Quantity = quantity;
             Message = message;
+            ResultItemId = resultItemId;
+            UsedBookId = usedBookId;
         }
     }
 
@@ -174,6 +186,118 @@ namespace PixelFrontier.Combat
             IsNight = isNight;
             RemainingSeconds = remainingSeconds;
             SurvivalTokens = survivalTokens;
+        }
+    }
+
+    // --- Phase 4 Events ---
+
+    public readonly struct StatusEffectSnapshot
+    {
+        public StatusEffectType Type { get; }
+        public float RemainingSeconds { get; }
+
+        public StatusEffectSnapshot(StatusEffectType type, float remainingSeconds)
+        {
+            Type = type;
+            RemainingSeconds = remainingSeconds;
+        }
+    }
+
+    public readonly struct StatusEffectsChangedEvent : IGameEvent
+    {
+        public IReadOnlyList<StatusEffectSnapshot> ActiveEffects { get; }
+
+        public StatusEffectsChangedEvent(IReadOnlyList<StatusEffectSnapshot> activeEffects)
+        {
+            ActiveEffects = activeEffects;
+        }
+    }
+
+    public readonly struct HatcheryUpdatedEvent : IGameEvent
+    {
+    }
+
+    public readonly struct ActivePetChangedEvent : IGameEvent
+    {
+        public string PetId { get; }
+        public string PetName { get; }
+        public int Level { get; }
+        public bool IsEvolved { get; }
+
+        public ActivePetChangedEvent(string petId, string petName, int level, bool isEvolved)
+        {
+            PetId = petId;
+            PetName = petName;
+            Level = level;
+            IsEvolved = isEvolved;
+        }
+    }
+
+    public readonly struct ResourceHarvestedEvent : IGameEvent
+    {
+        public string NodeName { get; }
+        public string DropItemId { get; }
+
+        public ResourceHarvestedEvent(string nodeName, string dropItemId)
+        {
+            NodeName = nodeName;
+            DropItemId = dropItemId;
+        }
+    }
+
+    public readonly struct EnemyKilledEvent : IGameEvent
+    {
+        public string EnemyId { get; }
+        public bool IsBoss { get; }
+
+        public EnemyKilledEvent(string enemyId, bool isBoss = false)
+        {
+            EnemyId = enemyId;
+            IsBoss = isBoss;
+        }
+    }
+
+    public readonly struct TrapPlacedEvent : IGameEvent
+    {
+        public string TrapItemId { get; }
+
+        public TrapPlacedEvent(string trapItemId)
+        {
+            TrapItemId = trapItemId;
+        }
+    }
+
+    public readonly struct SurvivalNightCompletedEvent : IGameEvent
+    {
+        public int SurvivedDay { get; }
+
+        public SurvivalNightCompletedEvent(int survivedDay)
+        {
+            SurvivedDay = survivedDay;
+        }
+    }
+
+    public readonly struct QuestsUpdatedEvent : IGameEvent
+    {
+        public string NotificationMessage { get; }
+
+        public QuestsUpdatedEvent(string notificationMessage = null)
+        {
+            NotificationMessage = notificationMessage;
+        }
+    }
+
+    public readonly struct EconomyChangedEvent : IGameEvent
+    {
+        public int Gold { get; }
+        public int SurvivalTokens { get; }
+        public int Gems { get; }
+
+        public EconomyChangedEvent(int gold, int survivalTokens, int gems)
+        {
+            Gold = gold;
+            SurvivalTokens = survivalTokens;
+            Gems = gems;
         }
     }
 }

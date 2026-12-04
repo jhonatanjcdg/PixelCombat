@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0a8f8fecbf957a4499d5077e38e0403a, type: 3}
+  m_Name: Catalog_GeneralGold
+  m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Inventory.MerchantCatalogSO
+  merchantTitle: Mercader General (Oro)
+  currencyType: 0
+  allowSellBackpack: 1
+  offers:
+  - item: {fileID: 11400000, guid: d30bd518ee1446a408db22537ce7148c, type: 2}
+    price: 25
+    quantity: 1
+  - item: {fileID: 11400000, guid: 7ac8d7a04de59ec49b85e39894b3c561, type: 2}
+    price: 35
+    quantity: 1
+  - item: {fileID: 11400000, guid: e3dfecc5e530e5b4b8dc400b9992f035, type: 2}
+    price: 35
+    quantity: 1
+  - item: {fileID: 11400000, guid: 123f42b2ca3c6764d933e80906efb55b, type: 2}
+    price: 35
+    quantity: 1
+  - item: {fileID: 11400000, guid: eb9b68b8a1587894d9c15ef591e023e9, type: 2}
+    price: 35
+    quantity: 1
+  - item: {fileID: 11400000, guid: 5193fa5d524c88d43aaac90a5efd32f3, type: 2}
+    price: 60
+    quantity: 1
+  - item: {fileID: 11400000, guid: dfcc18c7d4320ca46bf9f2a07371c997, type: 2}
+    price: 20
+    quantity: 2
+  - item: {fileID: 11400000, guid: 152c0913f1826ce40af1049feeed03c6, type: 2}
+    price: 150
+    quantity: 1
+  - item: {fileID: 11400000, guid: cce0a4d9034152444885c43af2810f09, type: 2}
+    price: 250
+    quantity: 1

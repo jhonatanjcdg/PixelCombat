@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 12dbf1ad1308ba847b2b53464c3221be, type: 3}
+  m_Name: Item_egg_slime
+  m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Inventory.ItemDataSO
+  itemId: egg_slime
+  displayName: Huevo de Slime
+  description: "Inc\xFAbalo en el Pueblo para obtener un Slime Beb\xE9."
+  icon: {fileID: 21300000, guid: 7d62b5b369101e440a07d19a1f65d3e9, type: 3}
+  category: 9
+  rarity: 0
+  maxStack: 99
+  sellPrice: 35
+  bonusHP: 0
+  bonusDEF: 0
+  bonusATK: 0
+  bonusMP: 0
+  attackSpeed: 1
+  knockback: 3
+  grantsImmunityMask: 0
+  healAmount: 0
+  restoreStaminaAmount: 0
+  curesStatusMask: 0
+  unlockedBookId: 
+  petId: pet_slime
+  cardBonusATK: 0
+  cardBonusDEF: 0

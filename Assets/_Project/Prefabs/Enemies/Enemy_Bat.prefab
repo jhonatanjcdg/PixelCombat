@@ -192,8 +192,14 @@ MonoBehaviour:
   attackRange: 1.1
   attackCooldown: 1.15
   hurtStunDuration: 0.22
+  enemyId: bat
   spriteRenderer: {fileID: 7249541518289786519}
   healthBar: {fileID: 0}
   pickupPrefab: {fileID: 4993512720091260731, guid: 70388df463d60a141b0a0199fe4e1c3b, type: 3}
   minDrops: 1
   maxDrops: 2
+  inflictsStatus: 0
+  statusEffectToInflict: 0
+  statusApplyChance: 0.5
+  eggPickupPrefab: {fileID: 3793046049708620807, guid: b48fe85f0b3e434488ebe5e794b2d7b6, type: 3}
+  eggDropChance: 0.25

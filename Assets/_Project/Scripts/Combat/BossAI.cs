@@ -9,6 +9,7 @@ namespace PixelFrontier.Combat
     [RequireComponent(typeof(Rigidbody2D))]
     public sealed class BossAI : MonoBehaviour, IDamageable
     {
+        [SerializeField] private string enemyId = "boss_slime_king";
         [SerializeField] private string bossName = "Rey Slime de Praderas";
         [SerializeField] private int maxHP = 220;
         [SerializeField] private int defense = 4;
@@ -198,6 +199,7 @@ namespace PixelFrontier.Combat
                 }
             }
 
+            EventBus.Publish(new EnemyKilledEvent(enemyId, true));
             EventBus.Publish(new BossHealthChangedEvent(false, bossName, 0, maxHP));
             OnBossDefeated?.Invoke();
             gameObject.SetActive(false);

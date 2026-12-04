@@ -114,20 +114,30 @@ namespace PixelFrontier.World
 
         private void HarvestAndDisable()
         {
-            if (pickupPrefab != null && ObjectPool.Instance != null)
+            string dropItemId = string.Empty;
+            if (pickupPrefab != null)
             {
-                int dropCount = Random.Range(minDrops, maxDrops + 1);
-                for (int i = 0; i < dropCount; i++)
+                if (pickupPrefab.TryGetComponent(out PickupItem template))
                 {
-                    Vector3 spawnPos = transform.position + new Vector3(Random.Range(-0.35f, 0.35f), 0.7f, 0f);
-                    GameObject drop = ObjectPool.Instance.Spawn(pickupPrefab, spawnPos, Quaternion.identity);
-                    if (drop != null && drop.TryGetComponent(out PickupItem pickup))
+                    dropItemId = template.ItemId;
+                }
+
+                if (ObjectPool.Instance != null)
+                {
+                    int dropCount = Random.Range(minDrops, maxDrops + 1);
+                    for (int i = 0; i < dropCount; i++)
                     {
-                        pickup.Launch(new Vector2(Random.Range(-2.4f, 2.4f), Random.Range(3.4f, 5.2f)));
+                        Vector3 spawnPos = transform.position + new Vector3(Random.Range(-0.35f, 0.35f), 0.7f, 0f);
+                        GameObject drop = ObjectPool.Instance.Spawn(pickupPrefab, spawnPos, Quaternion.identity);
+                        if (drop != null && drop.TryGetComponent(out PickupItem pickup))
+                        {
+                            pickup.Launch(new Vector2(Random.Range(-2.4f, 2.4f), Random.Range(3.4f, 5.2f)));
+                        }
                     }
                 }
             }
 
+            EventBus.Publish(new ResourceHarvestedEvent(nodeName, dropItemId));
             gameObject.SetActive(false);
         }
     }

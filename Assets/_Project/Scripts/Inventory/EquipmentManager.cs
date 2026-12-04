@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using PixelFrontier.Combat;
 using PixelFrontier.Core;
 using PixelFrontier.Player;
@@ -39,10 +40,12 @@ namespace PixelFrontier.Inventory
     public sealed class EquipmentManager : MonoBehaviour
     {
         public const int SlotCount = 7;
+        public const int MaxCardsPerSlot = 2;
 
         public static EquipmentManager Instance { get; private set; }
 
         private readonly ItemDataSO[] _equipped = new ItemDataSO[SlotCount];
+        private readonly List<ItemDataSO>[] _socketedCards = new List<ItemDataSO>[SlotCount];
         private PlayerStats _boundStats;
         private PlayerCombat _boundCombat;
 
@@ -61,10 +64,29 @@ namespace PixelFrontier.Inventory
             }
 
             Instance = this;
+            EnsureCardLists();
             if (Application.isPlaying && transform.parent == null)
             {
                 DontDestroyOnLoad(gameObject);
             }
+        }
+
+        private void EnsureCardLists()
+        {
+            for (int i = 0; i < SlotCount; i++)
+            {
+                if (_socketedCards[i] == null)
+                {
+                    _socketedCards[i] = new List<ItemDataSO>();
+                }
+            }
+        }
+
+        public IReadOnlyList<ItemDataSO> GetSocketedCards(EquipmentSlot slot)
+        {
+            EnsureCardLists();
+            int idx = (int)slot;
+            return idx >= 0 && idx < SlotCount ? _socketedCards[idx] : System.Array.Empty<ItemDataSO>();
         }
 
         private void Start()
@@ -165,12 +187,76 @@ namespace PixelFrontier.Inventory
             if (previous != null)
             {
                 inventory.AddItem(previous, 1);
+                ReturnCardsToInventory(inventory, targetSlot);
             }
 
             SyncToSaveData();
             ApplyToBoundPlayer();
             EventBus.Publish(new EquipmentChangedEvent());
             return true;
+        }
+
+        public bool TrySocketCard(InventoryManager inventory, int backpackIndex, EquipmentSlot targetSlot)
+        {
+            EnsureCardLists();
+            if (inventory == null) return false;
+            if (targetSlot != EquipmentSlot.Weapon && targetSlot != EquipmentSlot.Armor) return false;
+
+            int idx = (int)targetSlot;
+            if (_equipped[idx] == null || _socketedCards[idx].Count >= MaxCardsPerSlot) return false;
+
+            InventorySlot cardSlot = inventory.GetSlot(InventoryContainerType.Backpack, backpackIndex);
+            if (cardSlot.IsEmpty || cardSlot.item.category != ItemCategory.Card) return false;
+
+            ItemDataSO cardItem = cardSlot.item;
+            if (!inventory.RemoveFromSlot(InventoryContainerType.Backpack, backpackIndex, 1))
+            {
+                return false;
+            }
+
+            _socketedCards[idx].Add(cardItem);
+            SyncToSaveData();
+            ApplyToBoundPlayer();
+            EventBus.Publish(new EquipmentChangedEvent());
+            return true;
+        }
+
+        public bool TrySocketCardAuto(InventoryManager inventory, int backpackIndex, out EquipmentSlot chosenSlot)
+        {
+            chosenSlot = EquipmentSlot.Weapon;
+            if (inventory == null) return false;
+
+            InventorySlot cardSlot = inventory.GetSlot(InventoryContainerType.Backpack, backpackIndex);
+            if (cardSlot.IsEmpty || cardSlot.item.category != ItemCategory.Card) return false;
+
+            EquipmentSlot preferred = cardSlot.item.cardBonusATK > 0 ? EquipmentSlot.Weapon : EquipmentSlot.Armor;
+            EquipmentSlot fallback = preferred == EquipmentSlot.Weapon ? EquipmentSlot.Armor : EquipmentSlot.Weapon;
+
+            if (TrySocketCard(inventory, backpackIndex, preferred))
+            {
+                chosenSlot = preferred;
+                return true;
+            }
+            if (TrySocketCard(inventory, backpackIndex, fallback))
+            {
+                chosenSlot = fallback;
+                return true;
+            }
+            return false;
+        }
+
+        private void ReturnCardsToInventory(InventoryManager inventory, EquipmentSlot slot)
+        {
+            EnsureCardLists();
+            int idx = (int)slot;
+            for (int i = 0; i < _socketedCards[idx].Count; i++)
+            {
+                if (_socketedCards[idx][i] != null)
+                {
+                    inventory.AddItem(_socketedCards[idx][i], 1);
+                }
+            }
+            _socketedCards[idx].Clear();
         }
 
         public bool UnequipToInventory(InventoryManager inventory, EquipmentSlot slot)
@@ -189,6 +275,7 @@ namespace PixelFrontier.Inventory
             }
 
             _equipped[idx] = null;
+            ReturnCardsToInventory(inventory, slot);
             SyncToSaveData();
             ApplyToBoundPlayer();
             EventBus.Publish(new EquipmentChangedEvent());
@@ -197,7 +284,12 @@ namespace PixelFrontier.Inventory
 
         public void ClearAllEquipment()
         {
-            for (int i = 0; i < SlotCount; i++) _equipped[i] = null;
+            EnsureCardLists();
+            for (int i = 0; i < SlotCount; i++)
+            {
+                _equipped[i] = null;
+                _socketedCards[i].Clear();
+            }
             ApplyToBoundPlayer();
             EventBus.Publish(new EquipmentChangedEvent());
         }
@@ -231,12 +323,56 @@ namespace PixelFrontier.Inventory
             return new EquipmentBonusStats(hp, def, atk, mp, weaponAttackSpeed, weaponKnockback);
         }
 
+        public StatusEffectMask GetTotalImmunityMask()
+        {
+            EnsureCardLists();
+            StatusEffectMask mask = StatusEffectMask.None;
+            for (int i = 0; i < SlotCount; i++)
+            {
+                ItemDataSO item = _equipped[i];
+                if (item != null) mask |= item.grantsImmunityMask;
+
+                List<ItemDataSO> cards = _socketedCards[i];
+                for (int c = 0; c < cards.Count; c++)
+                {
+                    if (cards[c] != null) mask |= cards[c].grantsImmunityMask;
+                }
+            }
+            return mask;
+        }
+
+        public (int cardAtk, int cardDef) GetTotalCardBonuses()
+        {
+            EnsureCardLists();
+            int atk = 0;
+            int def = 0;
+            for (int i = 0; i < SlotCount; i++)
+            {
+                List<ItemDataSO> cards = _socketedCards[i];
+                for (int c = 0; c < cards.Count; c++)
+                {
+                    if (cards[c] == null) continue;
+                    atk += cards[c].cardBonusATK;
+                    def += cards[c].cardBonusDEF;
+                }
+            }
+            return (atk, def);
+        }
+
         public void ApplyToBoundPlayer()
         {
             EquipmentBonusStats bonuses = GetTotalBonusStats();
+            (int cardAtk, int cardDef) = GetTotalCardBonuses();
+            StatusEffectMask immunity = GetTotalImmunityMask();
+
             if (_boundStats != null)
             {
                 _boundStats.ApplyEquipmentBonuses(bonuses.BonusHP, bonuses.BonusDEF, bonuses.BonusATK, bonuses.BonusMP);
+                _boundStats.ApplyCardBonuses(cardAtk, cardDef);
+                if (_boundStats.TryGetComponent(out StatusEffectHandler handler))
+                {
+                    handler.SetImmunityMask(immunity);
+                }
             }
             if (_boundCombat != null)
             {
@@ -247,7 +383,10 @@ namespace PixelFrontier.Inventory
         public void SaveToPlayerData(PlayerSaveData save)
         {
             if (save == null) return;
+            EnsureCardLists();
             save.equippedItems.Clear();
+            save.socketedCards.Clear();
+
             for (int i = 0; i < SlotCount; i++)
             {
                 if (_equipped[i] != null)
@@ -258,21 +397,62 @@ namespace PixelFrontier.Inventory
                         itemId = _equipped[i].itemId
                     });
                 }
+
+                if (_socketedCards[i].Count > 0)
+                {
+                    var ids = new List<string>(_socketedCards[i].Count);
+                    for (int c = 0; c < _socketedCards[i].Count; c++)
+                    {
+                        if (_socketedCards[i][c] != null) ids.Add(_socketedCards[i][c].itemId);
+                    }
+                    save.socketedCards.Add(new EquipmentCardSaveData
+                    {
+                        equipSlotIndex = i,
+                        cardItemIds = ids
+                    });
+                }
             }
         }
 
         public void LoadFromPlayerData(PlayerSaveData save, ItemDatabaseSO db)
         {
-            for (int i = 0; i < SlotCount; i++) _equipped[i] = null;
-
-            if (save != null && db != null && save.equippedItems != null)
+            EnsureCardLists();
+            for (int i = 0; i < SlotCount; i++)
             {
-                for (int i = 0; i < save.equippedItems.Count; i++)
+                _equipped[i] = null;
+                _socketedCards[i].Clear();
+            }
+
+            if (save != null && db != null)
+            {
+                if (save.equippedItems != null)
                 {
-                    EquippedSlotSaveData entry = save.equippedItems[i];
-                    if (entry.slotIndex >= 0 && entry.slotIndex < SlotCount && !string.IsNullOrEmpty(entry.itemId))
+                    for (int i = 0; i < save.equippedItems.Count; i++)
                     {
-                        _equipped[entry.slotIndex] = db.GetItemById(entry.itemId);
+                        EquippedSlotSaveData entry = save.equippedItems[i];
+                        if (entry.slotIndex >= 0 && entry.slotIndex < SlotCount && !string.IsNullOrEmpty(entry.itemId))
+                        {
+                            _equipped[entry.slotIndex] = db.GetItemById(entry.itemId);
+                        }
+                    }
+                }
+
+                if (save.socketedCards != null)
+                {
+                    for (int i = 0; i < save.socketedCards.Count; i++)
+                    {
+                        EquipmentCardSaveData entry = save.socketedCards[i];
+                        if (entry.equipSlotIndex >= 0 && entry.equipSlotIndex < SlotCount && entry.cardItemIds != null)
+                        {
+                            for (int c = 0; c < entry.cardItemIds.Count; c++)
+                            {
+                                ItemDataSO card = db.GetItemById(entry.cardItemIds[c]);
+                                if (card != null && _socketedCards[entry.equipSlotIndex].Count < MaxCardsPerSlot)
+                                {
+                                    _socketedCards[entry.equipSlotIndex].Add(card);
+                                }
+                            }
+                        }
                     }
                 }
             }

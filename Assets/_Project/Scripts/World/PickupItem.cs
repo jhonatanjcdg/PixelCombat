@@ -30,10 +30,14 @@ namespace PixelFrontier.World
         private float _defaultGravityScale = 2.0f;
         private bool _collected;
 
+        public string ItemId => itemData != null && !string.IsNullOrEmpty(itemData.itemId) ? itemData.itemId : itemId;
+        public static int GatherBonusPercent { get; set; }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetSessionCounts()
         {
             SessionCounts.Clear();
+            GatherBonusPercent = 0;
         }
 
         public static int GetSessionCount(string id)
@@ -136,6 +140,14 @@ namespace PixelFrontier.World
 
             string resolvedId = itemData != null && !string.IsNullOrEmpty(itemData.itemId) ? itemData.itemId : itemId;
             string resolvedName = itemData != null && !string.IsNullOrEmpty(itemData.displayName) ? itemData.displayName : displayName;
+            int effectiveAmount = amount;
+            if (GatherBonusPercent > 0 && itemData != null && itemData.category == ItemCategory.Material)
+            {
+                if (Random.value * 100f < GatherBonusPercent)
+                {
+                    effectiveAmount += 1;
+                }
+            }
 
             int newTotal;
             var inv = PixelFrontier.Inventory.InventoryManager.Instance;
@@ -144,23 +156,23 @@ namespace PixelFrontier.World
                 ItemDataSO resolvedItem = itemData != null ? itemData : inv.ItemDatabase?.GetItemById(resolvedId);
                 if (resolvedItem != null)
                 {
-                    inv.AddItem(resolvedItem, amount);
+                    inv.AddItem(resolvedItem, effectiveAmount);
                     newTotal = inv.GetItemCount(resolvedItem);
                 }
                 else
                 {
-                    newTotal = GetSessionCount(resolvedId) + amount;
-                    AddToSaveInventory(resolvedId, amount);
+                    newTotal = GetSessionCount(resolvedId) + effectiveAmount;
+                    AddToSaveInventory(resolvedId, effectiveAmount);
                 }
             }
             else
             {
-                newTotal = GetSessionCount(resolvedId) + amount;
-                AddToSaveInventory(resolvedId, amount);
+                newTotal = GetSessionCount(resolvedId) + effectiveAmount;
+                AddToSaveInventory(resolvedId, effectiveAmount);
             }
 
             SessionCounts[resolvedId] = newTotal;
-            EventBus.Publish(new PickupCollectedEvent(resolvedId, resolvedName, amount, newTotal));
+            EventBus.Publish(new PickupCollectedEvent(resolvedId, resolvedName, effectiveAmount, newTotal));
 
             if (ObjectPool.Instance != null)
             {

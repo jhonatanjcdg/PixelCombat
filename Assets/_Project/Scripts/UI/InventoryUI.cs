@@ -141,7 +141,9 @@ namespace PixelFrontier.UI
 
                 if (equipLabels != null && i < equipLabels.Length && equipLabels[i] != null)
                 {
-                    equipLabels[i].text = hasItem ? item.displayName : GetSlotShortName((EquipmentSlot)i);
+                    int cardsCount = eq != null ? eq.GetSocketedCards((EquipmentSlot)i).Count : 0;
+                    string cardSuffix = cardsCount > 0 ? $" [{cardsCount}★]" : string.Empty;
+                    equipLabels[i].text = hasItem ? $"{item.displayName}{cardSuffix}" : GetSlotShortName((EquipmentSlot)i);
                 }
             }
         }
@@ -188,7 +190,8 @@ namespace PixelFrontier.UI
             if (actionEquipOrUseLabel != null)
             {
                 actionEquipOrUseLabel.text = slot.item.IsEquippable ? "EQUIPAR" :
-                    (slot.item.category == ItemCategory.Consumable ? "USAR" : "A HOTBAR");
+                    (slot.item.category == ItemCategory.Consumable ? "USAR" :
+                    (slot.item.category == ItemCategory.Card ? "INSERTAR CARTA" : "A HOTBAR"));
             }
         }
 
@@ -207,12 +210,38 @@ namespace PixelFrontier.UI
                 return;
             }
 
-            if (slot.item.category == ItemCategory.Consumable && playerStats != null && slot.item.healAmount > 0)
+            if (slot.item.category == ItemCategory.Card && EquipmentManager.Instance != null)
             {
-                if (playerStats.CurrentHP < playerStats.MaxHP)
+                if (EquipmentManager.Instance.TrySocketCardAuto(inv, _selectedBackpackIndex, out EquipmentSlot socketedSlot))
                 {
-                    playerStats.Heal(slot.item.healAmount);
+                    if (selectedItemText != null)
+                    {
+                        selectedItemText.text = $"Carta insertada en {GetSlotShortName(socketedSlot)}.";
+                    }
+                    RefreshAll();
+                }
+                else if (selectedItemText != null)
+                {
+                    selectedItemText.text = "Equipa primero un Arma o Armadura (máx 2 cartas por ranura).";
+                }
+                return;
+            }
+
+            if (slot.item.category == ItemCategory.Consumable && playerStats != null)
+            {
+                StatusEffectHandler statusHandler = playerStats.GetComponent<StatusEffectHandler>();
+                int cured = statusHandler != null && slot.item.curesStatusMask != StatusEffectMask.None
+                    ? statusHandler.CureEffects(slot.item.curesStatusMask)
+                    : 0;
+                bool healed = slot.item.healAmount > 0 && playerStats.CurrentHP < playerStats.MaxHP;
+                bool restoredSp = slot.item.restoreStaminaAmount > 0f && playerStats.CurrentSP < playerStats.MaxSP;
+
+                if (healed || restoredSp || cured > 0)
+                {
+                    if (healed) playerStats.Heal(slot.item.healAmount);
+                    if (restoredSp) playerStats.RestoreStamina(slot.item.restoreStaminaAmount);
                     inv.RemoveFromSlot(InventoryContainerType.Backpack, _selectedBackpackIndex, 1);
+                    RefreshAll();
                 }
                 return;
             }

@@ -1,3 +1,5 @@
+using PixelFrontier.Combat;
+using PixelFrontier.Core;
 using PixelFrontier.Inventory;
 using PixelFrontier.Player;
 using UnityEngine;
@@ -38,6 +40,7 @@ namespace PixelFrontier.World
 
             Vector3 spawnPos = new(player.transform.position.x + (player.FacingDirection * 1.4f), 0f, 0f);
             Instantiate(prefab, spawnPos, Quaternion.identity);
+            EventBus.Publish(new TrapPlacedEvent(item.itemId));
             return true;
         }
     }

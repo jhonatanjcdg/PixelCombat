@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4586b4a89c2ce95419539dd075d44332, type: 3}
+  m_Name: quest_2_gelatin_hunt
+  m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Quests.QuestDataSO
+  questId: quest_2_gelatin_hunt
+  questNumber: 2
+  title: Caza de Gelatinas
+  description: "Derrota 10 Slimes y entrega 10 Gelatinas a la Gu\xEDa Aldeana."
+  objectiveType: 1
+  targetCount: 10
+  requiredTurnInItem: {fileID: 11400000, guid: c24d3925a1d87fc4e86c0094dd14bb92, type: 2}
+  requiredTurnInCount: 10
+  rewardItems:
+  - {fileID: 11400000, guid: a08ee3b50f0fec3498e0cf59e12938a4, type: 2}
+  rewardQuantities: 01000000i
+  rewardGold: 0
+  rewardSurvivalTokens: 0
+  unlocksSmelter: 0

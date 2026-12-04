@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 38a7968d886c8cb468821ff3a498555e, type: 3}
+  m_Name: Enemy_toxic_slug
+  m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Combat.EnemyDataSO
+  enemyId: toxic_slug
+  displayName: "Babosa T\xF3xica"
+  prefab: {fileID: 5738593577140307374, guid: f3f3832ecefcb614fbdfda95cf4e9e9a, type: 3}
+  maxHP: 45
+  defense: 2
+  attackDamage: 14
+  moveSpeed: 2.2
+  dropItem: {fileID: 11400000, guid: c24d3925a1d87fc4e86c0094dd14bb92, type: 2}
+  minDrops: 1
+  maxDrops: 2
+  goldDrop: 5
+  inflictsStatus: 1
+  statusEffect: 0
+  statusApplyChance: 0.65
+  eggPickupPrefab: {fileID: 0}
+  eggDropChance: 0.12

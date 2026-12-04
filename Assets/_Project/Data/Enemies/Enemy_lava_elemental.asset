@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 38a7968d886c8cb468821ff3a498555e, type: 3}
+  m_Name: Enemy_lava_elemental
+  m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Combat.EnemyDataSO
+  enemyId: lava_elemental
+  displayName: Elemental de Lava
+  prefab: {fileID: 6219557195918116704, guid: 56e33665b2c3a214aa8d7eb97999771d, type: 3}
+  maxHP: 190
+  defense: 12
+  attackDamage: 36
+  moveSpeed: 2.6
+  dropItem: {fileID: 11400000, guid: 99a27ec373135cd459d74bae27747d2d, type: 2}
+  minDrops: 1
+  maxDrops: 2
+  goldDrop: 5
+  inflictsStatus: 1
+  statusEffect: 3
+  statusApplyChance: 0.65
+  eggPickupPrefab: {fileID: 0}
+  eggDropChance: 0.12

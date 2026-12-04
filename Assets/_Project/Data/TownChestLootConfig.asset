@@ -1,0 +1,74 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4ba6935f114ebc5428aa71ee41a81135, type: 3}
+  m_Name: TownChestLootConfig
+  m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Inventory.TownChestLootConfigSO
+  silverKeyItem: {fileID: 11400000, guid: 152c0913f1826ce40af1049feeed03c6, type: 2}
+  goldKeyItem: {fileID: 11400000, guid: ddd1c11505bd13f4eb43bda0187e2e0a, type: 2}
+  masterKeyItem: {fileID: 11400000, guid: 7ba1351f559cb3841bfd28e6809ae4d7, type: 2}
+  silverTable:
+  - item: {fileID: 11400000, guid: 8196991b07c7ee741b64485e84f1886f, type: 2}
+    quantity: 10
+    weight: 30
+  - item: {fileID: 11400000, guid: 1506a4acf86bfbd4f9fece2a60c51d3a, type: 2}
+    quantity: 5
+    weight: 25
+  - item: {fileID: 11400000, guid: e3b5fffdecd9df943984e7c6e183a1b9, type: 2}
+    quantity: 3
+    weight: 20
+  - item: {fileID: 11400000, guid: d30bd518ee1446a408db22537ce7148c, type: 2}
+    quantity: 3
+    weight: 15
+  - item: {fileID: 11400000, guid: 7ac8d7a04de59ec49b85e39894b3c561, type: 2}
+    quantity: 2
+    weight: 10
+  - item: {fileID: 11400000, guid: 837bac63da8fca74db3b371f7607e604, type: 2}
+    quantity: 1
+    weight: 8
+  goldTable:
+  - item: {fileID: 11400000, guid: 9a1568b6fa2adc44ba4dbdcbcc9812c5, type: 2}
+    quantity: 4
+    weight: 25
+  - item: {fileID: 11400000, guid: 0d7332547e6476d4c97394d6df0ca8fc, type: 2}
+    quantity: 1
+    weight: 18
+  - item: {fileID: 11400000, guid: 98a8953a5a541d741ab6eec435d3c33c, type: 2}
+    quantity: 1
+    weight: 15
+  - item: {fileID: 11400000, guid: a73b4756ad4da8e47bd6d398813cdcc7, type: 2}
+    quantity: 1
+    weight: 15
+  - item: {fileID: 11400000, guid: cd24085a7fbe1e147b503befc4f0dea5, type: 2}
+    quantity: 1
+    weight: 12
+  - item: {fileID: 11400000, guid: a55c2039044189341bd390c04dd6dc59, type: 2}
+    quantity: 1
+    weight: 10
+  masterTable:
+  - item: {fileID: 11400000, guid: 1f8117204b6647643968d5b172b56425, type: 2}
+    quantity: 1
+    weight: 1
+  - item: {fileID: 11400000, guid: cd24085a7fbe1e147b503befc4f0dea5, type: 2}
+    quantity: 1
+    weight: 1
+  - item: {fileID: 11400000, guid: 8d385115fcbf17545a3b8f49ed6f4b9a, type: 2}
+    quantity: 1
+    weight: 1
+  - item: {fileID: 11400000, guid: af78dc919d925b4409b3c60c25aa114c, type: 2}
+    quantity: 1
+    weight: 1
+  - item: {fileID: 11400000, guid: cce0a4d9034152444885c43af2810f09, type: 2}
+    quantity: 1
+    weight: 1
+  - item: {fileID: 11400000, guid: 13653d499404a6a47944620f4fae071b, type: 2}
+    quantity: 1
+    weight: 1

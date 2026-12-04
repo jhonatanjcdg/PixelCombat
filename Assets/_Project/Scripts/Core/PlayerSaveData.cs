@@ -28,6 +28,40 @@ namespace PixelFrontier.Core
         public float totalSeconds;
     }
 
+    [Serializable]
+    public struct PetSaveData
+    {
+        public string petId;
+        public int level;
+        public int xp;
+    }
+
+    [Serializable]
+    public struct IncubatingEggSaveData
+    {
+        public string petId;
+        public string eggItemId;
+        public float remainingSeconds;
+        public float totalSeconds;
+    }
+
+    [Serializable]
+    public struct EquipmentCardSaveData
+    {
+        public int equipSlotIndex;
+        public List<string> cardItemIds;
+    }
+
+    [Serializable]
+    public struct QuestProgressSaveData
+    {
+        public string questId;
+        public int stepA;
+        public int stepB;
+        public int stepC;
+        public bool completed;
+    }
+
     /// <summary>
     /// Root JSON-serializable player progression DTO compatible with UnityEngine.JsonUtility and IL2CPP.
     /// </summary>
@@ -53,6 +87,7 @@ namespace PixelFrontier.Core
         public int highestSurvivalDay;
         public bool smelterUnlocked;
         public bool secretWallBroken;
+        public bool secretChestOpened;
 
         public List<InventorySlotSaveData> inventory = new();
         public List<InventorySlotSaveData> hotbar = new();
@@ -63,6 +98,14 @@ namespace PixelFrontier.Core
         public List<string> discoveredRecipeIds = new();
         public List<string> completedQuestIds = new();
         public List<string> activeQuestIds = new();
+
+        // Phase 4: Pets, Socketed Cards, Quest Step Tracking
+        public string activePetId = string.Empty;
+        public List<PetSaveData> ownedPets = new();
+        public List<IncubatingEggSaveData> incubatingEggs = new();
+        public long lastHatcheryUtcUnixMs;
+        public List<EquipmentCardSaveData> socketedCards = new();
+        public List<QuestProgressSaveData> questProgress = new();
 
         public static PlayerSaveData CreateDefault()
         {
@@ -82,6 +125,7 @@ namespace PixelFrontier.Core
                 highestSurvivalDay = 0,
                 smelterUnlocked = false,
                 secretWallBroken = false,
+                secretChestOpened = false,
                 inventory = new List<InventorySlotSaveData>(),
                 hotbar = new List<InventorySlotSaveData>(),
                 storageVault = new List<InventorySlotSaveData>(),
@@ -90,7 +134,13 @@ namespace PixelFrontier.Core
                 lastSmeltUtcUnixMs = 0,
                 discoveredRecipeIds = new List<string>(),
                 completedQuestIds = new List<string>(),
-                activeQuestIds = new List<string>()
+                activeQuestIds = new List<string>(),
+                activePetId = string.Empty,
+                ownedPets = new List<PetSaveData>(),
+                incubatingEggs = new List<IncubatingEggSaveData>(),
+                lastHatcheryUtcUnixMs = 0,
+                socketedCards = new List<EquipmentCardSaveData>(),
+                questProgress = new List<QuestProgressSaveData>()
             };
         }
     }

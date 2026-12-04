@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4586b4a89c2ce95419539dd075d44332, type: 3}
+  m_Name: quest_5_survive_night
+  m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Quests.QuestDataSO
+  questId: quest_5_survive_night
+  questNumber: 5
+  title: Sobrevive a la Noche
+  description: Sobrevive 1 noche completa en Supervivencia Praderas usando al menos 2 trampas.
+  objectiveType: 4
+  targetCount: 1
+  requiredTurnInItem: {fileID: 0}
+  requiredTurnInCount: 0
+  rewardItems:
+  - {fileID: 11400000, guid: 71c1071292c23cd458f4d029ffc76eb0, type: 2}
+  rewardQuantities: 01000000i
+  rewardGold: 0
+  rewardSurvivalTokens: 25
+  unlocksSmelter: 0

@@ -27,6 +27,7 @@ namespace PixelFrontier.Player
 
         private PlayerStats _stats;
         private PlayerController _controller;
+        private StatusEffectHandler _statusHandler;
         private float _cooldownTimer;
         private float _slashTimer;
 
@@ -37,7 +38,15 @@ namespace PixelFrontier.Player
         private float _equipmentKnockback;
 
         public bool IsAutoAttackEnabled { get; private set; }
-        public float EffectiveAttackSpeed => _equipmentAttackSpeed > 0f ? _equipmentAttackSpeed : attackSpeed;
+        public float EffectiveAttackSpeed
+        {
+            get
+            {
+                float baseSpd = _equipmentAttackSpeed > 0f ? _equipmentAttackSpeed : attackSpeed;
+                float mult = _statusHandler != null ? _statusHandler.AttackSpeedMultiplier : 1f;
+                return baseSpd * mult;
+            }
+        }
         public float EffectiveKnockback => _equipmentKnockback > 0f ? _equipmentKnockback : knockbackForce;
         public float AttackCooldown => 1.0f / Mathf.Max(0.1f, EffectiveAttackSpeed);
 
@@ -51,6 +60,7 @@ namespace PixelFrontier.Player
         {
             _stats = GetComponent<PlayerStats>();
             _controller = GetComponent<PlayerController>();
+            _statusHandler = GetComponent<StatusEffectHandler>();
 
             if (slashVisual != null)
             {
