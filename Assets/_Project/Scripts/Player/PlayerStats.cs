@@ -1,0 +1,229 @@
+using PixelFrontier.Combat;
+using PixelFrontier.Core;
+using UnityEngine;
+
+namespace PixelFrontier.Player
+{
+    public sealed class PlayerStats : MonoBehaviour, IDamageable
+    {
+        [Header("Vanguard Base Stats (GDD 4.1)")]
+        [SerializeField] private int maxHP = 120;
+        [SerializeField] private int defense = 5;
+        [SerializeField] private int maxMP = 40;
+        [SerializeField] private float maxSP = 100f;
+        [SerializeField] private int attack = 10;
+
+        [Header("Stamina Regeneration (GDD 4.2)")]
+        [SerializeField] private float staminaRegenRate = 12f;
+        [SerializeField] private float staminaRegenDelay = 1.2f;
+
+        [Header("Combat & Respawn")]
+        [SerializeField] private float invulnerabilityDuration = 0.35f;
+        [SerializeField] private float autoRespawnDelay = 1.5f;
+
+        private bool _initialized;
+        private float _invulnerabilityTimer;
+        private float _respawnTimer;
+        private Vector3 _spawnPosition;
+        private PlayerController _controller;
+
+        public int CurrentHP { get; private set; }
+        public int MaxHP => maxHP;
+        public int CurrentMP { get; private set; }
+        public int MaxMP => maxMP;
+        public float CurrentSP { get; private set; }
+        public float MaxSP => maxSP;
+        public int Attack => attack;
+        public int Defense => defense;
+        public float KnockbackResist => 0f;
+        public bool IsAlive { get; private set; } = true;
+        public float TimeSinceLastStaminaSpend { get; private set; }
+
+        public DamageTargetType TargetType => DamageTargetType.Player;
+        public Vector3 HitPopupPosition => transform.position + new Vector3(0f, 1.5f, 0f);
+
+        private void Awake()
+        {
+            _controller = GetComponent<PlayerController>();
+            _spawnPosition = transform.position;
+            if (!_initialized)
+            {
+                InitializeVitals();
+            }
+        }
+
+        private void Start()
+        {
+            PublishVitals();
+        }
+
+        private void Update()
+        {
+            float dt = Time.deltaTime;
+
+            if (_invulnerabilityTimer > 0f)
+            {
+                _invulnerabilityTimer -= dt;
+            }
+
+            if (!IsAlive)
+            {
+                if (Application.isPlaying && autoRespawnDelay > 0f)
+                {
+                    _respawnTimer -= dt;
+                    if (_respawnTimer <= 0f)
+                    {
+                        transform.position = _spawnPosition;
+                        RespawnAtFullVitals();
+                    }
+                }
+                return;
+            }
+
+            TickStaminaRegen(dt);
+        }
+
+        public void InitializeVitals()
+        {
+            CurrentHP = maxHP;
+            CurrentMP = maxMP;
+            CurrentSP = maxSP;
+            IsAlive = true;
+            TimeSinceLastStaminaSpend = staminaRegenDelay;
+            _invulnerabilityTimer = 0f;
+            _respawnTimer = 0f;
+            _initialized = true;
+            PublishVitals();
+        }
+
+        public bool CanSpendStamina(float amount)
+        {
+            return IsAlive && amount >= 0f && CurrentSP >= amount;
+        }
+
+        public bool TrySpendStamina(float amount)
+        {
+            if (!_initialized)
+            {
+                InitializeVitals();
+            }
+
+            if (!CanSpendStamina(amount))
+            {
+                return false;
+            }
+
+            CurrentSP = Mathf.Max(0f, CurrentSP - amount);
+            TimeSinceLastStaminaSpend = 0f;
+            PublishVitals();
+            return true;
+        }
+
+        public void TickStaminaRegen(float deltaTime)
+        {
+            if (!_initialized)
+            {
+                InitializeVitals();
+            }
+
+            if (!IsAlive || deltaTime <= 0f)
+            {
+                return;
+            }
+
+            TimeSinceLastStaminaSpend += deltaTime;
+            if (TimeSinceLastStaminaSpend <= staminaRegenDelay || CurrentSP >= maxSP)
+            {
+                return;
+            }
+
+            float regenDt = Mathf.Min(deltaTime, TimeSinceLastStaminaSpend - staminaRegenDelay);
+            float previousSp = CurrentSP;
+            CurrentSP = Mathf.Min(maxSP, CurrentSP + (staminaRegenRate * regenDt));
+            if (!Mathf.Approximately(previousSp, CurrentSP))
+            {
+                PublishVitals();
+            }
+        }
+
+        public DamageResult TakeDamage(in DamageInfo damageInfo)
+        {
+            if (!_initialized)
+            {
+                InitializeVitals();
+            }
+
+            if (!IsAlive || _invulnerabilityTimer > 0f)
+            {
+                return new DamageResult(0, false, false);
+            }
+
+            DamageCalculator.CalculationResult calc = DamageCalculator.Calculate(
+                damageInfo.RawAttackerAtk,
+                defense,
+                damageInfo.SkillMultiplier);
+
+            bool killed = ApplyDirectDamage(calc.Damage, calc.IsCritical);
+
+            if (invulnerabilityDuration > 0f && !killed)
+            {
+                _invulnerabilityTimer = invulnerabilityDuration;
+            }
+
+            if (_controller != null && damageInfo.KnockbackForce > 0f)
+            {
+                Vector2 kb = DamageCalculator.CalculateKnockback(
+                    damageInfo.HitDirection,
+                    damageInfo.KnockbackForce,
+                    KnockbackResist);
+                _controller.ApplyKnockback(kb);
+            }
+
+            return new DamageResult(calc.Damage, calc.IsCritical, killed);
+        }
+
+        public bool ApplyDirectDamage(int damage, bool isCritical = false)
+        {
+            if (!_initialized)
+            {
+                InitializeVitals();
+            }
+
+            if (!IsAlive)
+            {
+                return false;
+            }
+
+            int clampedDamage = Mathf.Max(1, damage);
+            CurrentHP = Mathf.Max(0, CurrentHP - clampedDamage);
+
+            EventBus.Publish(new DamageDealtEvent(HitPopupPosition, clampedDamage, isCritical, true));
+
+            bool killed = CurrentHP <= 0;
+            if (killed)
+            {
+                IsAlive = false;
+                _respawnTimer = autoRespawnDelay;
+                EventBus.Publish(new PlayerDiedEvent(transform.position));
+            }
+
+            PublishVitals();
+            return killed;
+        }
+
+        public void RespawnAtFullVitals()
+        {
+            InitializeVitals();
+        }
+
+        public void SetInvulnerabilityDurationForTests(float seconds)
+        {
+            invulnerabilityDuration = Mathf.Max(0f, seconds);
+        }
+
+        private void PublishVitals()
+        {
+            EventBus.Publish(new PlayerVitalsChangedEvent(CurrentHP, maxHP, CurrentMP, maxMP, CurrentSP, maxSP));
+        }
+    }
+}

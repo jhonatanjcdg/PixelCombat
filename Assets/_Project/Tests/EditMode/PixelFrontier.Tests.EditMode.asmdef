@@ -4,7 +4,8 @@
     "references": [
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
-        "PixelFrontier.Core"
+        "PixelFrontier.Core",
+        "PixelFrontier.Gameplay"
     ],
     "includePlatforms": [
         "Editor"

@@ -1,0 +1,134 @@
+using PixelFrontier.Combat;
+using PixelFrontier.Core;
+using UnityEngine;
+
+namespace PixelFrontier.World
+{
+    public sealed class ResourceNode : MonoBehaviour, IDamageable
+    {
+        [Header("Node Settings")]
+        [SerializeField] private string nodeName = "Tree";
+        [SerializeField] private int maxHP = 25;
+        [SerializeField] private int defense = 0;
+        [SerializeField] private float popupHeightOffset = 1.4f;
+
+        [Header("Visuals & Drops")]
+        [SerializeField] private SpriteRenderer spriteRenderer;
+        [SerializeField] private WorldHealthBar healthBar;
+        [SerializeField] private GameObject pickupPrefab;
+        [SerializeField] private int minDrops = 2;
+        [SerializeField] private int maxDrops = 3;
+
+        private int _currentHP;
+        private float _shakeTimer;
+        private float _flashTimer;
+        private Vector3 _baseLocalPosition;
+        private Color _originalColor = Color.white;
+
+        public bool IsAlive => _currentHP > 0;
+        public int Defense => defense;
+        public float KnockbackResist => 1f;
+        public DamageTargetType TargetType => DamageTargetType.ResourceNode;
+        public Vector3 HitPopupPosition => transform.position + new Vector3(0f, popupHeightOffset, 0f);
+        public string NodeName => nodeName;
+
+        private void Awake()
+        {
+            if (spriteRenderer == null)
+            {
+                spriteRenderer = GetComponentInChildren<SpriteRenderer>();
+            }
+            if (spriteRenderer != null)
+            {
+                _baseLocalPosition = spriteRenderer.transform.localPosition;
+                _originalColor = spriteRenderer.color;
+            }
+
+            _currentHP = maxHP;
+            healthBar?.SetHealth(_currentHP, maxHP);
+        }
+
+        private void Update()
+        {
+            float dt = Time.deltaTime;
+
+            if (_shakeTimer > 0f)
+            {
+                _shakeTimer -= dt;
+                if (spriteRenderer != null)
+                {
+                    if (_shakeTimer > 0f)
+                    {
+                        float offset = Mathf.Sin(_shakeTimer * 55f) * 0.08f;
+                        spriteRenderer.transform.localPosition = _baseLocalPosition + new Vector3(offset, 0f, 0f);
+                    }
+                    else
+                    {
+                        spriteRenderer.transform.localPosition = _baseLocalPosition;
+                    }
+                }
+            }
+
+            if (_flashTimer > 0f)
+            {
+                _flashTimer -= dt;
+                if (_flashTimer <= 0f && spriteRenderer != null)
+                {
+                    spriteRenderer.color = _originalColor;
+                }
+            }
+        }
+
+        public DamageResult TakeDamage(in DamageInfo damageInfo)
+        {
+            if (!IsAlive)
+            {
+                return new DamageResult(0, false, false);
+            }
+
+            DamageCalculator.CalculationResult calc = DamageCalculator.Calculate(
+                damageInfo.RawAttackerAtk,
+                defense,
+                damageInfo.SkillMultiplier);
+
+            _currentHP = Mathf.Max(0, _currentHP - calc.Damage);
+            healthBar?.SetHealth(_currentHP, maxHP);
+
+            EventBus.Publish(new DamageDealtEvent(HitPopupPosition, calc.Damage, calc.IsCritical, false));
+
+            _shakeTimer = 0.16f;
+            if (spriteRenderer != null)
+            {
+                spriteRenderer.color = new Color(1f, 0.88f, 0.65f, 1f);
+                _flashTimer = 0.1f;
+            }
+
+            bool killed = _currentHP <= 0;
+            if (killed)
+            {
+                HarvestAndDisable();
+            }
+
+            return new DamageResult(calc.Damage, calc.IsCritical, killed);
+        }
+
+        private void HarvestAndDisable()
+        {
+            if (pickupPrefab != null && ObjectPool.Instance != null)
+            {
+                int dropCount = Random.Range(minDrops, maxDrops + 1);
+                for (int i = 0; i < dropCount; i++)
+                {
+                    Vector3 spawnPos = transform.position + new Vector3(Random.Range(-0.35f, 0.35f), 0.7f, 0f);
+                    GameObject drop = ObjectPool.Instance.Spawn(pickupPrefab, spawnPos, Quaternion.identity);
+                    if (drop != null && drop.TryGetComponent(out PickupItem pickup))
+                    {
+                        pickup.Launch(new Vector2(Random.Range(-2.4f, 2.4f), Random.Range(3.4f, 5.2f)));
+                    }
+                }
+            }
+
+            gameObject.SetActive(false);
+        }
+    }
+}
