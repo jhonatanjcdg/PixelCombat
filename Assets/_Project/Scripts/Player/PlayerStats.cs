@@ -82,8 +82,16 @@ namespace PixelFrontier.Player
                     _respawnTimer -= dt;
                     if (_respawnTimer <= 0f)
                     {
-                        transform.position = _spawnPosition;
-                        RespawnAtFullVitals();
+                        string activeScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+                        if (activeScene == "03_Exploration" || activeScene == "04_Arena" || activeScene == "05_Survival")
+                        {
+                            HandleFairDeathReturnToTown();
+                        }
+                        else
+                        {
+                            transform.position = _spawnPosition;
+                            RespawnAtFullVitals();
+                        }
                     }
                 }
                 return;
@@ -257,6 +265,23 @@ namespace PixelFrontier.Player
         public void SetInvulnerabilityDurationForTests(float seconds)
         {
             invulnerabilityDuration = Mathf.Max(0f, seconds);
+        }
+
+        private void HandleFairDeathReturnToTown()
+        {
+            if (GameManager.Instance != null && GameManager.Instance.CurrentSaveData != null)
+            {
+                int penalty = Mathf.RoundToInt(PixelFrontier.World.WorldSelectionState.SessionGoldEarned * 0.15f);
+                if (penalty > 0)
+                {
+                    GameManager.Instance.CurrentSaveData.gold = Mathf.Max(0, GameManager.Instance.CurrentSaveData.gold - penalty);
+                }
+                GameManager.Instance.CurrentSaveData.lastSceneName = "02_TownHub";
+                GameManager.Instance.SaveGame();
+            }
+
+            PixelFrontier.World.WorldSelectionState.SessionGoldEarned = 0;
+            UnityEngine.SceneManagement.SceneManager.LoadScene("02_TownHub");
         }
 
         private void PublishVitals()

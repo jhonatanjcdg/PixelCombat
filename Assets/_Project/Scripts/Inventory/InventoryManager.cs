@@ -334,6 +334,17 @@ namespace PixelFrontier.Inventory
                 return true;
             }
 
+            if (slot.item.category == ItemCategory.Trap && PixelFrontier.World.TrapPlacer.Instance != null)
+            {
+                PlayerController pc = playerStats != null ? playerStats.GetComponent<PlayerController>() : null;
+                if (PixelFrontier.World.TrapPlacer.Instance.TryPlaceFromHotbar(slot.item, pc))
+                {
+                    RemoveFromSlot(InventoryContainerType.Hotbar, hotbarIndex, 1);
+                    statusMessage = $"Colocado: {slot.item.displayName}";
+                    return true;
+                }
+            }
+
             statusMessage = $"{slot.item.displayName}";
             return false;
         }

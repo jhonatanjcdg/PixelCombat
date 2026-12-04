@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 38a7968d886c8cb468821ff3a498555e, type: 3}
+  m_Name: Enemy_skeleton
+  m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Combat.EnemyDataSO
+  enemyId: skeleton
+  displayName: Esqueleto
+  prefab: {fileID: 5164872055048356752, guid: e9f6194991ae2a045be50c261f008cb3, type: 3}
+  maxHP: 45
+  defense: 3
+  attackDamage: 15
+  moveSpeed: 2.4
+  dropItem: {fileID: 0}
+  minDrops: 1
+  maxDrops: 2
+  goldDrop: 5

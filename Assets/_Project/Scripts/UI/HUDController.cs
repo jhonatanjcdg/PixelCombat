@@ -41,6 +41,12 @@ namespace PixelFrontier.UI
         [SerializeField] private GameObject interactButtonRoot;
         [SerializeField] private TextMeshProUGUI interactPromptText;
 
+        [Header("Mode Clock & Boss Bar (Phase 3)")]
+        [SerializeField] private TextMeshProUGUI modeClockText;
+        [SerializeField] private GameObject bossBarRoot;
+        [SerializeField] private TextMeshProUGUI bossNameText;
+        [SerializeField] private UnityEngine.UI.Image bossHpFill;
+
         private void Awake()
         {
             if (autoAttackButton != null)
@@ -84,6 +90,9 @@ namespace PixelFrontier.UI
             EventBus.Subscribe<PickupCollectedEvent>(HandlePickupCollected);
             EventBus.Subscribe<InventoryChangedEvent>(HandleInventoryChanged);
             EventBus.Subscribe<InteractPromptChangedEvent>(HandleInteractPromptChanged);
+            EventBus.Subscribe<ArenaTimerChangedEvent>(HandleArenaTimerChanged);
+            EventBus.Subscribe<BossHealthChangedEvent>(HandleBossHealthChanged);
+            EventBus.Subscribe<DayNightChangedEvent>(HandleDayNightChanged);
 
             RefreshInitialCounters();
         }
@@ -95,6 +104,9 @@ namespace PixelFrontier.UI
             EventBus.Unsubscribe<PickupCollectedEvent>(HandlePickupCollected);
             EventBus.Unsubscribe<InventoryChangedEvent>(HandleInventoryChanged);
             EventBus.Unsubscribe<InteractPromptChangedEvent>(HandleInteractPromptChanged);
+            EventBus.Unsubscribe<ArenaTimerChangedEvent>(HandleArenaTimerChanged);
+            EventBus.Unsubscribe<BossHealthChangedEvent>(HandleBossHealthChanged);
+            EventBus.Unsubscribe<DayNightChangedEvent>(HandleDayNightChanged);
         }
 
         private void Start()
@@ -179,6 +191,52 @@ namespace PixelFrontier.UI
             {
                 interactPromptText.text = evt.PromptText;
             }
+        }
+
+        private void HandleArenaTimerChanged(ArenaTimerChangedEvent evt)
+        {
+            if (modeClockText == null) return;
+            if (evt.Victory)
+            {
+                modeClockText.text = "ARENA COMPLETADA";
+                return;
+            }
+            if (evt.BossSpawned)
+            {
+                modeClockText.text = "JEFE EN ARENA";
+                return;
+            }
+
+            int totalSec = Mathf.CeilToInt(evt.RemainingSeconds);
+            int min = totalSec / 60;
+            int sec = totalSec % 60;
+            modeClockText.text = $"ARENA {min:00}:{sec:00}";
+        }
+
+        private void HandleBossHealthChanged(BossHealthChangedEvent evt)
+        {
+            if (bossBarRoot != null)
+            {
+                bossBarRoot.SetActive(evt.IsActive);
+            }
+            if (bossNameText != null)
+            {
+                bossNameText.text = evt.BossName;
+            }
+            if (bossHpFill != null)
+            {
+                bossHpFill.fillAmount = evt.MaxHP > 0 ? Mathf.Clamp01((float)evt.CurrentHP / evt.MaxHP) : 0f;
+            }
+        }
+
+        private void HandleDayNightChanged(DayNightChangedEvent evt)
+        {
+            if (modeClockText == null) return;
+            int totalSec = Mathf.CeilToInt(evt.RemainingSeconds);
+            int min = totalSec / 60;
+            int sec = totalSec % 60;
+            string phase = evt.IsNight ? "NOCHE" : "DÍA";
+            modeClockText.text = $"Día {evt.DayNumber} · {phase} {min:00}:{sec:00} | Tokens: {evt.SurvivalTokens}";
         }
 
         private void ToggleInventoryPanel()

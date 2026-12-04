@@ -12,7 +12,8 @@ namespace PixelFrontier.World
         SmeltingFurnace,
         StorageVault,
         Portal,
-        StarterSupplyCrate
+        StarterSupplyCrate,
+        PortalAltar
     }
 
     public sealed class InteractableStation : MonoBehaviour, IInteractable
@@ -48,6 +49,7 @@ namespace PixelFrontier.World
                 case StationKind.CombinationTable:
                 case StationKind.SmeltingFurnace:
                 case StationKind.StorageVault:
+                case StationKind.PortalAltar:
                     if (panelToOpen != null)
                     {
                         panelToOpen.SetActive(true);

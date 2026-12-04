@@ -17,6 +17,15 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/_Project/Scenes/02_TownHub.unity
     guid: 64f01661b1666ed4c83a7cadab1a34e6
+  - enabled: 1
+    path: Assets/_Project/Scenes/03_Exploration.unity
+    guid: 3562eedc141050540b059296ad9c214a
+  - enabled: 1
+    path: Assets/_Project/Scenes/04_Arena.unity
+    guid: f376d940ac917c143986df50c19022bf
+  - enabled: 1
+    path: Assets/_Project/Scenes/05_Survival.unity
+    guid: 9831f091667a80b459343730f8b87258
   m_configObjects:
     com.unity.dt.app-ui: {fileID: 11400000, guid: 1b1c20d82303e4b5781c3ef50ac1449f, type: 2}
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 2bcd2660ca9b64942af0de543d8d7100, type: 3}

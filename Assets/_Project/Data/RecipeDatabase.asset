@@ -28,6 +28,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 17c9c7088b25071488c360c693f11cb3, type: 2}
   - {fileID: 11400000, guid: c118296c1a506c64dba3d2e2fdf5db9d, type: 2}
   - {fileID: 11400000, guid: c70fb8b15c0c2d94e83035ec727d74a8, type: 2}
+  - {fileID: 11400000, guid: d5e384da3dd13cc468508ca4bc085e51, type: 2}
   smeltingRecipes:
   - {fileID: 11400000, guid: 5e03fafd6b357dd4abe60806e81b2ee6, type: 2}
   - {fileID: 11400000, guid: 1f21394466425584ea2516fc6655fe26, type: 2}

@@ -1,0 +1,110 @@
+using PixelFrontier.Combat;
+using PixelFrontier.Core;
+using UnityEngine;
+
+namespace PixelFrontier.World
+{
+    public sealed class SurvivalWaveManager : MonoBehaviour
+    {
+        [SerializeField] private DayNightCycle dayNightCycle;
+        [SerializeField] private float nightSpawnInterval = 3.5f;
+        [SerializeField] private float spawnEdgeOffsetX = 20f;
+        [SerializeField] private int tokensPerNight = 5;
+        [SerializeField] private GameObject[] nightEnemyPrefabs;
+        [SerializeField] private GameObject[] dayResourcePrefabs;
+
+        private float _spawnTimer;
+
+        private void OnEnable()
+        {
+            if (dayNightCycle != null)
+            {
+                dayNightCycle.OnNightSurvived += HandleNightSurvived;
+                dayNightCycle.OnPhaseChanged += HandlePhaseChanged;
+            }
+        }
+
+        private void OnDisable()
+        {
+            if (dayNightCycle != null)
+            {
+                dayNightCycle.OnNightSurvived -= HandleNightSurvived;
+                dayNightCycle.OnPhaseChanged -= HandlePhaseChanged;
+            }
+        }
+
+        private void Start()
+        {
+            SpawnDayResources();
+        }
+
+        private void Update()
+        {
+            if (dayNightCycle == null || !dayNightCycle.IsNight) return;
+
+            _spawnTimer -= Time.deltaTime;
+            if (_spawnTimer <= 0f)
+            {
+                _spawnTimer = nightSpawnInterval;
+                SpawnNightPair();
+            }
+        }
+
+        public void HandleNightSurvived(int survivedDay)
+        {
+            if (GameManager.Instance != null && GameManager.Instance.CurrentSaveData != null)
+            {
+                GameManager.Instance.CurrentSaveData.survivalTokens += tokensPerNight;
+                if (survivedDay > GameManager.Instance.CurrentSaveData.highestSurvivalDay)
+                {
+                    GameManager.Instance.CurrentSaveData.highestSurvivalDay = survivedDay;
+                }
+                GameManager.Instance.SaveGame();
+            }
+
+            int tokens = GameManager.Instance?.CurrentSaveData?.survivalTokens ?? tokensPerNight;
+            EventBus.Publish(new DayNightChangedEvent(
+                dayNightCycle != null ? dayNightCycle.DayNumber : survivedDay + 1,
+                false,
+                dayNightCycle != null ? dayNightCycle.PhaseRemainingSeconds : 120f,
+                tokens));
+        }
+
+        private void HandlePhaseChanged(bool isNight)
+        {
+            if (!isNight)
+            {
+                SpawnDayResources();
+            }
+            else
+            {
+                _spawnTimer = 1.0f;
+            }
+        }
+
+        private void SpawnNightPair()
+        {
+            if (nightEnemyPrefabs == null || nightEnemyPrefabs.Length == 0) return;
+            GameObject prefab = nightEnemyPrefabs[Random.Range(0, nightEnemyPrefabs.Length)];
+            if (prefab == null) return;
+
+            Instantiate(prefab, new Vector3(-spawnEdgeOffsetX, 0.05f, 0f), Quaternion.identity);
+            Instantiate(prefab, new Vector3(spawnEdgeOffsetX, 0.05f, 0f), Quaternion.identity);
+        }
+
+        private void SpawnDayResources()
+        {
+            if (dayResourcePrefabs == null || dayResourcePrefabs.Length == 0) return;
+
+            float[] positions = { -14f, -10f, 10f, 14f };
+            for (int i = 0; i < positions.Length; i++)
+            {
+                GameObject prefab = dayResourcePrefabs[i % dayResourcePrefabs.Length];
+                if (prefab != null)
+                {
+                    Instantiate(prefab, new Vector3(positions[i], 0f, 0f), Quaternion.identity);
+                }
+            }
+        }
+    }
+}

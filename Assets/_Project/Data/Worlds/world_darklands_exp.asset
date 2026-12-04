@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 45a6b37a2664443428cf49ef34969b56, type: 3}
+  m_Name: world_darklands_exp
+  m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.World.WorldConfigSO
+  worldId: world_darklands_exp
+  displayName: Tierras Oscuras
+  mode: 0
+  sceneName: 03_Exploration
+  recommendedLevel: 6
+  defaultSeed: 202
+  ambientColor: {r: 0.14, g: 0.15, b: 0.24, a: 1}
+  enemyPool:
+  - {fileID: 11400000, guid: 4b3073e46ab9e1a4994b5cfea32cc3fc, type: 2}
+  - {fileID: 11400000, guid: 9aecf9598b5c45f4884408ac3f50e965, type: 2}
+  resourcePool:
+  - {fileID: 537916368840291075, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
+  - {fileID: 9158010785124311841, guid: c5fddf811462cea4a909c824ddb56b7c, type: 3}
+  bossPrefab: {fileID: 0}

@@ -130,4 +130,50 @@ namespace PixelFrontier.Combat
             PromptText = promptText;
         }
     }
+
+    public readonly struct ArenaTimerChangedEvent : IGameEvent
+    {
+        public float RemainingSeconds { get; }
+        public bool BossSpawned { get; }
+        public bool Victory { get; }
+
+        public ArenaTimerChangedEvent(float remainingSeconds, bool bossSpawned, bool victory)
+        {
+            RemainingSeconds = remainingSeconds;
+            BossSpawned = bossSpawned;
+            Victory = victory;
+        }
+    }
+
+    public readonly struct BossHealthChangedEvent : IGameEvent
+    {
+        public bool IsActive { get; }
+        public string BossName { get; }
+        public int CurrentHP { get; }
+        public int MaxHP { get; }
+
+        public BossHealthChangedEvent(bool isActive, string bossName, int currentHp, int maxHp)
+        {
+            IsActive = isActive;
+            BossName = bossName;
+            CurrentHP = currentHp;
+            MaxHP = maxHp;
+        }
+    }
+
+    public readonly struct DayNightChangedEvent : IGameEvent
+    {
+        public int DayNumber { get; }
+        public bool IsNight { get; }
+        public float RemainingSeconds { get; }
+        public int SurvivalTokens { get; }
+
+        public DayNightChangedEvent(int dayNumber, bool isNight, float remainingSeconds, int survivalTokens)
+        {
+            DayNumber = dayNumber;
+            IsNight = isNight;
+            RemainingSeconds = remainingSeconds;
+            SurvivalTokens = survivalTokens;
+        }
+    }
 }
