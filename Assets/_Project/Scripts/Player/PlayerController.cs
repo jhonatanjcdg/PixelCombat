@@ -1,3 +1,4 @@
+using PixelFrontier.Core;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -185,6 +186,7 @@ namespace PixelFrontier.Player
                 _jumpBufferTimer = 0f;
                 _coyoteTimer = 0f;
                 _isGrounded = false;
+                AudioManager.Instance?.PlaySFX(SfxId.Jump, 0.8f);
             }
 
             float speedMult = _statusHandler != null ? _statusHandler.MoveSpeedMultiplier : 1f;

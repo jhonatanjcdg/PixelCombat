@@ -261,6 +261,7 @@ namespace PixelFrontier.Quests
             EnsureFirstActiveQuest();
 
             SyncAndSave();
+            AudioManager.Instance?.PlaySFX(SfxId.LevelUp, 1.0f);
             EventBus.Publish(new QuestsUpdatedEvent($"¡Misión completada: {current.title}!"));
             return true;
         }

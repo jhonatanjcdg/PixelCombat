@@ -18,6 +18,7 @@ namespace PixelFrontier.Core
         public SaveSystem SaveSystem { get; private set; }
         public PlayerSaveData CurrentSaveData { get; private set; }
         public string ActiveSaveSlot => activeSaveSlot;
+        public bool HasCommittedProgress { get; private set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
@@ -66,6 +67,32 @@ namespace PixelFrontier.Core
             EventBus.Publish(new GameStateChangedEvent(previous, newState));
         }
 
+        public bool HasExistingSave()
+        {
+            SaveSystem ??= new SaveSystem();
+            return SaveSystem.HasSave(activeSaveSlot);
+        }
+
+        public SaveOperationResult StartNewGame(string archetype = "Vanguard")
+        {
+            SaveSystem ??= new SaveSystem();
+            CurrentSaveData = PlayerSaveData.CreateDefault();
+            CurrentSaveData.heroArchetype = NormalizeArchetype(archetype);
+            CurrentSaveData.lastSceneName = "02_TownHub";
+            HasCommittedProgress = true;
+            SetState(GameState.TownHub);
+            return SaveGame();
+        }
+
+        public static string NormalizeArchetype(string archetype)
+        {
+            if (string.IsNullOrWhiteSpace(archetype)) return "Vanguard";
+            return archetype.Trim().Equals("Mystic", System.StringComparison.OrdinalIgnoreCase) ||
+                   archetype.Trim().Equals("Mística", System.StringComparison.OrdinalIgnoreCase)
+                ? "Mystic"
+                : "Vanguard";
+        }
+
         public SaveOperationResult SaveGame()
         {
             if (SaveSystem == null)
@@ -78,6 +105,7 @@ namespace PixelFrontier.Core
                 CurrentSaveData = PlayerSaveData.CreateDefault();
             }
 
+            HasCommittedProgress = true;
             SaveOperationResult result = SaveSystem.Save(CurrentSaveData, activeSaveSlot);
             EventBus.Publish(new SaveCompletedEvent(
                 result.Success,
@@ -104,10 +132,12 @@ namespace PixelFrontier.Core
             if (result.Success && result.Data != null)
             {
                 CurrentSaveData = result.Data;
+                HasCommittedProgress = !result.CreatedNew;
             }
             else if (CurrentSaveData == null)
             {
                 CurrentSaveData = PlayerSaveData.CreateDefault();
+                HasCommittedProgress = false;
             }
 
             EventBus.Publish(new SaveLoadedEvent(
@@ -127,7 +157,7 @@ namespace PixelFrontier.Core
 
         private void OnApplicationPause(bool pauseStatus)
         {
-            if (pauseStatus && SaveSystem != null && CurrentSaveData != null)
+            if (pauseStatus && HasCommittedProgress && SaveSystem != null && CurrentSaveData != null)
             {
                 SaveGame();
             }
@@ -135,7 +165,7 @@ namespace PixelFrontier.Core
 
         private void OnApplicationQuit()
         {
-            if (SaveSystem != null && CurrentSaveData != null)
+            if (HasCommittedProgress && SaveSystem != null && CurrentSaveData != null)
             {
                 SaveGame();
             }

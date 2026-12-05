@@ -130,7 +130,14 @@ namespace PixelFrontier.World
 
             if (!string.IsNullOrEmpty(targetSceneName))
             {
-                SceneManager.LoadScene(targetSceneName);
+                if (SceneLoader.Instance != null)
+                {
+                    SceneLoader.Instance.LoadScene(targetSceneName, useFade: true);
+                }
+                else
+                {
+                    SceneManager.LoadScene(targetSceneName);
+                }
             }
         }
 

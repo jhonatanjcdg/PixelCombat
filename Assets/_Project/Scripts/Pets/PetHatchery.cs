@@ -367,6 +367,8 @@ namespace PixelFrontier.Pets
                 });
             }
 
+            AudioManager.Instance?.PlaySFX(SfxId.EggHatch, 1.0f);
+
             if (string.IsNullOrEmpty(ActivePetId))
             {
                 ActivePetId = petData.petId;

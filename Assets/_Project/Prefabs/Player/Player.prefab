@@ -109,6 +109,7 @@ GameObject:
   - component: {fileID: 5290297089827427451}
   - component: {fileID: 7835048710741827153}
   - component: {fileID: 5847469204731849142}
+  - component: {fileID: 6195425774515602988}
   m_Layer: 9
   m_Name: Player
   m_TagString: Player
@@ -361,3 +362,25 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3269aecbf0d8a754e8aa8acf03d251a0, type: 3}
   m_Name: 
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Player.StatusEffectHandler
+--- !u!114 &6195425774515602988
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5548665413757392343}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e7e3a69c62d853e4e9ac042fd00baa30, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Player.PlayerVisualAnimator
+  spriteRenderer: {fileID: 3767840720083999647}
+  body: {fileID: 175105058694415650}
+  combat: {fileID: 5290297089827427451}
+  controller: {fileID: 1865833861178497248}
+  idleSprite: {fileID: 21300000, guid: a0c38db9fe22d2d478bc3ae4dc5576a0, type: 3}
+  walkFrameA: {fileID: 21300000, guid: 5bf95306a85718e47adc4778137db219, type: 3}
+  walkFrameB: {fileID: 21300000, guid: 7caa3018a87dd8a43897d0001c1eaf14, type: 3}
+  attackSprite: {fileID: 21300000, guid: 267a256d8cec6884ebb56d6af6cdf96d, type: 3}
+  walkFrameRate: 7
+  attackAnimDuration: 0.16

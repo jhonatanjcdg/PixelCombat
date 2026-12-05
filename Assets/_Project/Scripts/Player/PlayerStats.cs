@@ -39,6 +39,7 @@ namespace PixelFrontier.Player
         private float _mpRegenAccumulator;
         private StatusEffectHandler _statusHandler;
 
+        public string ActiveArchetype { get; private set; } = "Vanguard";
         public int CurrentHP { get; private set; }
         public int MaxHP => maxHP + _bonusHP;
         public int CurrentMP { get; private set; }
@@ -67,10 +68,38 @@ namespace PixelFrontier.Player
             _controller = GetComponent<PlayerController>();
             _statusHandler = GetComponent<StatusEffectHandler>();
             _spawnPosition = transform.position;
-            if (!_initialized)
+            if (GameManager.Instance != null && GameManager.Instance.CurrentSaveData != null)
+            {
+                ApplyArchetype(GameManager.Instance.CurrentSaveData.heroArchetype);
+            }
+            else if (!_initialized)
             {
                 InitializeVitals();
             }
+        }
+
+        public void ApplyArchetype(string archetype)
+        {
+            string normalized = GameManager.NormalizeArchetype(archetype);
+            ActiveArchetype = normalized;
+            if (normalized == "Mystic")
+            {
+                maxHP = 95;
+                defense = 8;
+                maxMP = 70;
+                maxSP = 100f;
+                attack = 9;
+            }
+            else
+            {
+                maxHP = 120;
+                defense = 5;
+                maxMP = 40;
+                maxSP = 100f;
+                attack = 10;
+            }
+
+            InitializeVitals();
         }
 
         private void Start()
@@ -347,7 +376,14 @@ namespace PixelFrontier.Player
             }
 
             PixelFrontier.World.WorldSelectionState.SessionGoldEarned = 0;
-            UnityEngine.SceneManagement.SceneManager.LoadScene("02_TownHub");
+            if (SceneLoader.Instance != null)
+            {
+                SceneLoader.Instance.LoadScene("02_TownHub", useFade: true);
+            }
+            else
+            {
+                UnityEngine.SceneManagement.SceneManager.LoadScene("02_TownHub");
+            }
         }
 
         private void PublishVitals()

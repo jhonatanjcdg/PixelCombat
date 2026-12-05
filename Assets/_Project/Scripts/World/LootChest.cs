@@ -41,6 +41,7 @@ namespace PixelFrontier.World
                 }
             }
 
+            AudioManager.Instance?.PlaySFX(SfxId.ChestOpen, 1.0f);
             GameManager.Instance?.SaveGame();
         }
     }

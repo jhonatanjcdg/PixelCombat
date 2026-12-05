@@ -47,6 +47,7 @@ namespace PixelFrontier.World
                 }
             }
 
+            AudioManager.Instance?.PlaySFX(SfxId.ChestOpen, 1.0f);
             if (GameManager.Instance != null && GameManager.Instance.CurrentSaveData != null)
             {
                 PlayerSaveData save = GameManager.Instance.CurrentSaveData;

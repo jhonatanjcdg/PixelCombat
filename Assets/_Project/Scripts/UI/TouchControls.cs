@@ -1,10 +1,13 @@
 using PixelFrontier.Player;
 using UnityEngine;
+using UnityEngine.EventSystems;
 
 namespace PixelFrontier.UI
 {
-    public sealed class TouchControls : MonoBehaviour
+    public sealed class TouchControls : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerUpHandler
     {
+        public const string ControlModePrefKey = "PF_ControlMode"; // 0 = D-Pad, 1 = Joystick Flotante
+
         [SerializeField] private PlayerController playerController;
         [SerializeField] private PlayerInteractor playerInteractor;
         [SerializeField] private TouchHoldButton leftButton;
@@ -15,6 +18,12 @@ namespace PixelFrontier.UI
 
         private bool _leftHeld;
         private bool _rightHeld;
+        private bool _joystickActive;
+        private int _joystickPointerId = -1;
+        private float _joystickOriginX;
+        private float _joystickMove;
+
+        public bool IsFloatingJoystickMode => PlayerPrefs.GetInt(ControlModePrefKey, 0) == 1;
 
         private void Awake()
         {
@@ -22,6 +31,7 @@ namespace PixelFrontier.UI
             {
                 interactButton.onClick.AddListener(HandleInteractClicked);
             }
+            ApplyControlModeVisuals();
         }
 
         private void OnDestroy()
@@ -38,6 +48,7 @@ namespace PixelFrontier.UI
             if (rightButton != null) rightButton.OnHoldChanged += HandleRightChanged;
             if (attackButton != null) attackButton.OnHoldChanged += HandleAttackChanged;
             if (jumpButton != null) jumpButton.OnHoldChanged += HandleJumpChanged;
+            ApplyControlModeVisuals();
         }
 
         private void OnDisable()
@@ -49,12 +60,61 @@ namespace PixelFrontier.UI
 
             _leftHeld = false;
             _rightHeld = false;
+            _joystickActive = false;
+            _joystickPointerId = -1;
+            _joystickMove = 0f;
             if (playerController != null)
             {
                 playerController.SetTouchMove(0f);
                 playerController.SetTouchAttackHeld(false);
                 playerController.SetTouchJumpHeld(false);
             }
+        }
+
+        public void ApplyControlModeVisuals()
+        {
+            // Both D-Pad (< / >) and Floating Joystick drag work on the left zone cleanly;
+            // in Floating Joystick mode, touch drag anywhere on the lower-left screen drives movement smoothly.
+            bool floating = IsFloatingJoystickMode;
+            if (leftButton != null)
+            {
+                var cg = leftButton.GetComponent<CanvasGroup>();
+                if (cg != null) cg.alpha = floating ? 0.55f : 1f;
+            }
+            if (rightButton != null)
+            {
+                var cg = rightButton.GetComponent<CanvasGroup>();
+                if (cg != null) cg.alpha = floating ? 0.55f : 1f;
+            }
+        }
+
+        public void OnPointerDown(PointerEventData eventData)
+        {
+            if (!IsFloatingJoystickMode) return;
+            if (eventData.position.x > Screen.width * 0.5f) return;
+            _joystickActive = true;
+            _joystickPointerId = eventData.pointerId;
+            _joystickOriginX = eventData.position.x;
+            _joystickMove = 0f;
+            PushHorizontalInput();
+        }
+
+        public void OnDrag(PointerEventData eventData)
+        {
+            if (!IsFloatingJoystickMode || !_joystickActive || eventData.pointerId != _joystickPointerId) return;
+            float deltaX = eventData.position.x - _joystickOriginX;
+            _joystickMove = Mathf.Clamp(deltaX / 60f, -1f, 1f);
+            if (Mathf.Abs(_joystickMove) < 0.15f) _joystickMove = 0f;
+            PushHorizontalInput();
+        }
+
+        public void OnPointerUp(PointerEventData eventData)
+        {
+            if (!_joystickActive || eventData.pointerId != _joystickPointerId) return;
+            _joystickActive = false;
+            _joystickPointerId = -1;
+            _joystickMove = 0f;
+            PushHorizontalInput();
         }
 
         private void HandleLeftChanged(bool held)
@@ -100,6 +160,10 @@ namespace PixelFrontier.UI
             float move = 0f;
             if (_leftHeld) move -= 1f;
             if (_rightHeld) move += 1f;
+            if (Mathf.Approximately(move, 0f) && _joystickActive)
+            {
+                move = _joystickMove;
+            }
             playerController.SetTouchMove(move);
         }
     }

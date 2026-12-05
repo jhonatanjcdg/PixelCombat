@@ -102,7 +102,14 @@ namespace PixelFrontier.UI
                 GameManager.Instance.SaveGame();
             }
 
-            SceneManager.LoadScene(_selectedWorld.sceneName);
+            if (SceneLoader.Instance != null)
+            {
+                SceneLoader.Instance.LoadScene(_selectedWorld.sceneName, useFade: true);
+            }
+            else
+            {
+                SceneManager.LoadScene(_selectedWorld.sceneName);
+            }
         }
     }
 }

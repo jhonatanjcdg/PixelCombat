@@ -133,6 +133,7 @@ namespace PixelFrontier.Inventory
                 inventory.AddItem(rewardItem, rewardQuantity);
             }
 
+            AudioManager.Instance?.PlaySFX(SfxId.ChestOpen, 1.0f);
             GameManager.Instance?.SaveGame();
             statusMessage = rewardItem != null
                 ? $"¡Obtuviste {rewardQuantity}x {rewardItem.displayName}!"
