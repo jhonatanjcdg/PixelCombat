@@ -27,6 +27,7 @@ namespace PixelFrontier.Combat
         [Header("Visuals & Drops")]
         [SerializeField] private string enemyId = "slime";
         [SerializeField] private SpriteRenderer spriteRenderer;
+        [SerializeField] private Material whiteFlashMaterial;
         [SerializeField] private WorldHealthBar healthBar;
         [SerializeField] private GameObject pickupPrefab;
         [SerializeField] private int minDrops = 1;
@@ -49,6 +50,8 @@ namespace PixelFrontier.Combat
         private float _hurtTimer;
         private float _flashTimer;
         private Color _originalColor = Color.white;
+        private Material _originalMaterial;
+        private EnemyVisualAnimator _visualAnimator;
 
         public bool IsAlive => _currentHP > 0;
         public int Defense => defense;
@@ -69,7 +72,9 @@ namespace PixelFrontier.Combat
             if (spriteRenderer != null)
             {
                 _originalColor = spriteRenderer.color;
+                _originalMaterial = spriteRenderer.sharedMaterial;
             }
+            _visualAnimator = GetComponent<EnemyVisualAnimator>();
 
             _spawnPosition = transform.position;
             _currentHP = maxHP;
@@ -100,6 +105,7 @@ namespace PixelFrontier.Combat
                 _flashTimer -= dt;
                 if (_flashTimer <= 0f && spriteRenderer != null)
                 {
+                    if (_originalMaterial != null) spriteRenderer.sharedMaterial = _originalMaterial;
                     spriteRenderer.color = _originalColor;
                 }
             }
@@ -187,9 +193,15 @@ namespace PixelFrontier.Combat
 
             if (spriteRenderer != null)
             {
-                spriteRenderer.color = new Color(1f, 0.45f, 0.45f, 1f);
-                _flashTimer = 0.12f;
+                if (whiteFlashMaterial != null)
+                {
+                    spriteRenderer.sharedMaterial = whiteFlashMaterial;
+                }
+                spriteRenderer.color = whiteFlashMaterial != null ? Color.white : new Color(1f, 0.55f, 0.55f, 1f);
+                _flashTimer = 0.085f;
             }
+            _visualAnimator?.TriggerHitPunch();
+            PixelBurstSpawner.Instance?.SpawnEnemyHit(HitPopupPosition, enemyId);
 
             bool killed = _currentHP <= 0;
             if (killed)
@@ -223,6 +235,7 @@ namespace PixelFrontier.Combat
 
         private void Die()
         {
+            PixelBurstSpawner.Instance?.SpawnEnemyDefeat(transform.position, enemyId);
             SpawnDrops();
             EventBus.Publish(new EnemyKilledEvent(enemyId, false));
             gameObject.SetActive(false);

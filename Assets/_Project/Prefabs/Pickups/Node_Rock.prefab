@@ -157,6 +157,7 @@ MonoBehaviour:
   defense: 2
   popupHeightOffset: 1.4
   spriteRenderer: {fileID: 7188776466359796363}
+  whiteFlashMaterial: {fileID: 2100000, guid: 5d6636b73eff06c449fb35d016083afa, type: 2}
   healthBar: {fileID: 0}
   pickupPrefab: {fileID: 976159731981012356, guid: 47e3fd6455430c1408cf9dd5c6bb910c, type: 3}
   minDrops: 2

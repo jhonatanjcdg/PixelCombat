@@ -7,9 +7,9 @@ namespace PixelFrontier.UI
     public sealed class TouchHoldButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler
     {
         [SerializeField] private UnityEngine.UI.Image backgroundImage;
-        [SerializeField] private Color normalColor = new(0.14f, 0.17f, 0.23f, 0.78f);
-        [SerializeField] private Color pressedColor = new(0.28f, 0.42f, 0.62f, 0.92f);
-        [SerializeField] private float pressedScale = 0.94f;
+        [SerializeField] private Color normalColor = new(0.14f, 0.17f, 0.23f, 0.80f);
+        [SerializeField] private Color pressedColor = new(0.32f, 0.56f, 0.86f, 0.98f);
+        [SerializeField] private float pressedScale = 0.92f;
         [SerializeField] private bool releaseOnPointerExit;
 
         public bool IsHeld { get; private set; }

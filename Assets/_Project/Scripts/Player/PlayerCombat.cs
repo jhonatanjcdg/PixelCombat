@@ -38,6 +38,7 @@ namespace PixelFrontier.Player
         private float _equipmentKnockback;
 
         public bool IsAutoAttackEnabled { get; private set; }
+        public float LastAttackTimestamp { get; private set; } = -10f;
         public float EffectiveAttackSpeed
         {
             get
@@ -132,6 +133,7 @@ namespace PixelFrontier.Player
             }
 
             _cooldownTimer = AttackCooldown;
+            LastAttackTimestamp = Time.time;
             int facing = _controller != null ? _controller.FacingDirection : 1;
 
             ShowSlashVisual(facing);

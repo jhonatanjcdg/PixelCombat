@@ -8,12 +8,18 @@ namespace PixelFrontier.Player
     [RequireComponent(typeof(BoxCollider2D))]
     public sealed class PlayerController : MonoBehaviour
     {
-        [Header("Movement & Jump")]
-        [SerializeField] private float moveSpeed = 5.5f;
-        [SerializeField] private float jumpVelocity = 11.8f;
+        [Header("Movement & Jump Feel")]
+        [SerializeField] private float moveSpeed = 5.6f;
+        [SerializeField] private float groundAcceleration = 72f;
+        [SerializeField] private float groundDeceleration = 88f;
+        [SerializeField] private float airAcceleration = 48f;
+        [SerializeField] private float airDeceleration = 34f;
+        [SerializeField] private float baseGravityScale = 3.0f;
+        [SerializeField] private float fallGravityMultiplier = 1.45f;
+        [SerializeField] private float jumpVelocity = 12.2f;
         [SerializeField] private float jumpCutMultiplier = 0.45f;
-        [SerializeField] private float coyoteTime = 0.1f;
-        [SerializeField] private float jumpBufferTime = 0.1f;
+        [SerializeField] private float coyoteTime = 0.11f;
+        [SerializeField] private float jumpBufferTime = 0.11f;
 
         [Header("Ground Detection")]
         [SerializeField] private LayerMask groundLayer;
@@ -52,7 +58,7 @@ namespace PixelFrontier.Player
             _rb = GetComponent<Rigidbody2D>();
             _rb.interpolation = RigidbodyInterpolation2D.Interpolate;
             _rb.freezeRotation = true;
-            _rb.gravityScale = 3.0f;
+            _rb.gravityScale = baseGravityScale;
 
             _stats = GetComponent<PlayerStats>();
             _statusHandler = GetComponent<StatusEffectHandler>();
@@ -190,7 +196,38 @@ namespace PixelFrontier.Player
             }
 
             float speedMult = _statusHandler != null ? _statusHandler.MoveSpeedMultiplier : 1f;
-            _rb.linearVelocity = new Vector2(inputX * moveSpeed * speedMult, targetVy);
+            float nextVx = ComputeStepVelocityX(
+                _rb.linearVelocity.x,
+                inputX,
+                moveSpeed * speedMult,
+                _isGrounded,
+                Time.fixedDeltaTime,
+                groundAcceleration,
+                groundDeceleration,
+                airAcceleration,
+                airDeceleration);
+
+            _rb.gravityScale = targetVy < -0.1f ? baseGravityScale * fallGravityMultiplier : baseGravityScale;
+            _rb.linearVelocity = new Vector2(nextVx, targetVy);
+        }
+
+        public static float ComputeStepVelocityX(
+            float currentVx,
+            float inputX,
+            float maxSpeed,
+            bool isGrounded,
+            float dt,
+            float gAccel = 72f,
+            float gDecel = 88f,
+            float aAccel = 48f,
+            float aDecel = 34f)
+        {
+            float targetVx = Mathf.Clamp(inputX, -1f, 1f) * maxSpeed;
+            bool accelerating = Mathf.Abs(inputX) > 0.05f;
+            float rate = isGrounded
+                ? (accelerating ? gAccel : gDecel)
+                : (accelerating ? aAccel : aDecel);
+            return Mathf.MoveTowards(currentVx, targetVx, rate * Mathf.Max(0f, dt));
         }
 
         private float GetHorizontalInput()

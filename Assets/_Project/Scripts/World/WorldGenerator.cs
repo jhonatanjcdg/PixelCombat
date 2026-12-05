@@ -167,6 +167,15 @@ namespace PixelFrontier.World
             {
                 Camera.main.backgroundColor = config.ambientColor;
             }
+
+            ParallaxBackground2D[] parallaxLayers = UnityEngine.Object.FindObjectsByType<ParallaxBackground2D>(FindObjectsInactive.Include);
+            for (int i = 0; i < parallaxLayers.Length; i++)
+            {
+                if (parallaxLayers[i] != null && parallaxLayers[i].TryGetComponent(out SpriteRenderer sr))
+                {
+                    sr.color = Color.Lerp(Color.white, config.ambientColor, parallaxLayers[i].name.Contains("Mountains") ? 0.45f : 0.25f);
+                }
+            }
         }
     }
 }

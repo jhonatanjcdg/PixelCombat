@@ -300,6 +300,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Player.PlayerController
   moveSpeed: 5.5
+  groundAcceleration: 72
+  groundDeceleration: 88
+  airAcceleration: 48
+  airDeceleration: 34
+  baseGravityScale: 3
+  fallGravityMultiplier: 1.45
   jumpVelocity: 11.8
   jumpCutMultiplier: 0.45
   coyoteTime: 0.1
@@ -378,9 +384,14 @@ MonoBehaviour:
   body: {fileID: 175105058694415650}
   combat: {fileID: 5290297089827427451}
   controller: {fileID: 1865833861178497248}
+  stats: {fileID: 5119167820334812692}
   idleSprite: {fileID: 21300000, guid: a0c38db9fe22d2d478bc3ae4dc5576a0, type: 3}
   walkFrameA: {fileID: 21300000, guid: 5bf95306a85718e47adc4778137db219, type: 3}
   walkFrameB: {fileID: 21300000, guid: 7caa3018a87dd8a43897d0001c1eaf14, type: 3}
   attackSprite: {fileID: 21300000, guid: 267a256d8cec6884ebb56d6af6cdf96d, type: 3}
+  mysticIdleSprite: {fileID: 21300000, guid: fc1b0b2ef0bc1574cbc89bc39fcceaa6, type: 3}
+  mysticWalkFrameA: {fileID: 21300000, guid: 4f383abed53b4ad4090363937b55c49f, type: 3}
+  mysticWalkFrameB: {fileID: 21300000, guid: 9e926a11c1efacc4099ec3b9b9d37141, type: 3}
+  mysticAttackSprite: {fileID: 21300000, guid: e1cc838862bc6e3468fd446efdc24774, type: 3}
   walkFrameRate: 7
   attackAnimDuration: 0.16

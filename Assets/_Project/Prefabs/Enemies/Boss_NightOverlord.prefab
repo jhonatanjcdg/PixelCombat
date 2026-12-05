@@ -48,6 +48,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 1607414395295021441, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: animationKind
+      value: 2
+      objectReference: {fileID: 0}
     - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
       propertyPath: maxHP
       value: 360
@@ -80,21 +84,25 @@ PrefabInstance:
       propertyPath: rareDropPrefab
       value: 
       objectReference: {fileID: 7549456017061800734, guid: 68c26f1104918c048adedb2f861ea431, type: 3}
+    - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: whiteFlashMaterial
+      value: 
+      objectReference: {fileID: 2100000, guid: 5d6636b73eff06c449fb35d016083afa, type: 2}
     - target: {fileID: 3547910035569897742, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
       propertyPath: m_Name
       value: Boss_NightOverlord
       objectReference: {fileID: 0}
     - target: {fileID: 4684000429637693795, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
       propertyPath: m_SpriteTilingProperty.pivot.y
-      value: 0.5
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 4684000429637693795, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
       propertyPath: m_SpriteTilingProperty.oldSize.x
-      value: 2
+      value: 3
       objectReference: {fileID: 0}
     - target: {fileID: 4684000429637693795, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
       propertyPath: m_SpriteTilingProperty.oldSize.y
-      value: 2
+      value: 3
       objectReference: {fileID: 0}
     - target: {fileID: 7168929392059489708, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
       propertyPath: m_Sprite
@@ -103,5 +111,35 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 3547910035569897742, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7253785838279863765}
   m_SourcePrefab: {fileID: 100100000, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+--- !u!212 &1141627932379202502 stripped
+SpriteRenderer:
+  m_CorrespondingSourceObject: {fileID: 7168929392059489708, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+  m_PrefabInstance: {fileID: 7830290542044929642}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &6743703539989589860 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 3547910035569897742, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+  m_PrefabInstance: {fileID: 7830290542044929642}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &7253785838279863765
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6743703539989589860}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b39055a79c57a9479e699582d11c61d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Combat.EnemyVisualAnimator
+  targetRenderer: {fileID: 1141627932379202502}
+  animationKind: 2
+  cycleSpeed: 5.5
+  squashAmount: 0.12
+  bobHeight: 0.08

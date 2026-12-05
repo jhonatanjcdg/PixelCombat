@@ -14,9 +14,13 @@ namespace PixelFrontier.UI
         [SerializeField] private UnityEngine.UI.Button[] slotButtons;
         [SerializeField] private UnityEngine.UI.Image[] slotIcons;
         [SerializeField] private TextMeshProUGUI[] slotQuantities;
+        [SerializeField] private UnityEngine.UI.Image[] slotBackgrounds;
         [SerializeField] private TextMeshProUGUI feedbackText;
+        [SerializeField] private Color defaultSlotColor = new(0.18f, 0.22f, 0.30f, 0.92f);
+        [SerializeField] private Color selectedSlotColor = new(0.46f, 0.36f, 0.14f, 0.98f);
 
         private float _feedbackTimer;
+        private int _selectedSlotIndex = -1;
 
         private void Awake()
         {
@@ -79,7 +83,13 @@ namespace PixelFrontier.UI
 
                 if (slotQuantities != null && i < slotQuantities.Length && slotQuantities[i] != null)
                 {
+                    slotQuantities[i].enabled = hasItem;
                     slotQuantities[i].text = hasItem ? slot.quantity.ToString() : string.Empty;
+                }
+
+                if (slotBackgrounds != null && i < slotBackgrounds.Length && slotBackgrounds[i] != null)
+                {
+                    slotBackgrounds[i].color = (hasItem && i == _selectedSlotIndex) ? selectedSlotColor : defaultSlotColor;
                 }
             }
         }
@@ -91,6 +101,9 @@ namespace PixelFrontier.UI
 
         private void HandleSlotClicked(int index)
         {
+            _selectedSlotIndex = index;
+            Refresh();
+
             InventoryManager inv = InventoryManager.Instance;
             if (inv == null) return;
 

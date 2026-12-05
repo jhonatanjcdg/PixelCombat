@@ -14,6 +14,7 @@ namespace PixelFrontier.World
 
         [Header("Visuals & Drops")]
         [SerializeField] private SpriteRenderer spriteRenderer;
+        [SerializeField] private Material whiteFlashMaterial;
         [SerializeField] private WorldHealthBar healthBar;
         [SerializeField] private GameObject pickupPrefab;
         [SerializeField] private int minDrops = 2;
@@ -24,6 +25,7 @@ namespace PixelFrontier.World
         private float _flashTimer;
         private Vector3 _baseLocalPosition;
         private Color _originalColor = Color.white;
+        private Material _originalMaterial;
 
         public bool IsAlive => _currentHP > 0;
         public int Defense => defense;
@@ -42,6 +44,7 @@ namespace PixelFrontier.World
             {
                 _baseLocalPosition = spriteRenderer.transform.localPosition;
                 _originalColor = spriteRenderer.color;
+                _originalMaterial = spriteRenderer.sharedMaterial;
             }
 
             _currentHP = maxHP;
@@ -74,6 +77,7 @@ namespace PixelFrontier.World
                 _flashTimer -= dt;
                 if (_flashTimer <= 0f && spriteRenderer != null)
                 {
+                    if (_originalMaterial != null) spriteRenderer.sharedMaterial = _originalMaterial;
                     spriteRenderer.color = _originalColor;
                 }
             }
@@ -99,9 +103,11 @@ namespace PixelFrontier.World
             _shakeTimer = 0.16f;
             if (spriteRenderer != null)
             {
-                spriteRenderer.color = new Color(1f, 0.88f, 0.65f, 1f);
-                _flashTimer = 0.1f;
+                if (whiteFlashMaterial != null) spriteRenderer.sharedMaterial = whiteFlashMaterial;
+                spriteRenderer.color = whiteFlashMaterial != null ? Color.white : new Color(1f, 0.88f, 0.65f, 1f);
+                _flashTimer = 0.085f;
             }
+            PixelBurstSpawner.Instance?.SpawnResourceHit(HitPopupPosition, nodeName);
 
             bool killed = _currentHP <= 0;
             if (killed)

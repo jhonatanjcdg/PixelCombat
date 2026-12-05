@@ -84,16 +84,58 @@ PrefabInstance:
       propertyPath: statusApplyChance
       value: 0.65
       objectReference: {fileID: 0}
+    - target: {fileID: 4558708289717139925, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+      propertyPath: whiteFlashMaterial
+      value: 
+      objectReference: {fileID: 2100000, guid: 5d6636b73eff06c449fb35d016083afa, type: 2}
     - target: {fileID: 6820829247417617106, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
       propertyPath: m_SpriteTilingProperty.pivot.y
-      value: 0.5
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6820829247417617106, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+      propertyPath: m_SpriteTilingProperty.oldSize.x
+      value: 1.5
       objectReference: {fileID: 0}
     - target: {fileID: 6820829247417617106, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
       propertyPath: m_SpriteTilingProperty.oldSize.y
-      value: 1.25
+      value: 1.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 9204536237319262698, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+      propertyPath: animationKind
+      value: 2
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 544067865484519601, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 9152609441375396366}
   m_SourcePrefab: {fileID: 100100000, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+--- !u!212 &1226486560365644938 stripped
+SpriteRenderer:
+  m_CorrespondingSourceObject: {fileID: 2721876097286525578, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+  m_PrefabInstance: {fileID: 3801971454455668224}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &3697378550168008369 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 544067865484519601, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+  m_PrefabInstance: {fileID: 3801971454455668224}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &9152609441375396366
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3697378550168008369}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b39055a79c57a9479e699582d11c61d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Combat.EnemyVisualAnimator
+  targetRenderer: {fileID: 1226486560365644938}
+  animationKind: 2
+  cycleSpeed: 5.5
+  squashAmount: 0.12
+  bobHeight: 0.08

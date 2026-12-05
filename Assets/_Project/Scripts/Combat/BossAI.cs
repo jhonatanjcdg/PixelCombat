@@ -28,6 +28,7 @@ namespace PixelFrontier.Combat
 
         [Header("Visuals")]
         [SerializeField] private SpriteRenderer spriteRenderer;
+        [SerializeField] private Material whiteFlashMaterial;
         [SerializeField] private WorldHealthBar healthBar;
 
         private Rigidbody2D _rb;
@@ -39,6 +40,8 @@ namespace PixelFrontier.Combat
         private bool _isTelegraphing;
         private float _flashTimer;
         private Color _baseColor = Color.white;
+        private Material _originalMaterial;
+        private EnemyVisualAnimator _visualAnimator;
 
         public event Action OnBossDefeated;
 
@@ -54,7 +57,12 @@ namespace PixelFrontier.Combat
             _rb.interpolation = RigidbodyInterpolation2D.Interpolate;
             _rb.freezeRotation = true;
             if (spriteRenderer == null) spriteRenderer = GetComponentInChildren<SpriteRenderer>();
-            if (spriteRenderer != null) _baseColor = spriteRenderer.color;
+            if (spriteRenderer != null)
+            {
+                _baseColor = spriteRenderer.color;
+                _originalMaterial = spriteRenderer.sharedMaterial;
+            }
+            _visualAnimator = GetComponent<EnemyVisualAnimator>();
 
             _currentHP = maxHP;
             healthBar?.SetHealth(_currentHP, maxHP);
@@ -79,9 +87,10 @@ namespace PixelFrontier.Combat
             if (_flashTimer > 0f)
             {
                 _flashTimer -= dt;
-                if (_flashTimer <= 0f && spriteRenderer != null && !_isTelegraphing)
+                if (_flashTimer <= 0f && spriteRenderer != null)
                 {
-                    spriteRenderer.color = _baseColor;
+                    if (_originalMaterial != null) spriteRenderer.sharedMaterial = _originalMaterial;
+                    if (!_isTelegraphing) spriteRenderer.color = _baseColor;
                 }
             }
 
@@ -141,11 +150,14 @@ namespace PixelFrontier.Combat
             EventBus.Publish(new DamageDealtEvent(HitPopupPosition, calc.Damage, calc.IsCritical, false));
             EventBus.Publish(new BossHealthChangedEvent(_currentHP > 0, bossName, _currentHP, maxHP));
 
-            if (spriteRenderer != null && !_isTelegraphing)
+            if (spriteRenderer != null)
             {
-                spriteRenderer.color = new Color(1f, 0.45f, 0.45f, 1f);
-                _flashTimer = 0.12f;
+                if (whiteFlashMaterial != null) spriteRenderer.sharedMaterial = whiteFlashMaterial;
+                if (!_isTelegraphing) spriteRenderer.color = whiteFlashMaterial != null ? Color.white : new Color(1f, 0.55f, 0.55f, 1f);
+                _flashTimer = 0.085f;
             }
+            _visualAnimator?.TriggerHitPunch();
+            PixelBurstSpawner.Instance?.SpawnEnemyHit(HitPopupPosition, enemyId, 7);
 
             bool killed = _currentHP <= 0;
             if (killed)
@@ -169,6 +181,7 @@ namespace PixelFrontier.Combat
 
         private void ExecuteTelegraphedAttack()
         {
+            GameFeelManager.Instance?.TriggerCameraShake(0.22f, 0.18f);
             if (!IsAlive || _playerTransform == null || _playerDamageable == null || !_playerDamageable.IsAlive) return;
 
             float dx = _playerTransform.position.x - transform.position.x;
@@ -182,6 +195,9 @@ namespace PixelFrontier.Combat
 
         private void Die()
         {
+            GameFeelManager.Instance?.TriggerHitStop(0.035f);
+            GameFeelManager.Instance?.TriggerCameraShake(0.25f, 0.22f);
+            PixelBurstSpawner.Instance?.SpawnEnemyDefeat(transform.position, enemyId, 14);
             WorldSelectionState.SessionGoldEarned += goldReward;
             if (GameManager.Instance != null && GameManager.Instance.CurrentSaveData != null)
             {

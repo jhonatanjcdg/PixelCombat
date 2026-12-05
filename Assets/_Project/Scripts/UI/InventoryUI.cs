@@ -184,7 +184,15 @@ namespace PixelFrontier.UI
 
             if (selectedItemText != null)
             {
-                selectedItemText.text = $"{slot.item.displayName} (x{slot.quantity})\n{slot.item.description}";
+                string deltaPreview = slot.item.IsEquippable
+                    ? $"\n{FormatStatDeltaPreview(slot.item, EquipmentManager.Instance)}"
+                    : string.Empty;
+                selectedItemText.text = $"{slot.item.displayName} (x{slot.quantity}){deltaPreview}\n{slot.item.description}";
+            }
+
+            if (moveToHotbarButton != null)
+            {
+                moveToHotbarButton.interactable = !slot.IsEmpty;
             }
 
             if (actionEquipOrUseLabel != null)
@@ -193,6 +201,48 @@ namespace PixelFrontier.UI
                     (slot.item.category == ItemCategory.Consumable ? "USAR" :
                     (slot.item.category == ItemCategory.Card ? "INSERTAR CARTA" : "A HOTBAR"));
             }
+        }
+
+        public static string FormatStatDeltaPreview(ItemDataSO candidate, EquipmentManager eq)
+        {
+            if (candidate == null || !candidate.IsEquippable) return string.Empty;
+
+            ItemDataSO current = null;
+            if (eq != null && eq.TryResolveSlotForItem(candidate, out EquipmentSlot slot))
+            {
+                current = eq.GetEquipped(slot);
+            }
+
+            int dAtk = candidate.bonusATK - (current != null ? current.bonusATK : 0);
+            int dDef = candidate.bonusDEF - (current != null ? current.bonusDEF : 0);
+            int dHp = candidate.bonusHP - (current != null ? current.bonusHP : 0);
+            int dMp = candidate.bonusMP - (current != null ? current.bonusMP : 0);
+
+            var sb = new System.Text.StringBuilder();
+            AppendDelta(sb, "ATK", dAtk);
+            AppendDelta(sb, "DEF", dDef);
+            AppendDelta(sb, "HP", dHp);
+            AppendDelta(sb, "MP", dMp);
+            if (candidate.category == ItemCategory.Weapon)
+            {
+                float curSpd = current != null && current.attackSpeed > 0f ? current.attackSpeed : 0f;
+                float dSpd = candidate.attackSpeed - curSpd;
+                if (Mathf.Abs(dSpd) >= 0.05f)
+                {
+                    if (sb.Length > 0) sb.Append("  ");
+                    string spdStr = dSpd.ToString("F1", System.Globalization.CultureInfo.InvariantCulture);
+                    sb.Append(dSpd >= 0f ? $"+{spdStr} SPD" : $"{spdStr} SPD");
+                }
+            }
+
+            return sb.Length > 0 ? $"Cambio vs actual: {sb}" : "Igual que equipado";
+        }
+
+        private static void AppendDelta(System.Text.StringBuilder sb, string label, int delta)
+        {
+            if (delta == 0) return;
+            if (sb.Length > 0) sb.Append("  ");
+            sb.Append(delta > 0 ? $"+{delta} {label}" : $"{delta} {label}");
         }
 
         private void HandlePrimaryAction()

@@ -13,6 +13,7 @@ GameObject:
   - component: {fileID: 7685123683528271755}
   - component: {fileID: 6820829247417617106}
   - component: {fileID: 4558708289717139925}
+  - component: {fileID: 9204536237319262698}
   m_Layer: 10
   m_Name: Enemy_Slime
   m_TagString: Untagged
@@ -195,6 +196,7 @@ MonoBehaviour:
   hurtStunDuration: 0.22
   enemyId: slime
   spriteRenderer: {fileID: 2721876097286525578}
+  whiteFlashMaterial: {fileID: 2100000, guid: 5d6636b73eff06c449fb35d016083afa, type: 2}
   healthBar: {fileID: 6299428772402024952}
   pickupPrefab: {fileID: 4993512720091260731, guid: 70388df463d60a141b0a0199fe4e1c3b, type: 3}
   minDrops: 1
@@ -204,6 +206,23 @@ MonoBehaviour:
   statusApplyChance: 0.5
   eggPickupPrefab: {fileID: 5074029331351981086, guid: 43672f871ad2acb4cb82ae4037ab2369, type: 3}
   eggDropChance: 0.25
+--- !u!114 &9204536237319262698
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 544067865484519601}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b39055a79c57a9479e699582d11c61d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Combat.EnemyVisualAnimator
+  targetRenderer: {fileID: 2721876097286525578}
+  animationKind: 0
+  cycleSpeed: 5.5
+  squashAmount: 0.12
+  bobHeight: 0.08
 --- !u!1 &2496370296715988255
 GameObject:
   m_ObjectHideFlags: 0

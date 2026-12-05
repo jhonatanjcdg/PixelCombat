@@ -1,15 +1,15 @@
 using PixelFrontier.Player;
 using UnityEngine;
-using UnityEngine.EventSystems;
 
 namespace PixelFrontier.UI
 {
-    public sealed class TouchControls : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerUpHandler
+    public sealed class TouchControls : MonoBehaviour
     {
-        public const string ControlModePrefKey = "PF_ControlMode"; // 0 = D-Pad, 1 = Joystick Flotante
+        public const string ControlModePrefKey = TouchDirectionPad.ControlModePrefKey;
 
         [SerializeField] private PlayerController playerController;
         [SerializeField] private PlayerInteractor playerInteractor;
+        [SerializeField] private TouchDirectionPad directionPad;
         [SerializeField] private TouchHoldButton leftButton;
         [SerializeField] private TouchHoldButton rightButton;
         [SerializeField] private TouchHoldButton attackButton;
@@ -18,10 +18,8 @@ namespace PixelFrontier.UI
 
         private bool _leftHeld;
         private bool _rightHeld;
-        private bool _joystickActive;
-        private int _joystickPointerId = -1;
-        private float _joystickOriginX;
-        private float _joystickMove;
+        private float _padAxis;
+        private int _lastControlMode = -1;
 
         public bool IsFloatingJoystickMode => PlayerPrefs.GetInt(ControlModePrefKey, 0) == 1;
 
@@ -31,7 +29,7 @@ namespace PixelFrontier.UI
             {
                 interactButton.onClick.AddListener(HandleInteractClicked);
             }
-            ApplyControlModeVisuals();
+            SyncControlModeIfChanged();
         }
 
         private void OnDestroy()
@@ -44,15 +42,17 @@ namespace PixelFrontier.UI
 
         private void OnEnable()
         {
+            if (directionPad != null) directionPad.OnDirectionChanged += HandlePadDirectionChanged;
             if (leftButton != null) leftButton.OnHoldChanged += HandleLeftChanged;
             if (rightButton != null) rightButton.OnHoldChanged += HandleRightChanged;
             if (attackButton != null) attackButton.OnHoldChanged += HandleAttackChanged;
             if (jumpButton != null) jumpButton.OnHoldChanged += HandleJumpChanged;
-            ApplyControlModeVisuals();
+            SyncControlModeIfChanged();
         }
 
         private void OnDisable()
         {
+            if (directionPad != null) directionPad.OnDirectionChanged -= HandlePadDirectionChanged;
             if (leftButton != null) leftButton.OnHoldChanged -= HandleLeftChanged;
             if (rightButton != null) rightButton.OnHoldChanged -= HandleRightChanged;
             if (attackButton != null) attackButton.OnHoldChanged -= HandleAttackChanged;
@@ -60,9 +60,7 @@ namespace PixelFrontier.UI
 
             _leftHeld = false;
             _rightHeld = false;
-            _joystickActive = false;
-            _joystickPointerId = -1;
-            _joystickMove = 0f;
+            _padAxis = 0f;
             if (playerController != null)
             {
                 playerController.SetTouchMove(0f);
@@ -71,49 +69,24 @@ namespace PixelFrontier.UI
             }
         }
 
-        public void ApplyControlModeVisuals()
+        private void Update()
         {
-            // Both D-Pad (< / >) and Floating Joystick drag work on the left zone cleanly;
-            // in Floating Joystick mode, touch drag anywhere on the lower-left screen drives movement smoothly.
-            bool floating = IsFloatingJoystickMode;
-            if (leftButton != null)
+            SyncControlModeIfChanged();
+        }
+
+        private void SyncControlModeIfChanged()
+        {
+            int currentMode = PlayerPrefs.GetInt(ControlModePrefKey, 0);
+            if (currentMode != _lastControlMode)
             {
-                var cg = leftButton.GetComponent<CanvasGroup>();
-                if (cg != null) cg.alpha = floating ? 0.55f : 1f;
-            }
-            if (rightButton != null)
-            {
-                var cg = rightButton.GetComponent<CanvasGroup>();
-                if (cg != null) cg.alpha = floating ? 0.55f : 1f;
+                _lastControlMode = currentMode;
+                directionPad?.RefreshControlMode();
             }
         }
 
-        public void OnPointerDown(PointerEventData eventData)
+        private void HandlePadDirectionChanged(float axis)
         {
-            if (!IsFloatingJoystickMode) return;
-            if (eventData.position.x > Screen.width * 0.5f) return;
-            _joystickActive = true;
-            _joystickPointerId = eventData.pointerId;
-            _joystickOriginX = eventData.position.x;
-            _joystickMove = 0f;
-            PushHorizontalInput();
-        }
-
-        public void OnDrag(PointerEventData eventData)
-        {
-            if (!IsFloatingJoystickMode || !_joystickActive || eventData.pointerId != _joystickPointerId) return;
-            float deltaX = eventData.position.x - _joystickOriginX;
-            _joystickMove = Mathf.Clamp(deltaX / 60f, -1f, 1f);
-            if (Mathf.Abs(_joystickMove) < 0.15f) _joystickMove = 0f;
-            PushHorizontalInput();
-        }
-
-        public void OnPointerUp(PointerEventData eventData)
-        {
-            if (!_joystickActive || eventData.pointerId != _joystickPointerId) return;
-            _joystickActive = false;
-            _joystickPointerId = -1;
-            _joystickMove = 0f;
+            _padAxis = axis;
             PushHorizontalInput();
         }
 
@@ -157,12 +130,11 @@ namespace PixelFrontier.UI
         {
             if (playerController == null) return;
 
-            float move = 0f;
-            if (_leftHeld) move -= 1f;
-            if (_rightHeld) move += 1f;
-            if (Mathf.Approximately(move, 0f) && _joystickActive)
+            float move = Mathf.Abs(_padAxis) > 0.05f ? _padAxis : 0f;
+            if (Mathf.Approximately(move, 0f))
             {
-                move = _joystickMove;
+                if (_leftHeld) move -= 1f;
+                if (_rightHeld) move += 1f;
             }
             playerController.SetTouchMove(move);
         }

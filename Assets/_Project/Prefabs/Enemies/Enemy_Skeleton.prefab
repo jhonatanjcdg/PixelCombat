@@ -13,6 +13,7 @@ GameObject:
   - component: {fileID: 8238148160824042827}
   - component: {fileID: 3092790383086043479}
   - component: {fileID: 8712662937130001580}
+  - component: {fileID: 2812595783729605272}
   m_Layer: 10
   m_Name: Enemy_Skeleton
   m_TagString: Untagged
@@ -192,8 +193,32 @@ MonoBehaviour:
   attackRange: 1.1
   attackCooldown: 1.15
   hurtStunDuration: 0.22
+  enemyId: slime
   spriteRenderer: {fileID: 6230186837124332534}
+  whiteFlashMaterial: {fileID: 2100000, guid: 5d6636b73eff06c449fb35d016083afa, type: 2}
   healthBar: {fileID: 0}
   pickupPrefab: {fileID: 4993512720091260731, guid: 70388df463d60a141b0a0199fe4e1c3b, type: 3}
   minDrops: 1
   maxDrops: 2
+  inflictsStatus: 0
+  statusEffectToInflict: 0
+  statusApplyChance: 0.5
+  eggPickupPrefab: {fileID: 0}
+  eggDropChance: 0.12
+--- !u!114 &2812595783729605272
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5164872055048356752}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b39055a79c57a9479e699582d11c61d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Combat.EnemyVisualAnimator
+  targetRenderer: {fileID: 6230186837124332534}
+  animationKind: 2
+  cycleSpeed: 5.5
+  squashAmount: 0.12
+  bobHeight: 0.08

@@ -13,6 +13,7 @@ GameObject:
   - component: {fileID: 923272536644910881}
   - component: {fileID: 4713127828688715037}
   - component: {fileID: 8491614714779976186}
+  - component: {fileID: 5067933177985458502}
   m_Layer: 10
   m_Name: Enemy_Bat
   m_TagString: Untagged
@@ -194,6 +195,7 @@ MonoBehaviour:
   hurtStunDuration: 0.22
   enemyId: bat
   spriteRenderer: {fileID: 7249541518289786519}
+  whiteFlashMaterial: {fileID: 2100000, guid: 5d6636b73eff06c449fb35d016083afa, type: 2}
   healthBar: {fileID: 0}
   pickupPrefab: {fileID: 4993512720091260731, guid: 70388df463d60a141b0a0199fe4e1c3b, type: 3}
   minDrops: 1
@@ -203,3 +205,20 @@ MonoBehaviour:
   statusApplyChance: 0.5
   eggPickupPrefab: {fileID: 3793046049708620807, guid: b48fe85f0b3e434488ebe5e794b2d7b6, type: 3}
   eggDropChance: 0.25
+--- !u!114 &5067933177985458502
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7180015733870965598}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b39055a79c57a9479e699582d11c61d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Combat.EnemyVisualAnimator
+  targetRenderer: {fileID: 7249541518289786519}
+  animationKind: 1
+  cycleSpeed: 5.5
+  squashAmount: 0.12
+  bobHeight: 0.08

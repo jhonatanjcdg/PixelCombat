@@ -20,6 +20,9 @@ namespace PixelFrontier.World
         private Vector3 _velocity;
         private float _lastTargetX;
         private float _facingSign = 1f;
+        private float _shakeTimer;
+        private float _shakeDuration;
+        private float _shakeAmplitude;
 
         private void Awake()
         {
@@ -52,6 +55,16 @@ namespace PixelFrontier.World
             }
         }
 
+        public void TriggerShake(float amplitude, float duration)
+        {
+            if (amplitude > _shakeAmplitude || _shakeTimer <= 0f)
+            {
+                _shakeAmplitude = amplitude;
+                _shakeDuration = Mathf.Max(0.02f, duration);
+                _shakeTimer = _shakeDuration;
+            }
+        }
+
         private void LateUpdate()
         {
             if (target == null) return;
@@ -79,6 +92,15 @@ namespace PixelFrontier.World
             {
                 smoothed = _pixelPerfectCamera.RoundToPixel(smoothed);
                 smoothed.z = transform.position.z;
+            }
+
+            if (_shakeTimer > 0f)
+            {
+                _shakeTimer -= Time.unscaledDeltaTime;
+                float decay = Mathf.Clamp01(_shakeTimer / _shakeDuration);
+                float mag = _shakeAmplitude * decay;
+                smoothed.x += Random.Range(-mag, mag);
+                smoothed.y += Random.Range(-mag, mag);
             }
 
             transform.position = smoothed;

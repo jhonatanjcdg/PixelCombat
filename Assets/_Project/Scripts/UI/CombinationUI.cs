@@ -34,10 +34,16 @@ namespace PixelFrontier.UI
         [SerializeField] private UnityEngine.UI.Image[] pickerIcons;
         [SerializeField] private TextMeshProUGUI[] pickerCounts;
 
+        [Header("Craftable Recipes Quick Bar")]
+        [SerializeField] private TextMeshProUGUI craftableSummaryText;
+        [SerializeField] private UnityEngine.UI.Button[] craftableButtons;
+        [SerializeField] private TextMeshProUGUI[] craftableLabels;
+
         private readonly ItemDataSO[] _ingredients = new ItemDataSO[3];
         private ItemDataSO _scrollItem;
         private CombinationSystem _system;
         private readonly List<InventorySlot> _pickerItems = new();
+        private readonly List<CombinationRecipeSO> _craftableRecipes = new();
 
         private void Awake()
         {
@@ -71,6 +77,18 @@ namespace PixelFrontier.UI
                     }
                 }
             }
+
+            if (craftableButtons != null)
+            {
+                for (int i = 0; i < craftableButtons.Length; i++)
+                {
+                    int idx = i;
+                    if (craftableButtons[i] != null)
+                    {
+                        craftableButtons[i].onClick.AddListener(() => HandleCraftableRecipeClicked(idx));
+                    }
+                }
+            }
         }
 
         private void OnEnable()
@@ -94,6 +112,7 @@ namespace PixelFrontier.UI
         {
             RefreshPicker();
             RefreshSlots();
+            RefreshCraftableRecipes();
             RefreshPreview();
         }
 
@@ -271,6 +290,115 @@ namespace PixelFrontier.UI
             {
                 string req = preview.MissingRequiredBook ? " (Requiere Libro I)" : string.Empty;
                 successRateText.text = $"Éxito: {preview.TotalSuccessRate}%{req}";
+            }
+        }
+
+        public static List<CombinationRecipeSO> GetCraftableRecipes(RecipeDatabaseSO db, InventoryManager inv, string activeBookId)
+        {
+            var ready = new List<CombinationRecipeSO>();
+            if (db == null || inv == null || db.combinationRecipes == null) return ready;
+
+            var needed = new Dictionary<string, int>();
+            for (int i = 0; i < db.combinationRecipes.Count; i++)
+            {
+                CombinationRecipeSO recipe = db.combinationRecipes[i];
+                if (recipe == null || recipe.ingredients == null || recipe.ingredients.Length < 2 || recipe.resultItem == null)
+                {
+                    continue;
+                }
+
+                if (!string.IsNullOrEmpty(recipe.requiredBookId) &&
+                    !string.Equals(recipe.requiredBookId, activeBookId, System.StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                needed.Clear();
+                bool valid = true;
+                for (int j = 0; j < recipe.ingredients.Length; j++)
+                {
+                    ItemDataSO ing = recipe.ingredients[j];
+                    if (ing == null || string.IsNullOrEmpty(ing.itemId))
+                    {
+                        valid = false;
+                        break;
+                    }
+                    needed.TryGetValue(ing.itemId, out int cur);
+                    needed[ing.itemId] = cur + 1;
+                }
+                if (!valid) continue;
+
+                foreach (KeyValuePair<string, int> kv in needed)
+                {
+                    if (inv.GetItemCount(kv.Key) < kv.Value)
+                    {
+                        valid = false;
+                        break;
+                    }
+                }
+
+                if (valid)
+                {
+                    ready.Add(recipe);
+                }
+            }
+            return ready;
+        }
+
+        public bool TryAutoFillRecipe(CombinationRecipeSO recipe)
+        {
+            if (recipe == null || recipe.ingredients == null || recipe.ingredients.Length < 2)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < _ingredients.Length; i++)
+            {
+                _ingredients[i] = i < recipe.ingredients.Length ? recipe.ingredients[i] : null;
+            }
+            RefreshSlots();
+            RefreshPreview();
+            return true;
+        }
+
+        private void HandleCraftableRecipeClicked(int index)
+        {
+            if (index < 0 || index >= _craftableRecipes.Count) return;
+            if (TryAutoFillRecipe(_craftableRecipes[index]) && feedbackText != null)
+            {
+                feedbackText.text = $"Ingredientes cargados: {_craftableRecipes[index].resultItem.displayName}";
+            }
+        }
+
+        private void RefreshCraftableRecipes()
+        {
+            _craftableRecipes.Clear();
+            InventoryManager inv = InventoryManager.Instance;
+            string activeBook = inv != null ? inv.ActiveCombinationBookId : string.Empty;
+            if (recipeDatabase != null && inv != null)
+            {
+                _craftableRecipes.AddRange(GetCraftableRecipes(recipeDatabase, inv, activeBook));
+            }
+
+            if (craftableSummaryText != null)
+            {
+                craftableSummaryText.text = _craftableRecipes.Count > 0
+                    ? $"Recetas listas ({_craftableRecipes.Count}) — Toca para cargar:"
+                    : "Recetas listas (0) — Junta más materiales o activa un Libro.";
+            }
+
+            int btnCount = craftableButtons != null ? craftableButtons.Length : 0;
+            for (int i = 0; i < btnCount; i++)
+            {
+                bool has = i < _craftableRecipes.Count;
+                if (craftableButtons[i] != null)
+                {
+                    craftableButtons[i].gameObject.SetActive(has);
+                }
+                if (has && craftableLabels != null && i < craftableLabels.Length && craftableLabels[i] != null)
+                {
+                    craftableLabels[i].text = _craftableRecipes[i].resultItem.displayName;
+                }
             }
         }
     }

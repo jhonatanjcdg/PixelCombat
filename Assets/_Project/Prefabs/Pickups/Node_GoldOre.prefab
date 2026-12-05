@@ -20,6 +20,10 @@ PrefabInstance:
       propertyPath: pickupPrefab
       value: 
       objectReference: {fileID: 2144579558878378604, guid: 3c4ca44109767d547998bdcda552791a, type: 3}
+    - target: {fileID: 165494161950304968, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
+      propertyPath: whiteFlashMaterial
+      value: 
+      objectReference: {fileID: 2100000, guid: 5d6636b73eff06c449fb35d016083afa, type: 2}
     - target: {fileID: 537916368840291075, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
       propertyPath: m_Name
       value: Node_GoldOre

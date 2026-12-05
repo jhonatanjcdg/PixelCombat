@@ -13,6 +13,7 @@ GameObject:
   - component: {fileID: 932007258102821104}
   - component: {fileID: 4684000429637693795}
   - component: {fileID: 2158158459468380305}
+  - component: {fileID: 1607414395295021441}
   m_Layer: 10
   m_Name: Boss_SlimeKing
   m_TagString: Untagged
@@ -180,6 +181,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 42b52a40d0b8c724b84c4fd8b88fb142, type: 3}
   m_Name: 
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Combat.BossAI
+  enemyId: boss_slime_king
   bossName: Rey Slime de Praderas
   maxHP: 220
   defense: 4
@@ -194,4 +196,22 @@ MonoBehaviour:
   gemReward: 5
   rareDropPrefab: {fileID: 4993512720091260731, guid: 70388df463d60a141b0a0199fe4e1c3b, type: 3}
   spriteRenderer: {fileID: 7168929392059489708}
+  whiteFlashMaterial: {fileID: 2100000, guid: 5d6636b73eff06c449fb35d016083afa, type: 2}
   healthBar: {fileID: 0}
+--- !u!114 &1607414395295021441
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3547910035569897742}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b39055a79c57a9479e699582d11c61d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Combat.EnemyVisualAnimator
+  targetRenderer: {fileID: 7168929392059489708}
+  animationKind: 0
+  cycleSpeed: 5.5
+  squashAmount: 0.12
+  bobHeight: 0.08
