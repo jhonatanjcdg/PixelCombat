@@ -11,6 +11,7 @@ namespace PixelFrontier.Core
     /// </summary>
     public sealed class GameFeelManager : MonoBehaviour
     {
+        public const string HapticsPrefKey = "PF_HapticsEnabled";
         public static GameFeelManager Instance { get; private set; }
 
         [Header("Hit-Stop & Camera Shake")]
@@ -113,12 +114,27 @@ namespace PixelFrontier.Core
             }
         }
 
+        public static bool IsHapticsEnabled => PlayerPrefs.GetInt(HapticsPrefKey, 1) == 1;
+
+        public void TriggerHapticFeedback()
+        {
+            if (!Application.isPlaying || !IsHapticsEnabled) return;
+#if UNITY_ANDROID && !UNITY_EDITOR
+            Handheld.Vibrate();
+#endif
+        }
+
         private void HandleDamageDealt(DamageDealtEvent evt)
         {
             if (!evt.TargetIsPlayer && evt.IsCritical)
             {
                 TriggerHitStop(critHitStopSeconds);
                 TriggerCameraShake(critShakeAmplitude, critShakeDuration);
+                TriggerHapticFeedback();
+            }
+            else if (evt.TargetIsPlayer && evt.Amount > 0)
+            {
+                TriggerHapticFeedback();
             }
         }
 

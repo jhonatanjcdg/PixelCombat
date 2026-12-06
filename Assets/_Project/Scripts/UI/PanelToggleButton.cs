@@ -28,7 +28,12 @@ namespace PixelFrontier.UI
         {
             if (targetPanel != null)
             {
-                targetPanel.SetActive(!targetPanel.activeSelf);
+                bool open = !targetPanel.activeSelf;
+                targetPanel.SetActive(open);
+                if (open)
+                {
+                    PixelFrontier.Core.EventBus.Publish(new PixelFrontier.Combat.UiModalOpenedEvent());
+                }
             }
         }
     }

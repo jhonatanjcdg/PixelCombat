@@ -54,6 +54,7 @@ namespace PixelFrontier.Core
 
         public void InitializeServices(string customSaveDirectory = null)
         {
+            if (Instance == null) Instance = this;
             SaveSystem = new SaveSystem(customSaveDirectory);
             LoadGame();
         }

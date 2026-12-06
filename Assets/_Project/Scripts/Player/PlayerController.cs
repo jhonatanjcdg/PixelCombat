@@ -106,6 +106,15 @@ namespace PixelFrontier.Player
             _touchAttackHeld = held;
         }
 
+        public void ClearAllInputs()
+        {
+            _touchMove = 0f;
+            _touchJumpHeld = false;
+            _prevTouchJumpHeld = false;
+            _touchAttackHeld = false;
+            _jumpBufferTimer = 0f;
+        }
+
         public void ApplyKnockback(Vector2 velocity, float lockDuration = 0.18f)
         {
             _knockbackLockTimer = lockDuration;

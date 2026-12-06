@@ -49,6 +49,7 @@ namespace PixelFrontier.Combat
         private float _attackTimer;
         private float _hurtTimer;
         private float _flashTimer;
+        private float _resolveRetryTimer;
         private Color _originalColor = Color.white;
         private Material _originalMaterial;
         private EnemyVisualAnimator _visualAnimator;
@@ -126,7 +127,12 @@ namespace PixelFrontier.Combat
 
             if (_playerTransform == null)
             {
-                ResolvePlayerReference();
+                _resolveRetryTimer -= Time.fixedDeltaTime;
+                if (_resolveRetryTimer <= 0f)
+                {
+                    _resolveRetryTimer = 0.5f;
+                    ResolvePlayerReference();
+                }
             }
 
             bool playerValid = _playerTransform != null && _playerDamageable != null && _playerDamageable.IsAlive;

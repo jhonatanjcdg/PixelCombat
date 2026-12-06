@@ -15,6 +15,9 @@ namespace PixelFrontier.World
         [SerializeField] private Color nightLightColor = new(0.22f, 0.26f, 0.42f, 1f);
 
         private float _phaseRemaining;
+        private int _lastPublishedSecond = -1;
+        private int _lastPublishedDay = -1;
+        private bool _lastPublishedNight;
 
         public int DayNumber { get; private set; } = 1;
         public bool IsNight { get; private set; }
@@ -95,6 +98,15 @@ namespace PixelFrontier.World
 
         private void PublishClock()
         {
+            int sec = Mathf.CeilToInt(Mathf.Max(0f, _phaseRemaining));
+            if (sec == _lastPublishedSecond && DayNumber == _lastPublishedDay && IsNight == _lastPublishedNight)
+            {
+                return;
+            }
+            _lastPublishedSecond = sec;
+            _lastPublishedDay = DayNumber;
+            _lastPublishedNight = IsNight;
+
             int tokens = GameManager.Instance != null && GameManager.Instance.CurrentSaveData != null
                 ? GameManager.Instance.CurrentSaveData.survivalTokens
                 : 0;

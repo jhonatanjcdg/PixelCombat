@@ -70,6 +70,7 @@ namespace PixelFrontier.World
                     if (panelToOpen != null)
                     {
                         panelToOpen.SetActive(true);
+                        EventBus.Publish(new PixelFrontier.Combat.UiModalOpenedEvent());
                     }
                     break;
 
@@ -77,6 +78,7 @@ namespace PixelFrontier.World
                     if (!IsSmelterLocked() && panelToOpen != null)
                     {
                         panelToOpen.SetActive(true);
+                        EventBus.Publish(new PixelFrontier.Combat.UiModalOpenedEvent());
                     }
                     break;
 

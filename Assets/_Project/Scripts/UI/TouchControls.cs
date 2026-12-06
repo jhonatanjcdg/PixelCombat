@@ -1,3 +1,5 @@
+using PixelFrontier.Combat;
+using PixelFrontier.Core;
 using PixelFrontier.Player;
 using UnityEngine;
 
@@ -47,6 +49,7 @@ namespace PixelFrontier.UI
             if (rightButton != null) rightButton.OnHoldChanged += HandleRightChanged;
             if (attackButton != null) attackButton.OnHoldChanged += HandleAttackChanged;
             if (jumpButton != null) jumpButton.OnHoldChanged += HandleJumpChanged;
+            EventBus.Subscribe<UiModalOpenedEvent>(HandleModalOpened);
             SyncControlModeIfChanged();
         }
 
@@ -57,15 +60,35 @@ namespace PixelFrontier.UI
             if (rightButton != null) rightButton.OnHoldChanged -= HandleRightChanged;
             if (attackButton != null) attackButton.OnHoldChanged -= HandleAttackChanged;
             if (jumpButton != null) jumpButton.OnHoldChanged -= HandleJumpChanged;
+            EventBus.Unsubscribe<UiModalOpenedEvent>(HandleModalOpened);
 
+            ReleaseAllInputs();
+        }
+
+        private void HandleModalOpened(UiModalOpenedEvent evt)
+        {
+            ReleaseAllInputs();
+        }
+
+        public void RefreshControlMode()
+        {
+            _lastControlMode = PlayerPrefs.GetInt(ControlModePrefKey, 0);
+            directionPad?.RefreshControlMode();
+        }
+
+        public void ReleaseAllInputs()
+        {
             _leftHeld = false;
             _rightHeld = false;
             _padAxis = 0f;
+            directionPad?.ForceRelease();
+            leftButton?.ForceRelease();
+            rightButton?.ForceRelease();
+            attackButton?.ForceRelease();
+            jumpButton?.ForceRelease();
             if (playerController != null)
             {
-                playerController.SetTouchMove(0f);
-                playerController.SetTouchAttackHeld(false);
-                playerController.SetTouchJumpHeld(false);
+                playerController.ClearAllInputs();
             }
         }
 
