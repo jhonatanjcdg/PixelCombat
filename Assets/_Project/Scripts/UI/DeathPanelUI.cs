@@ -1,0 +1,281 @@
+using PixelFrontier.Combat;
+using PixelFrontier.Core;
+using PixelFrontier.Crafting;
+using PixelFrontier.Inventory;
+using PixelFrontier.Pets;
+using PixelFrontier.Player;
+using PixelFrontier.Quests;
+using PixelFrontier.World;
+using TMPro;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+namespace PixelFrontier.UI
+{
+    /// <summary>
+    /// Displays clear feedback and immediate action buttons ("Ir al Pueblo" / "Menú Principal")
+    /// whenever the player falls in combat, preventing confusion during post-death transition.
+    /// Must live on an active parent (e.g. HUDCanvas) with <see cref="panelRoot"/> initially inactive.
+    /// </summary>
+    public sealed class DeathPanelUI : MonoBehaviour
+    {
+        [Header("UI References")]
+        [SerializeField] private GameObject panelRoot;
+        [SerializeField] private TextMeshProUGUI titleText;
+        [SerializeField] private TextMeshProUGUI messageText;
+        [SerializeField] private Button returnTownButton;
+        [SerializeField] private TextMeshProUGUI returnTownButtonLabel;
+        [SerializeField] private Button mainMenuButton;
+
+        [Header("Scene Links (Optional)")]
+        [SerializeField] private PlayerStats playerStats;
+        [SerializeField] private TouchControls touchControls;
+        [SerializeField] private HUDController hudController;
+
+        private int _lastDisplayedSeconds = -1;
+        private bool _navigatingAway;
+
+        private void Awake()
+        {
+            if (returnTownButton != null) returnTownButton.onClick.AddListener(HandleReturnToTownClicked);
+            if (mainMenuButton != null) mainMenuButton.onClick.AddListener(HandleMainMenuClicked);
+            if (panelRoot != null) panelRoot.SetActive(false);
+        }
+
+        private void OnDestroy()
+        {
+            if (returnTownButton != null) returnTownButton.onClick.RemoveListener(HandleReturnToTownClicked);
+            if (mainMenuButton != null) mainMenuButton.onClick.RemoveListener(HandleMainMenuClicked);
+        }
+
+        private void OnEnable()
+        {
+            EventBus.Subscribe<PlayerDiedEvent>(HandlePlayerDied);
+            if (playerStats != null && !playerStats.IsAlive && panelRoot != null && !panelRoot.activeSelf)
+            {
+                ShowDeathOverlay();
+            }
+        }
+
+        private void OnDisable()
+        {
+            EventBus.Unsubscribe<PlayerDiedEvent>(HandlePlayerDied);
+        }
+
+        public void InitializeForTests(
+            GameObject root,
+            PlayerStats stats,
+            Button townBtn = null,
+            Button menuBtn = null,
+            TouchControls controls = null,
+            HUDController hud = null)
+        {
+            InitializeForTests(root, stats, controls, hud, null, null, townBtn, menuBtn, null);
+        }
+
+        public void InitializeForTests(
+            GameObject root,
+            PlayerStats stats,
+            TouchControls controls,
+            HUDController hud,
+            TextMeshProUGUI title,
+            TextMeshProUGUI msg,
+            Button townBtn,
+            Button menuBtn,
+            TextMeshProUGUI townLbl)
+        {
+            panelRoot = root;
+            playerStats = stats;
+            touchControls = controls;
+            hudController = hud;
+            titleText = title;
+            messageText = msg;
+            returnTownButton = townBtn;
+            mainMenuButton = menuBtn;
+            returnTownButtonLabel = townLbl;
+
+            EventBus.Unsubscribe<PlayerDiedEvent>(HandlePlayerDied);
+            EventBus.Subscribe<PlayerDiedEvent>(HandlePlayerDied);
+
+            if (returnTownButton != null)
+            {
+                returnTownButton.onClick.RemoveListener(HandleReturnToTownClicked);
+                returnTownButton.onClick.AddListener(HandleReturnToTownClicked);
+            }
+            if (mainMenuButton != null)
+            {
+                mainMenuButton.onClick.RemoveListener(HandleMainMenuClicked);
+                mainMenuButton.onClick.AddListener(HandleMainMenuClicked);
+            }
+        }
+
+        private void Update()
+        {
+            if (panelRoot == null || !panelRoot.activeSelf || _navigatingAway)
+            {
+                return;
+            }
+
+            PlayerStats stats = ResolvePlayerStats();
+            if (stats != null && stats.IsAlive)
+            {
+                panelRoot.SetActive(false);
+                return;
+            }
+
+            UpdateCountdownMessage(stats);
+        }
+
+        private void HandlePlayerDied(PlayerDiedEvent evt)
+        {
+            ShowDeathOverlay();
+        }
+
+        public void ShowDeathOverlay()
+        {
+            _navigatingAway = false;
+            _lastDisplayedSeconds = -1;
+
+            touchControls?.ReleaseAllInputs();
+            hudController?.CloseAllModalPanels();
+            EventBus.Publish(new UiModalOpenedEvent());
+
+            if (panelRoot != null)
+            {
+                panelRoot.SetActive(true);
+            }
+
+            bool isTown = SceneManager.GetActiveScene().name == "02_TownHub";
+            if (titleText != null)
+            {
+                titleText.text = "HAS CAÍDO EN COMBATE";
+            }
+            if (returnTownButtonLabel != null)
+            {
+                returnTownButtonLabel.text = isTown ? "REVIVIR EN EL PUEBLO" : "IR AL PUEBLO AHORA";
+            }
+
+            UpdateCountdownMessage(ResolvePlayerStats(), forceRefresh: true);
+        }
+
+        private void UpdateCountdownMessage(PlayerStats stats, bool forceRefresh = false)
+        {
+            if (messageText == null) return;
+
+            int sec = stats != null ? Mathf.Max(0, Mathf.CeilToInt(stats.RemainingRespawnSeconds)) : 0;
+            if (!forceRefresh && sec == _lastDisplayedSeconds)
+            {
+                return;
+            }
+            _lastDisplayedSeconds = sec;
+
+            bool isTown = SceneManager.GetActiveScene().name == "02_TownHub";
+            if (isTown)
+            {
+                messageText.text = sec > 0
+                    ? $"Reviviendo en el centro del Pueblo en {sec} s..."
+                    : "Pulsa Revivir para continuar.";
+            }
+            else
+            {
+                messageText.text = sec > 0
+                    ? $"Penalización justa: -15% oro de la sesión (conservas tu equipo e ítems).\nVolviendo al Pueblo automáticamente en {sec} s..."
+                    : "Pulsa Ir al Pueblo o Menú Principal para continuar.";
+            }
+        }
+
+        public void HandleReturnToTownClicked()
+        {
+            if (_navigatingAway) return;
+
+            PlayerStats stats = ResolvePlayerStats();
+            bool isTown = SceneManager.GetActiveScene().name == "02_TownHub";
+            if (isTown && stats != null)
+            {
+                Time.timeScale = 1f;
+                touchControls?.ReleaseAllInputs();
+                stats.RespawnInTownNow();
+                if (panelRoot != null) panelRoot.SetActive(false);
+                return;
+            }
+
+            _navigatingAway = true;
+            Time.timeScale = 1f;
+            touchControls?.ReleaseAllInputs();
+            if (panelRoot != null) panelRoot.SetActive(false);
+
+            if (stats != null)
+            {
+                stats.TriggerReturnToTownOnDeath();
+                return;
+            }
+
+            SaveDeadRunStateForTown();
+            LoadSceneClean("02_TownHub");
+        }
+
+        public void HandleMainMenuClicked()
+        {
+            if (_navigatingAway) return;
+            _navigatingAway = true;
+
+            Time.timeScale = 1f;
+            touchControls?.ReleaseAllInputs();
+
+            PlayerStats stats = ResolvePlayerStats();
+            stats?.CancelAutoRespawnForManualSceneChange();
+            SaveDeadRunStateForTown();
+
+            if (panelRoot != null) panelRoot.SetActive(false);
+            LoadSceneClean("01_MainMenu");
+        }
+
+        private void SaveDeadRunStateForTown()
+        {
+            if (GameManager.Instance != null && GameManager.Instance.CurrentSaveData != null)
+            {
+                PlayerSaveData save = GameManager.Instance.CurrentSaveData;
+                string activeScene = SceneManager.GetActiveScene().name;
+                if (activeScene == "03_Exploration" || activeScene == "04_Arena" || activeScene == "05_Survival")
+                {
+                    int penalty = Mathf.RoundToInt(WorldSelectionState.SessionGoldEarned * 0.15f);
+                    if (penalty > 0)
+                    {
+                        save.gold = Mathf.Max(0, save.gold - penalty);
+                    }
+                    WorldSelectionState.SessionGoldEarned = 0;
+                }
+
+                InventoryManager.Instance?.SaveToPlayerData(save);
+                EquipmentManager.Instance?.SaveToPlayerData(save);
+                SmeltingSystem.Instance?.SaveToPlayerData(save);
+                PetHatchery.Instance?.SaveToPlayerData(save);
+                QuestManager.Instance?.SaveToPlayerData(save);
+                save.lastSceneName = "02_TownHub";
+                GameManager.Instance.SaveGame();
+            }
+        }
+
+        private void LoadSceneClean(string sceneName)
+        {
+            if (SceneLoader.Instance != null)
+            {
+                SceneLoader.Instance.LoadScene(sceneName, useFade: true);
+            }
+            else if (Application.isPlaying)
+            {
+                SceneManager.LoadScene(sceneName);
+            }
+        }
+
+        private PlayerStats ResolvePlayerStats()
+        {
+            if (playerStats == null)
+            {
+                playerStats = FindAnyObjectByType<PlayerStats>();
+            }
+            return playerStats;
+        }
+    }
+}

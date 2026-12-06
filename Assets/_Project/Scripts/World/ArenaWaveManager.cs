@@ -17,6 +17,9 @@ namespace PixelFrontier.World
         private float _spawnTimer;
         private bool _bossSpawned;
         private bool _victory;
+        private int _lastPublishedSecond = -1;
+        private bool _lastPublishedBoss;
+        private bool _lastPublishedVictory;
 
         public float RemainingTime => _remainingTime;
         public bool BossSpawned => _bossSpawned;
@@ -123,6 +126,14 @@ namespace PixelFrontier.World
 
         private void PublishTimer()
         {
+            int sec = Mathf.CeilToInt(_remainingTime);
+            if (sec == _lastPublishedSecond && _bossSpawned == _lastPublishedBoss && _victory == _lastPublishedVictory)
+            {
+                return;
+            }
+            _lastPublishedSecond = sec;
+            _lastPublishedBoss = _bossSpawned;
+            _lastPublishedVictory = _victory;
             EventBus.Publish(new ArenaTimerChangedEvent(_remainingTime, _bossSpawned, _victory));
         }
     }

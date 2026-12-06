@@ -300,4 +300,8 @@ namespace PixelFrontier.Combat
             Gems = gems;
         }
     }
+
+    public readonly struct UiModalOpenedEvent : IGameEvent
+    {
+    }
 }

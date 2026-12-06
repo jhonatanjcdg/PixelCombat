@@ -65,6 +65,11 @@ namespace PixelFrontier.UI
             ApplyVisualState(HorizontalAxis);
         }
 
+        public void ForceRelease()
+        {
+            ResetDirection();
+        }
+
         public void OnPointerDown(PointerEventData eventData)
         {
             _activePointerId = eventData.pointerId;

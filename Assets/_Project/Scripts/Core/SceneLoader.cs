@@ -49,6 +49,12 @@ namespace PixelFrontier.Core
 
         private void OnDestroy()
         {
+            if (_activeRoutine != null)
+            {
+                StopCoroutine(_activeRoutine);
+                _activeRoutine = null;
+            }
+            IsTransitioning = false;
             if (Instance == this)
             {
                 Instance = null;
@@ -57,6 +63,7 @@ namespace PixelFrontier.Core
 
         public void InitializeForTests(CanvasGroup cg = null, float duration = 0.3f)
         {
+            if (Instance == null) Instance = this;
             fadeCanvasGroup = cg;
             fadeDuration = Mathf.Max(0.01f, duration);
             IsTransitioning = false;
@@ -93,8 +100,14 @@ namespace PixelFrontier.Core
                 return;
             }
 
-            if (!useFade || fadeCanvasGroup == null)
+            if (!useFade || fadeCanvasGroup == null || !gameObject.activeInHierarchy || fadeDuration <= 0f)
             {
+                IsTransitioning = false;
+                if (fadeCanvasGroup != null)
+                {
+                    fadeCanvasGroup.alpha = 0f;
+                    fadeCanvasGroup.blocksRaycasts = false;
+                }
                 SceneManager.LoadScene(sceneName);
                 OnSceneTransitionCompleted?.Invoke(sceneName);
                 return;
@@ -110,10 +123,15 @@ namespace PixelFrontier.Core
         private IEnumerator TransitionRoutine(string sceneName)
         {
             IsTransitioning = true;
+            Time.timeScale = 1f;
             EnsureFadeOverlay();
 
             if (fadeCanvasGroup != null)
             {
+                if (!fadeCanvasGroup.gameObject.activeSelf)
+                {
+                    fadeCanvasGroup.gameObject.SetActive(true);
+                }
                 fadeCanvasGroup.blocksRaycasts = true;
                 yield return FadeRoutine(0f, 1f, fadeDuration * 0.5f);
             }

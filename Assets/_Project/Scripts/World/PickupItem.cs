@@ -28,6 +28,7 @@ namespace PixelFrontier.World
         private IDamageable _playerDamageable;
         private float _delayTimer;
         private float _defaultGravityScale = 2.0f;
+        private float _resolveRetryTimer;
         private bool _collected;
 
         public string ItemId => itemData != null && !string.IsNullOrEmpty(itemData.itemId) ? itemData.itemId : itemId;
@@ -100,7 +101,15 @@ namespace PixelFrontier.World
 
             if (_playerTransform == null)
             {
-                ResolvePlayerReference();
+                if (_resolveRetryTimer <= 0f)
+                {
+                    _resolveRetryTimer = 0.5f;
+                    ResolvePlayerReference();
+                }
+                else
+                {
+                    _resolveRetryTimer -= Time.fixedDeltaTime;
+                }
                 if (_playerTransform == null) return;
             }
 

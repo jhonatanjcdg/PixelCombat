@@ -286,7 +286,7 @@ MonoBehaviour:
   staminaRegenRate: 12
   staminaRegenDelay: 1.2
   invulnerabilityDuration: 0.35
-  autoRespawnDelay: 1.5
+  autoRespawnDelay: 4
 --- !u!114 &1865833861178497248
 MonoBehaviour:
   m_ObjectHideFlags: 0
