@@ -47,6 +47,11 @@ namespace PixelFrontier.UI
             }
         }
 
+        public void ForceRelease()
+        {
+            SetHeld(false);
+        }
+
         private void SetHeld(bool held)
         {
             if (IsHeld == held) return;

@@ -1,3 +1,5 @@
+using PixelFrontier.Combat;
+using PixelFrontier.Core;
 using PixelFrontier.World;
 using UnityEngine;
 
@@ -22,6 +24,7 @@ namespace PixelFrontier.Quests
             if (dialogueOrQuestPanel != null)
             {
                 dialogueOrQuestPanel.SetActive(true);
+                EventBus.Publish(new UiModalOpenedEvent());
             }
         }
     }

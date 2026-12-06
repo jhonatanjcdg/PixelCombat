@@ -5,6 +5,7 @@ using PixelFrontier.Player;
 using PixelFrontier.World;
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace PixelFrontier.UI
 {
@@ -41,6 +42,13 @@ namespace PixelFrontier.UI
         [SerializeField] private GameObject interactButtonRoot;
         [SerializeField] private TextMeshProUGUI interactPromptText;
 
+        [Header("Pause, Back Navigation & Extras (Phase 5A Final)")]
+        [SerializeField] private PauseMenuUI pauseMenu;
+        [SerializeField] private TouchControls touchControls;
+        [SerializeField] private GameObject[] modalPanels;
+
+        private InputAction _backAction;
+
         [Header("Mode Clock & Boss Bar (Phase 3)")]
         [SerializeField] private TextMeshProUGUI modeClockText;
         [SerializeField] private GameObject bossBarRoot;
@@ -65,6 +73,9 @@ namespace PixelFrontier.UI
             {
                 interactButtonRoot.SetActive(false);
             }
+
+            _backAction = new InputAction("Back", InputActionType.Button);
+            _backAction.AddBinding("<Keyboard>/escape");
         }
 
         private void OnDestroy()
@@ -81,10 +92,12 @@ namespace PixelFrontier.UI
             {
                 pauseButton.onClick.RemoveListener(TogglePausePanel);
             }
+            _backAction?.Dispose();
         }
 
         private void OnEnable()
         {
+            _backAction?.Enable();
             EventBus.Subscribe<PlayerVitalsChangedEvent>(HandleVitalsChanged);
             EventBus.Subscribe<AutoAttackToggledEvent>(HandleAutoAttackToggled);
             EventBus.Subscribe<PickupCollectedEvent>(HandlePickupCollected);
@@ -99,6 +112,7 @@ namespace PixelFrontier.UI
 
         private void OnDisable()
         {
+            _backAction?.Disable();
             EventBus.Unsubscribe<PlayerVitalsChangedEvent>(HandleVitalsChanged);
             EventBus.Unsubscribe<AutoAttackToggledEvent>(HandleAutoAttackToggled);
             EventBus.Unsubscribe<PickupCollectedEvent>(HandlePickupCollected);
@@ -107,6 +121,81 @@ namespace PixelFrontier.UI
             EventBus.Unsubscribe<ArenaTimerChangedEvent>(HandleArenaTimerChanged);
             EventBus.Unsubscribe<BossHealthChangedEvent>(HandleBossHealthChanged);
             EventBus.Unsubscribe<DayNightChangedEvent>(HandleDayNightChanged);
+        }
+
+        private void Update()
+        {
+            if (_backAction != null && _backAction.WasPressedThisFrame())
+            {
+                HandleBackInput();
+            }
+        }
+
+        public void InitializeForTests(PauseMenuUI pause, GameObject pauseRoot, TouchControls controls, GameObject[] modals)
+        {
+            pauseMenu = pause;
+            pausePanel = pauseRoot;
+            touchControls = controls;
+            modalPanels = modals;
+        }
+
+        public bool HandleBackInput()
+        {
+            if (pausePanel != null && pausePanel.activeSelf)
+            {
+                if (pauseMenu != null)
+                {
+                    pauseMenu.HandleBackPressed();
+                }
+                else
+                {
+                    Time.timeScale = 1f;
+                    pausePanel.SetActive(false);
+                }
+                touchControls?.ReleaseAllInputs();
+                return true;
+            }
+
+            if (HasAnyOpenModal())
+            {
+                CloseAllModalPanels();
+                touchControls?.ReleaseAllInputs();
+                return true;
+            }
+
+            TogglePausePanel();
+            return true;
+        }
+
+        public bool HasAnyOpenModal()
+        {
+            if (inventoryPanel != null && inventoryPanel.activeSelf) return true;
+            if (modalPanels != null)
+            {
+                for (int i = 0; i < modalPanels.Length; i++)
+                {
+                    if (modalPanels[i] != null && modalPanels[i].activeSelf)
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        public void CloseAllModalPanels()
+        {
+            if (inventoryPanel != null && inventoryPanel.activeSelf) inventoryPanel.SetActive(false);
+            if (modalPanels != null)
+            {
+                for (int i = 0; i < modalPanels.Length; i++)
+                {
+                    if (modalPanels[i] != null && modalPanels[i].activeSelf)
+                    {
+                        modalPanels[i].SetActive(false);
+                    }
+                }
+            }
         }
 
         private void Start()
@@ -243,7 +332,13 @@ namespace PixelFrontier.UI
         {
             if (inventoryPanel != null)
             {
-                inventoryPanel.SetActive(!inventoryPanel.activeSelf);
+                bool open = !inventoryPanel.activeSelf;
+                inventoryPanel.SetActive(open);
+                if (open)
+                {
+                    touchControls?.ReleaseAllInputs();
+                    EventBus.Publish(new UiModalOpenedEvent());
+                }
             }
         }
 
@@ -251,7 +346,19 @@ namespace PixelFrontier.UI
         {
             if (pausePanel != null)
             {
-                pausePanel.SetActive(!pausePanel.activeSelf);
+                bool open = !pausePanel.activeSelf;
+                touchControls?.ReleaseAllInputs();
+                if (open)
+                {
+                    if (pauseMenu != null) pauseMenu.OpenPause();
+                    else pausePanel.SetActive(true);
+                    EventBus.Publish(new UiModalOpenedEvent());
+                }
+                else
+                {
+                    if (pauseMenu != null) pauseMenu.ResumeGame();
+                    else pausePanel.SetActive(false);
+                }
             }
         }
 

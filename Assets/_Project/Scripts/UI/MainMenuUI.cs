@@ -77,6 +77,16 @@ namespace PixelFrontier.UI
             if (sfxVolumeSlider != null) sfxVolumeSlider.onValueChanged.RemoveListener(HandleSfxVolumeChanged);
         }
 
+        private void Update()
+        {
+            if (UnityEngine.InputSystem.Keyboard.current != null &&
+                UnityEngine.InputSystem.Keyboard.current.escapeKey.wasPressedThisFrame)
+            {
+                if (newGamePanel != null && newGamePanel.activeSelf) newGamePanel.SetActive(false);
+                else if (settingsPanel != null && settingsPanel.activeSelf) settingsPanel.SetActive(false);
+            }
+        }
+
         public void RefreshContinueButton()
         {
             bool hasSave = GameManager.Instance != null && GameManager.Instance.HasExistingSave();

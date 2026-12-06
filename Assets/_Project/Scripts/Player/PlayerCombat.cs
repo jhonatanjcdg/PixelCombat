@@ -37,6 +37,8 @@ namespace PixelFrontier.Player
         private float _equipmentAttackSpeed;
         private float _equipmentKnockback;
 
+        public const string DefaultAutoAttackPrefKey = "PF_DefaultAutoAttack";
+
         public bool IsAutoAttackEnabled { get; private set; }
         public float LastAttackTimestamp { get; private set; } = -10f;
         public float EffectiveAttackSpeed
@@ -71,6 +73,7 @@ namespace PixelFrontier.Player
 
         private void Start()
         {
+            IsAutoAttackEnabled = PlayerPrefs.GetInt(DefaultAutoAttackPrefKey, 0) == 1;
             EventBus.Publish(new AutoAttackToggledEvent(IsAutoAttackEnabled));
         }
 

@@ -19,11 +19,13 @@ namespace PixelFrontier.Player
 
         [Header("Combat & Respawn")]
         [SerializeField] private float invulnerabilityDuration = 0.35f;
-        [SerializeField] private float autoRespawnDelay = 1.5f;
+        [SerializeField] private float autoRespawnDelay = 4.0f;
 
         private bool _initialized;
         private float _invulnerabilityTimer;
         private float _respawnTimer;
+        private bool _handlingDeathTransition;
+        private bool _autoRespawnCancelled;
         private Vector3 _spawnPosition;
         private PlayerController _controller;
 
@@ -59,6 +61,8 @@ namespace PixelFrontier.Player
         public float KnockbackResist => 0f;
         public bool IsAlive { get; private set; } = true;
         public float TimeSinceLastStaminaSpend { get; private set; }
+        public float AutoRespawnDelay => autoRespawnDelay;
+        public float RemainingRespawnSeconds => !IsAlive && !_autoRespawnCancelled ? Mathf.Max(0f, _respawnTimer) : 0f;
 
         public DamageTargetType TargetType => DamageTargetType.Player;
         public Vector3 HitPopupPosition => transform.position + new Vector3(0f, 1.5f, 0f);
@@ -122,21 +126,19 @@ namespace PixelFrontier.Player
 
             if (!IsAlive)
             {
-                if (Application.isPlaying && autoRespawnDelay > 0f)
+                if (Application.isPlaying && autoRespawnDelay > 0f && !_handlingDeathTransition && !_autoRespawnCancelled)
                 {
+                    if (SceneLoader.Instance != null && SceneLoader.Instance.IsTransitioning)
+                    {
+                        _handlingDeathTransition = true;
+                        return;
+                    }
+
                     _respawnTimer -= dt;
                     if (_respawnTimer <= 0f)
                     {
-                        string activeScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
-                        if (activeScene == "03_Exploration" || activeScene == "04_Arena" || activeScene == "05_Survival")
-                        {
-                            HandleFairDeathReturnToTown();
-                        }
-                        else
-                        {
-                            transform.position = _spawnPosition;
-                            RespawnAtFullVitals();
-                        }
+                        _handlingDeathTransition = true;
+                        ExecutePostDeathReturn();
                     }
                 }
                 return;
@@ -155,6 +157,8 @@ namespace PixelFrontier.Player
             TimeSinceLastStaminaSpend = staminaRegenDelay;
             _invulnerabilityTimer = 0f;
             _respawnTimer = 0f;
+            _handlingDeathTransition = false;
+            _autoRespawnCancelled = false;
             _initialized = true;
             PublishVitals();
         }
@@ -354,7 +358,46 @@ namespace PixelFrontier.Player
 
         public void RespawnAtFullVitals()
         {
+            _statusHandler?.ClearAllEffects();
             InitializeVitals();
+        }
+
+        public void RespawnInTownNow()
+        {
+            if (IsAlive) return;
+            _handlingDeathTransition = true;
+            _autoRespawnCancelled = true;
+            transform.position = _spawnPosition;
+            RespawnAtFullVitals();
+        }
+
+        public void TriggerReturnToTownOnDeath()
+        {
+            if (_handlingDeathTransition) return;
+            _handlingDeathTransition = true;
+            _autoRespawnCancelled = true;
+
+            string activeScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+            if (activeScene == "03_Exploration" || activeScene == "04_Arena" || activeScene == "05_Survival")
+            {
+                HandleFairDeathReturnToTown();
+            }
+            else if (activeScene == "02_TownHub")
+            {
+                transform.position = _spawnPosition;
+                RespawnAtFullVitals();
+            }
+            else
+            {
+                HandleFairDeathReturnToTown();
+            }
+        }
+
+        public void CancelAutoRespawnForManualSceneChange()
+        {
+            _handlingDeathTransition = true;
+            _autoRespawnCancelled = true;
+            _respawnTimer = 0f;
         }
 
         public void SetInvulnerabilityDurationForTests(float seconds)
@@ -362,16 +405,38 @@ namespace PixelFrontier.Player
             invulnerabilityDuration = Mathf.Max(0f, seconds);
         }
 
+        private void ExecutePostDeathReturn()
+        {
+            string activeScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+            if (activeScene == "03_Exploration" || activeScene == "04_Arena" || activeScene == "05_Survival")
+            {
+                HandleFairDeathReturnToTown();
+            }
+            else
+            {
+                transform.position = _spawnPosition;
+                RespawnAtFullVitals();
+            }
+        }
+
         private void HandleFairDeathReturnToTown()
         {
+            Time.timeScale = 1f;
+
             if (GameManager.Instance != null && GameManager.Instance.CurrentSaveData != null)
             {
+                PlayerSaveData save = GameManager.Instance.CurrentSaveData;
                 int penalty = Mathf.RoundToInt(PixelFrontier.World.WorldSelectionState.SessionGoldEarned * 0.15f);
                 if (penalty > 0)
                 {
-                    GameManager.Instance.CurrentSaveData.gold = Mathf.Max(0, GameManager.Instance.CurrentSaveData.gold - penalty);
+                    save.gold = Mathf.Max(0, save.gold - penalty);
                 }
-                GameManager.Instance.CurrentSaveData.lastSceneName = "02_TownHub";
+                PixelFrontier.Inventory.InventoryManager.Instance?.SaveToPlayerData(save);
+                PixelFrontier.Inventory.EquipmentManager.Instance?.SaveToPlayerData(save);
+                PixelFrontier.Crafting.SmeltingSystem.Instance?.SaveToPlayerData(save);
+                PixelFrontier.Pets.PetHatchery.Instance?.SaveToPlayerData(save);
+                PixelFrontier.Quests.QuestManager.Instance?.SaveToPlayerData(save);
+                save.lastSceneName = "02_TownHub";
                 GameManager.Instance.SaveGame();
             }
 
@@ -380,7 +445,7 @@ namespace PixelFrontier.Player
             {
                 SceneLoader.Instance.LoadScene("02_TownHub", useFade: true);
             }
-            else
+            else if (Application.isPlaying)
             {
                 UnityEngine.SceneManagement.SceneManager.LoadScene("02_TownHub");
             }
