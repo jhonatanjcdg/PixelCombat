@@ -6,7 +6,9 @@ using NUnit.Framework;
 using PixelFrontier.Combat;
 using PixelFrontier.Core;
 using PixelFrontier.Core.CloudSave;
+using PixelFrontier.Inventory;
 using PixelFrontier.Multiplayer;
+using PixelFrontier.Pets;
 using PixelFrontier.Player;
 using PixelFrontier.UI;
 using PixelFrontier.World;
@@ -368,6 +370,212 @@ namespace PixelFrontier.Tests.EditMode
             {
                 FriendsManager.OnJoinRoomByCodeRequested = null;
             }
+        }
+
+        [Test]
+        public void PlayerController_DoubleJump_AllowsSecondMidAirJumpBlocksThirdAndResetsOnGround()
+        {
+            int jumpsRemaining = 2;
+            float coyoteTimer = 0.11f;
+
+            // 1st jump (from ground / coyote time)
+            bool firstOk = PlayerController.TryConsumeJump(ref jumpsRemaining, ref coyoteTimer, 2, 12.2f, 0.92f, out float vy1, out bool isDouble1);
+            Assert.IsTrue(firstOk);
+            Assert.IsFalse(isDouble1);
+            Assert.AreEqual(12.2f, vy1, 0.001f);
+            Assert.AreEqual(1, jumpsRemaining);
+            Assert.AreEqual(0f, coyoteTimer, 0.0001f);
+
+            // 2nd jump (mid-air double jump)
+            bool secondOk = PlayerController.TryConsumeJump(ref jumpsRemaining, ref coyoteTimer, 2, 12.2f, 0.92f, out float vy2, out bool isDouble2);
+            Assert.IsTrue(secondOk);
+            Assert.IsTrue(isDouble2);
+            Assert.AreEqual(12.2f * 0.92f, vy2, 0.001f);
+            Assert.AreEqual(0, jumpsRemaining);
+
+            // 3rd jump in mid-air must be rejected
+            bool thirdOk = PlayerController.TryConsumeJump(ref jumpsRemaining, ref coyoteTimer, 2, 12.2f, 0.92f, out float vy3, out bool isDouble3);
+            Assert.IsFalse(thirdOk);
+            Assert.AreEqual(0f, vy3, 0.001f);
+            Assert.IsFalse(isDouble3);
+
+            // Landing resets coyote time & jumpsRemaining -> can jump twice again
+            jumpsRemaining = 2;
+            coyoteTimer = 0.11f;
+            bool afterLandOk = PlayerController.TryConsumeJump(ref jumpsRemaining, ref coyoteTimer, 2, 12.2f, 0.92f, out _, out bool afterLandDouble);
+            Assert.IsTrue(afterLandOk);
+            Assert.IsFalse(afterLandDouble);
+            Assert.AreEqual(1, jumpsRemaining);
+        }
+
+        [Test]
+        public void UIModalManager_OpenModal_EnforcesExclusivityBackdropAndFrontZOrder()
+        {
+            var canvasGo = Track(new GameObject("TestCanvas", typeof(RectTransform)));
+            var bgBtn = Track(new GameObject("BackgroundButton", typeof(RectTransform)));
+            bgBtn.transform.SetParent(canvasGo.transform, false);
+
+            var backdrop = Track(new GameObject("ModalBackdrop", typeof(RectTransform)));
+            backdrop.transform.SetParent(canvasGo.transform, false);
+
+            var modalA = Track(new GameObject("SettingsPanel", typeof(RectTransform)));
+            modalA.transform.SetParent(canvasGo.transform, false);
+            modalA.SetActive(false);
+
+            var modalB = Track(new GameObject("CoopLobbyPanel", typeof(RectTransform)));
+            modalB.transform.SetParent(canvasGo.transform, false);
+            modalB.SetActive(false);
+
+            var mgr = canvasGo.AddComponent<UIModalManager>();
+            mgr.InitializeForTests(backdrop, null, modalA, modalB);
+
+            // Opening modalA activates backdrop behind modalA and brings modalA to front above BackgroundButton
+            mgr.OpenModal(modalA);
+            Assert.IsTrue(modalA.activeSelf);
+            Assert.IsFalse(modalB.activeSelf);
+            Assert.IsTrue(backdrop.activeSelf);
+            Assert.AreSame(modalA, mgr.ActiveModal);
+            Assert.Greater(backdrop.transform.GetSiblingIndex(), bgBtn.transform.GetSiblingIndex());
+            Assert.Greater(modalA.transform.GetSiblingIndex(), backdrop.transform.GetSiblingIndex());
+
+            // Opening modalB automatically closes modalA and places modalB on top of backdrop
+            mgr.OpenModal(modalB);
+            Assert.IsFalse(modalA.activeSelf);
+            Assert.IsTrue(modalB.activeSelf);
+            Assert.IsTrue(backdrop.activeSelf);
+            Assert.AreSame(modalB, mgr.ActiveModal);
+            Assert.Greater(modalB.transform.GetSiblingIndex(), backdrop.transform.GetSiblingIndex());
+
+            // Closing modalB hides backdrop cleanly
+            mgr.CloseModal(modalB);
+            Assert.IsFalse(modalB.activeSelf);
+            Assert.IsFalse(backdrop.activeSelf);
+            Assert.IsFalse(mgr.HasOpenModal);
+        }
+
+        [Test]
+        public void CreativeItemsUI_GrantItemAndCurrencyBoost_AddsItemsAndCurrenciesToInventoryAndSave()
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), "pf_creative_test_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var gmGo = Track(new GameObject("GameManager"));
+                var gm = gmGo.AddComponent<GameManager>();
+                gm.InitializeServices(tempDir);
+                int startGold = gm.CurrentSaveData.gold;
+                int startTokens = gm.CurrentSaveData.survivalTokens;
+                int startGems = gm.CurrentSaveData.gems;
+
+                var sword = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+                sword.itemId = "test_master_sword";
+                sword.displayName = "Espada Maestra";
+                sword.category = ItemCategory.Weapon;
+                sword.rarity = ItemRarity.Master;
+                sword.maxStack = 10;
+
+                var wood = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+                wood.itemId = "test_wood";
+                wood.displayName = "Madera";
+                wood.category = ItemCategory.Material;
+                wood.maxStack = 99;
+
+                var db = Track(ScriptableObject.CreateInstance<ItemDatabaseSO>());
+                db.items = new List<ItemDataSO> { sword, wood };
+
+                var invGo = Track(new GameObject("InventoryManager"));
+                var inv = invGo.AddComponent<InventoryManager>();
+                inv.InitializeForTests(db);
+
+                var cuiGo = Track(new GameObject("CreativeItemsUI"));
+                var cui = cuiGo.AddComponent<CreativeItemsUI>();
+                cui.InitializeForTests(db, inv, gm);
+
+                Assert.AreEqual(2, cui.GetFilteredItems(CreativeCategoryFilter.All).Count);
+                Assert.AreEqual(1, cui.GetFilteredItems(CreativeCategoryFilter.Equipment).Count);
+                Assert.AreEqual(1, cui.GetFilteredItems(CreativeCategoryFilter.Materials).Count);
+
+                Assert.IsTrue(cui.GrantItem(sword, 1));
+                Assert.IsTrue(cui.GrantItem(wood, 10));
+                Assert.AreEqual(1, inv.GetItemCount("test_master_sword"));
+                Assert.AreEqual(10, inv.GetItemCount("test_wood"));
+
+                Assert.IsTrue(cui.GrantCurrencyBoost(1000, 100, 100));
+                Assert.AreEqual(startGold + 1000, gm.CurrentSaveData.gold);
+                Assert.AreEqual(startTokens + 100, gm.CurrentSaveData.survivalTokens);
+                Assert.AreEqual(startGems + 100, gm.CurrentSaveData.gems);
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+            }
+        }
+
+        [Test]
+        public void NetworkPlayerSync_RemotePetSync_AppliesEvolvedSpriteScaleAndPassiveSummary()
+        {
+            var baseTex = Track(new Texture2D(16, 16));
+            var evoTex = Track(new Texture2D(16, 16));
+            Sprite baseSprite = Track(Sprite.Create(baseTex, new Rect(0, 0, 16, 16), new Vector2(0.5f, 0.5f), 16));
+            Sprite evoSprite = Track(Sprite.Create(evoTex, new Rect(0, 0, 16, 16), new Vector2(0.5f, 0.5f), 16));
+
+            var petData = Track(ScriptableObject.CreateInstance<PetDataSO>());
+            petData.petId = "pet_slime";
+            petData.displayName = "Slime Aliado";
+            petData.evolvedDisplayName = "Rey Slime Mini";
+            petData.baseSprite = baseSprite;
+            petData.evolvedSprite = evoSprite;
+            petData.evolveLevel = 10;
+            petData.passiveType = PetPassiveType.BonusDefense;
+            petData.passiveValue = 5f;
+
+            var petDb = Track(ScriptableObject.CreateInstance<PetDatabaseSO>());
+            petDb.pets = new List<PetDataSO> { petData };
+
+            // Clear passive descriptions verified
+            StringAssert.Contains("+5 DEF", petData.GetPassiveSummaryForLevel(1));
+            StringAssert.Contains("+8 DEF", petData.GetPassiveSummaryForLevel(10));
+
+            var avatarGo = Track(new GameObject("RemoteAvatar"));
+            var sync = avatarGo.AddComponent<NetworkPlayerSync>();
+            var petRoot = Track(new GameObject("RemotePetVisual"));
+            petRoot.transform.SetParent(avatarGo.transform, false);
+            var petSr = petRoot.AddComponent<SpriteRenderer>();
+            sync.ConfigureRemotePetVisualForTests(petRoot, petSr, petDb);
+
+            // Base pet Lv.3
+            sync.ApplyRemotePetVisual("pet_slime", level: 3, evolved: false, new Vector2(4f, 2f), flipX: true, petDb);
+            Assert.IsTrue(petRoot.activeSelf);
+            Assert.AreSame(baseSprite, petSr.sprite);
+            Assert.IsTrue(petSr.flipX);
+            Assert.AreEqual(1.0f, petRoot.transform.localScale.x, 0.001f);
+
+            // Evolved pet Lv.10 switches sprite and scales to 1.25x
+            sync.ApplyRemotePetVisual("pet_slime", level: 10, evolved: true, new Vector2(6f, 2.5f), flipX: false, petDb);
+            Assert.AreSame(evoSprite, petSr.sprite);
+            Assert.IsFalse(petSr.flipX);
+            Assert.AreEqual(1.25f, petRoot.transform.localScale.x, 0.001f);
+
+            // Unequipped pet hides visual cleanly
+            sync.ApplyRemotePetVisual(string.Empty, level: 1, evolved: false, Vector2.zero, false, petDb);
+            Assert.IsFalse(petRoot.activeSelf);
+        }
+
+        [Test]
+        public void FriendsManager_SendFriendRequestFromRoomById_SendsOneClickRequestAndMarksPending()
+        {
+            var mock = new LocalMockFriendsProvider(isAvailable: true, initialTag: "HostPlayer#1001");
+            var mgrGo = Track(new GameObject("FriendsManager"));
+            var mgr = mgrGo.AddComponent<FriendsManager>();
+            mgr.SetProvider(mock);
+            mgr.EnsureInitializedAsync().GetAwaiter().GetResult();
+
+            Assert.IsFalse(mgr.IsAlreadyFriendOrPending("ugs_teammate_77", "AllyRanger#7777"));
+
+            FriendsOperationResult res = mgr.SendFriendRequestFromRoomAsync("ugs_teammate_77", "AllyRanger#7777").GetAwaiter().GetResult();
+            Assert.IsTrue(res.Success);
+            Assert.AreEqual(1, mgr.OutgoingRequests.Count);
+            Assert.AreEqual("ugs_teammate_77", mgr.OutgoingRequests[0].MemberId);
+            Assert.IsTrue(mgr.IsAlreadyFriendOrPending("ugs_teammate_77", "AllyRanger#7777"));
         }
     }
 }

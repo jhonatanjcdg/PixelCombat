@@ -195,6 +195,72 @@ namespace PixelFrontier.Core
             return res;
         }
 
+        public async Task<FriendsOperationResult> SendFriendRequestFromRoomAsync(string memberId, string playerTag = null)
+        {
+            FriendsOperationResult init = await EnsureInitializedAsync();
+            if (!init.Success) return init;
+
+            FriendsOperationResult res = !string.IsNullOrWhiteSpace(memberId)
+                ? await _provider.AddFriendByIdAsync(memberId, playerTag)
+                : await _provider.AddFriendByNameAsync(playerTag);
+
+            _lastStatusMessage = res.Message;
+            PublishChanged(res.Message);
+            if (res.Success)
+            {
+                EventBus.Publish(new CoopToastMessageEvent(res.Message));
+            }
+            return res;
+        }
+
+        public bool IsAlreadyFriendOrPending(string memberId, string playerTag = null)
+        {
+            if (_provider == null) return false;
+
+            if (!string.IsNullOrEmpty(memberId) &&
+                string.Equals(memberId, _provider.LocalPlayerId, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+            if (!string.IsNullOrEmpty(playerTag) &&
+                string.Equals(playerTag, _provider.LocalPlayerTag, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            IReadOnlyList<FriendEntryInfo> list = _provider.Friends;
+            for (int i = 0; i < list.Count; i++)
+            {
+                if ((!string.IsNullOrEmpty(memberId) && string.Equals(list[i].MemberId, memberId, StringComparison.OrdinalIgnoreCase)) ||
+                    (!string.IsNullOrEmpty(playerTag) && string.Equals(list[i].PlayerTag, playerTag, StringComparison.OrdinalIgnoreCase)))
+                {
+                    return true;
+                }
+            }
+
+            IReadOnlyList<FriendRequestInfo> inc = _provider.IncomingRequests;
+            for (int i = 0; i < inc.Count; i++)
+            {
+                if ((!string.IsNullOrEmpty(memberId) && string.Equals(inc[i].MemberId, memberId, StringComparison.OrdinalIgnoreCase)) ||
+                    (!string.IsNullOrEmpty(playerTag) && string.Equals(inc[i].PlayerTag, playerTag, StringComparison.OrdinalIgnoreCase)))
+                {
+                    return true;
+                }
+            }
+
+            IReadOnlyList<FriendRequestInfo> outg = _provider.OutgoingRequests;
+            for (int i = 0; i < outg.Count; i++)
+            {
+                if ((!string.IsNullOrEmpty(memberId) && string.Equals(outg[i].MemberId, memberId, StringComparison.OrdinalIgnoreCase)) ||
+                    (!string.IsNullOrEmpty(playerTag) && string.Equals(outg[i].PlayerTag, playerTag, StringComparison.OrdinalIgnoreCase)))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         public async Task<FriendsOperationResult> AcceptIncomingRequestAsync(string memberId)
         {
             FriendsOperationResult init = await EnsureInitializedAsync();

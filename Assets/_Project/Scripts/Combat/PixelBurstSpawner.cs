@@ -70,6 +70,25 @@ namespace PixelFrontier.Combat
             SpawnBurst(slimeDropPrefab, position + new Vector3(0f, 0.4f, 0f), tint, count);
         }
 
+        public void SpawnDoubleJumpBurst(Vector3 feetPosition, int count = 6)
+        {
+            GameObject prefab = stoneSparkPrefab != null ? stoneSparkPrefab : slimeDropPrefab;
+            if (prefab == null || ObjectPool.Instance == null) return;
+
+            Color puffTint = new(0.84f, 0.96f, 1.0f, 1f);
+            for (int i = 0; i < count; i++)
+            {
+                float spread = count > 1 ? ((float)i / (count - 1) - 0.5f) * 0.7f : 0f;
+                Vector3 spawnPos = feetPosition + new Vector3(spread, 0.08f, 0f);
+                GameObject go = ObjectPool.Instance.Spawn(prefab, spawnPos, Quaternion.identity);
+                if (go != null && go.TryGetComponent(out PixelBurstParticle particle))
+                {
+                    Vector2 vel = new(spread * 5.2f + Random.Range(-0.8f, 0.8f), Random.Range(0.4f, 1.8f));
+                    particle.Launch(vel, puffTint, Random.Range(-240f, 240f));
+                }
+            }
+        }
+
         private void SpawnBurst(GameObject prefab, Vector3 position, Color tint, int count)
         {
             if (prefab == null || ObjectPool.Instance == null) return;

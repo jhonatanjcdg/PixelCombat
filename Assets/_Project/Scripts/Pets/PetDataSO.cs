@@ -60,5 +60,28 @@ namespace PixelFrontier.Pets
         {
             return IsEvolved(level) ? passiveValue * 1.5f : passiveValue;
         }
+
+        public string GetPassiveSummaryForLevel(int level)
+        {
+            float val = GetPassiveValueForLevel(level);
+            return passiveType switch
+            {
+                PetPassiveType.BonusDefense => $"+{Mathf.RoundToInt(val)} DEF pasiva",
+                PetPassiveType.ManaRegenPerSecond => $"+{val:0.#} MP/s regeneración",
+                PetPassiveType.BonusAttack => $"+{Mathf.RoundToInt(val)} ATK pasivo",
+                PetPassiveType.GatherBonusPercent => $"+{Mathf.RoundToInt(val)}% recolección",
+                _ => "Compañero aliado"
+            };
+        }
+
+        public string GetFullCapabilitySummary(int level, int xp, int xpToNext)
+        {
+            int atk = GetAttackForLevel(level);
+            string evoTag = IsEvolved(level) ? $"Evolucionada (Nv.{evolveLevel}+) ★" : $"Evoluciona en Nv.{evolveLevel}";
+            return $"{GetNameForLevel(level)} · Nv.{level} ({xp}/{xpToNext} XP)\n" +
+                   $"Estado: {evoTag}\n" +
+                   $"Ataque a enemigos: {atk} DMG cada {attackInterval:0.#}s\n" +
+                   $"Bono pasivo: {GetPassiveSummaryForLevel(level)}";
+        }
     }
 }

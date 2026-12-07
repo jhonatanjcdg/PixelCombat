@@ -1,3 +1,4 @@
+using PixelFrontier.Combat;
 using PixelFrontier.Core;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -17,6 +18,8 @@ namespace PixelFrontier.Player
         [SerializeField] private float baseGravityScale = 3.0f;
         [SerializeField] private float fallGravityMultiplier = 1.45f;
         [SerializeField] private float jumpVelocity = 12.2f;
+        [SerializeField] private float doubleJumpVelocityMultiplier = 0.92f;
+        [SerializeField] private int maxJumps = 2;
         [SerializeField] private float jumpCutMultiplier = 0.45f;
         [SerializeField] private float coyoteTime = 0.11f;
         [SerializeField] private float jumpBufferTime = 0.11f;
@@ -45,12 +48,15 @@ namespace PixelFrontier.Player
         private float _coyoteTimer;
         private float _jumpBufferTimer;
         private float _knockbackLockTimer;
+        private int _jumpsRemaining;
         private bool _isGrounded;
 
         private readonly Collider2D[] _groundHits = new Collider2D[4];
 
         public int FacingDirection { get; private set; } = 1;
         public bool IsGrounded => _isGrounded;
+        public int MaxJumps => maxJumps;
+        public int JumpsRemaining => _jumpsRemaining;
         public bool IsAttackInputHeld => (_attackAction != null && _attackAction.IsPressed()) || _touchAttackHeld;
 
         private void Awake()
@@ -62,6 +68,7 @@ namespace PixelFrontier.Player
 
             _stats = GetComponent<PlayerStats>();
             _statusHandler = GetComponent<StatusEffectHandler>();
+            _jumpsRemaining = Mathf.Max(1, maxJumps);
             if (spriteRenderer == null)
             {
                 spriteRenderer = GetComponentInChildren<SpriteRenderer>();
@@ -156,6 +163,10 @@ namespace PixelFrontier.Player
             if (_isGrounded)
             {
                 _coyoteTimer = coyoteTime;
+                if (_rb == null || _rb.linearVelocity.y <= 0.1f)
+                {
+                    _jumpsRemaining = Mathf.Max(1, maxJumps);
+                }
             }
             else if (_coyoteTimer > 0f)
             {
@@ -195,13 +206,21 @@ namespace PixelFrontier.Player
             }
 
             float targetVy = _rb.linearVelocity.y;
-            if (_jumpBufferTimer > 0f && _coyoteTimer > 0f)
+            if (_jumpBufferTimer > 0f &&
+                TryConsumeJump(ref _jumpsRemaining, ref _coyoteTimer, Mathf.Max(1, maxJumps), jumpVelocity, doubleJumpVelocityMultiplier, out float nextJumpVy, out bool isDoubleJump))
             {
-                targetVy = jumpVelocity;
+                targetVy = nextJumpVy;
                 _jumpBufferTimer = 0f;
-                _coyoteTimer = 0f;
                 _isGrounded = false;
-                AudioManager.Instance?.PlaySFX(SfxId.Jump, 0.8f);
+                if (isDoubleJump)
+                {
+                    PixelBurstSpawner.Instance?.SpawnDoubleJumpBurst(transform.position);
+                    AudioManager.Instance?.PlaySFXWithPitch(SfxId.Jump, 0.85f, 1.28f);
+                }
+                else
+                {
+                    AudioManager.Instance?.PlaySFX(SfxId.Jump, 0.8f);
+                }
             }
 
             float speedMult = _statusHandler != null ? _statusHandler.MoveSpeedMultiplier : 1f;
@@ -218,6 +237,40 @@ namespace PixelFrontier.Player
 
             _rb.gravityScale = targetVy < -0.1f ? baseGravityScale * fallGravityMultiplier : baseGravityScale;
             _rb.linearVelocity = new Vector2(nextVx, targetVy);
+        }
+
+        /// <summary>
+        /// Deterministic double-jump evaluator supporting coyote time on first jump and mid-air second jump.
+        /// </summary>
+        public static bool TryConsumeJump(
+            ref int jumpsRemaining,
+            ref float coyoteTimer,
+            int maxJumpCount,
+            float baseJumpVelocity,
+            float doubleJumpMultiplier,
+            out float outVelocityY,
+            out bool isDoubleJump)
+        {
+            if (coyoteTimer > 0f)
+            {
+                coyoteTimer = 0f;
+                jumpsRemaining = Mathf.Max(0, maxJumpCount - 1);
+                outVelocityY = baseJumpVelocity;
+                isDoubleJump = false;
+                return true;
+            }
+
+            if (jumpsRemaining > 0)
+            {
+                jumpsRemaining--;
+                outVelocityY = baseJumpVelocity * Mathf.Clamp(doubleJumpMultiplier, 0.5f, 1.25f);
+                isDoubleJump = true;
+                return true;
+            }
+
+            outVelocityY = 0f;
+            isDoubleJump = false;
+            return false;
         }
 
         public static float ComputeStepVelocityX(

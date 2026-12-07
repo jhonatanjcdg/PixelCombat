@@ -167,6 +167,7 @@ namespace PixelFrontier.Core
         Task<FriendsOperationResult> RefreshAsync();
         Task<FriendsOperationResult> UpdatePlayerNameAsync(string newBaseName);
         Task<FriendsOperationResult> AddFriendByNameAsync(string friendTag);
+        Task<FriendsOperationResult> AddFriendByIdAsync(string memberId, string displayTag = null);
         Task<FriendsOperationResult> AcceptIncomingRequestAsync(string memberId);
         Task<FriendsOperationResult> RejectIncomingRequestAsync(string memberId);
         Task<FriendsOperationResult> CancelOutgoingRequestAsync(string memberId);

@@ -107,6 +107,49 @@ namespace PixelFrontier.Core
             return Task.FromResult(new FriendsOperationResult(true, $"Solicitud enviada a {cleaned}."));
         }
 
+        public Task<FriendsOperationResult> AddFriendByIdAsync(string memberId, string displayTag = null)
+        {
+            if (!_available) return Task.FromResult(new FriendsOperationResult(false, "Sin conexión."));
+            string id = (memberId ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(id))
+            {
+                return !string.IsNullOrWhiteSpace(displayTag)
+                    ? AddFriendByNameAsync(displayTag)
+                    : Task.FromResult(new FriendsOperationResult(false, "Jugador no válido."));
+            }
+            if (string.Equals(id, LocalPlayerId, StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult(new FriendsOperationResult(false, "No puedes agregarte a ti mismo."));
+            }
+
+            for (int i = 0; i < _friends.Count; i++)
+            {
+                if (string.Equals(_friends[i].MemberId, id, StringComparison.OrdinalIgnoreCase))
+                {
+                    return Task.FromResult(new FriendsOperationResult(false, "Ya está en tu lista de amigos."));
+                }
+            }
+            for (int i = 0; i < _incoming.Count; i++)
+            {
+                if (string.Equals(_incoming[i].MemberId, id, StringComparison.OrdinalIgnoreCase))
+                {
+                    return AcceptIncomingRequestAsync(id);
+                }
+            }
+            for (int i = 0; i < _outgoing.Count; i++)
+            {
+                if (string.Equals(_outgoing[i].MemberId, id, StringComparison.OrdinalIgnoreCase))
+                {
+                    return Task.FromResult(new FriendsOperationResult(false, "Ya enviaste solicitud a este jugador."));
+                }
+            }
+
+            string tag = !string.IsNullOrWhiteSpace(displayTag) ? displayTag.Trim() : id;
+            _outgoing.Add(new FriendRequestInfo(id, tag, isIncoming: false));
+            OnDataChanged?.Invoke();
+            return Task.FromResult(new FriendsOperationResult(true, $"Solicitud enviada a {tag}."));
+        }
+
         public Task<FriendsOperationResult> AcceptIncomingRequestAsync(string memberId)
         {
             if (!_available) return Task.FromResult(new FriendsOperationResult(false, "Sin conexión."));

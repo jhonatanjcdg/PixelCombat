@@ -35,14 +35,16 @@ namespace PixelFrontier.Multiplayer
         public string Archetype { get; }
         public bool IsHost { get; }
         public bool IsLocal { get; }
+        public string PlayerTag { get; }
 
-        public CoopPlayerSlotInfo(string playerId, string displayName, string archetype, bool isHost, bool isLocal)
+        public CoopPlayerSlotInfo(string playerId, string displayName, string archetype, bool isHost, bool isLocal, string playerTag = null)
         {
             PlayerId = playerId ?? string.Empty;
             DisplayName = string.IsNullOrWhiteSpace(displayName) ? "Aventurero" : displayName;
             Archetype = string.IsNullOrWhiteSpace(archetype) ? "Vanguard" : archetype;
             IsHost = isHost;
             IsLocal = isLocal;
+            PlayerTag = playerTag ?? string.Empty;
         }
     }
 
@@ -92,6 +94,7 @@ namespace PixelFrontier.Multiplayer
         public const string HostNameLobbyKey = "hostName";
         public const string PlayerNameKey = "playerName";
         public const string PlayerArchetypeKey = "archetype";
+        public const string PlayerTagKey = "playerTag";
 
         private const float HeartbeatIntervalSeconds = 15f;
         private const float LobbyPollIntervalSeconds = 2.5f;
@@ -881,18 +884,28 @@ namespace PixelFrontier.Multiplayer
                 string pArch = p.Data != null && p.Data.TryGetValue(PlayerArchetypeKey, out PlayerDataObject archObj)
                     ? archObj.Value
                     : "Vanguard";
-                _playerSlots.Add(new CoopPlayerSlotInfo(p.Id, pName, pArch, p.Id == lobby.HostId, p.Id == localId));
+                string pTag = p.Data != null && p.Data.TryGetValue(PlayerTagKey, out PlayerDataObject tagObj)
+                    ? tagObj.Value
+                    : string.Empty;
+                _playerSlots.Add(new CoopPlayerSlotInfo(p.Id, pName, pArch, p.Id == lobby.HostId, p.Id == localId, pTag));
             }
         }
 
         private static Unity.Services.Lobbies.Models.Player CreateLobbyPlayer(string displayName, string archetype)
         {
+            string localTag = FriendsManager.Instance != null &&
+                              !string.IsNullOrEmpty(FriendsManager.Instance.LocalPlayerTag) &&
+                              FriendsManager.Instance.LocalPlayerTag != "Sin conectar"
+                ? FriendsManager.Instance.LocalPlayerTag
+                : string.Empty;
+
             return new Unity.Services.Lobbies.Models.Player
             {
                 Data = new Dictionary<string, PlayerDataObject>
                 {
                     { PlayerNameKey, new PlayerDataObject(PlayerDataObject.VisibilityOptions.Member, displayName) },
-                    { PlayerArchetypeKey, new PlayerDataObject(PlayerDataObject.VisibilityOptions.Member, archetype) }
+                    { PlayerArchetypeKey, new PlayerDataObject(PlayerDataObject.VisibilityOptions.Member, archetype) },
+                    { PlayerTagKey, new PlayerDataObject(PlayerDataObject.VisibilityOptions.Member, localTag) }
                 }
             };
         }

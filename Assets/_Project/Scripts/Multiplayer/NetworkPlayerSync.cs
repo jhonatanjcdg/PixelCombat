@@ -1,10 +1,13 @@
+using System.Collections.Generic;
 using PixelFrontier.Combat;
 using PixelFrontier.Core;
+using PixelFrontier.Pets;
 using PixelFrontier.Player;
 using PixelFrontier.World;
 using TMPro;
 using Unity.Collections;
 using Unity.Netcode;
+using Unity.Services.Authentication;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -23,6 +26,15 @@ namespace PixelFrontier.Multiplayer
         public const byte AnimWalk = 1;
         public const byte AnimAttack = 2;
 
+        private static readonly List<NetworkPlayerSync> RemotePlayers = new();
+        public static IReadOnlyList<NetworkPlayerSync> ActiveRemotePlayers => RemotePlayers;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            RemotePlayers.Clear();
+        }
+
         [Header("Remote Avatar Visuals")]
         [SerializeField] private GameObject visualRoot;
         [SerializeField] private SpriteRenderer spriteRenderer;
@@ -30,6 +42,11 @@ namespace PixelFrontier.Multiplayer
         [SerializeField] private Transform hpFillTransform;
         [SerializeField] private BoxCollider2D reviveTriggerCollider;
         [SerializeField] private TextMeshPro downedPromptText;
+
+        [Header("Remote Pet Visuals (v0.6.2)")]
+        [SerializeField] private GameObject remotePetRoot;
+        [SerializeField] private SpriteRenderer remotePetRenderer;
+        [SerializeField] private PetDatabaseSO petDatabase;
 
         [Header("Vanguard Sprites")]
         [SerializeField] private Sprite vanguardIdle;
@@ -64,13 +81,42 @@ namespace PixelFrontier.Multiplayer
             new FixedString32Bytes("Aventurero"), NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
         private readonly NetworkVariable<bool> _netIsDowned = new(
             false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+        private readonly NetworkVariable<FixedString64Bytes> _netUgsPlayerId = new(
+            default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+        private readonly NetworkVariable<FixedString32Bytes> _netUgsPlayerTag = new(
+            default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+        private readonly NetworkVariable<FixedString32Bytes> _netActivePetId = new(
+            default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+        private readonly NetworkVariable<byte> _netPetLevel = new(
+            1, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+        private readonly NetworkVariable<bool> _netPetEvolved = new(
+            false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+        private readonly NetworkVariable<Vector2> _netPetPos = new(
+            Vector2.zero, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+        private readonly NetworkVariable<bool> _netPetFlipX = new(
+            false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
 
         private PlayerController _localController;
         private PlayerStats _localStats;
         private PlayerCombat _localCombat;
         private Rigidbody2D _localRb;
+        private PetController _localPetController;
         private float _sendTimer;
         private float _walkTimer;
+
+        // Read-only synced snapshots for CoopPartyHUD & automated tests
+        public string SyncedDisplayName => _netName.Value.ToString();
+        public int SyncedCurrentHp => _netCurrentHp.Value;
+        public int SyncedMaxHp => Mathf.Max(1, _netMaxHp.Value);
+        public bool SyncedIsDowned => _netIsDowned.Value;
+        public string SyncedUgsPlayerId => _netUgsPlayerId.Value.ToString();
+        public string SyncedUgsPlayerTag => _netUgsPlayerTag.Value.ToString();
+        public string SyncedActivePetId => _netActivePetId.Value.ToString();
+        public int SyncedPetLevel => _netPetLevel.Value;
+        public bool SyncedPetEvolved => _netPetEvolved.Value;
+        public Vector2 SyncedPetPosition => _netPetPos.Value;
+        public GameObject RemotePetRoot => remotePetRoot;
+        public SpriteRenderer RemotePetRenderer => remotePetRenderer;
 
         // IInteractable (enabled on remote downed avatars so alive teammates can press [E] Revivir)
         public string InteractPrompt => $"[E] Revivir a {_netName.Value}";
@@ -97,17 +143,22 @@ namespace PixelFrontier.Multiplayer
             {
                 if (reviveTriggerCollider != null) reviveTriggerCollider.enabled = false;
                 if (downedPromptText != null) downedPromptText.gameObject.SetActive(false);
+                if (remotePetRoot != null) remotePetRoot.SetActive(false);
                 SceneManager.sceneLoaded += HandleSceneLoaded;
                 BindLocalPlayer();
                 PushOwnerMetadata();
             }
             else
             {
+                if (!RemotePlayers.Contains(this)) RemotePlayers.Add(this);
                 _netName.OnValueChanged += HandleNameChanged;
                 _netCurrentHp.OnValueChanged += HandleHpChanged;
                 _netMaxHp.OnValueChanged += HandleHpChanged;
                 _netFacing.OnValueChanged += HandleFacingChanged;
                 _netIsDowned.OnValueChanged += HandleDownedChanged;
+                _netActivePetId.OnValueChanged += HandlePetIdChanged;
+                _netPetLevel.OnValueChanged += HandlePetLevelChanged;
+                _netPetEvolved.OnValueChanged += HandlePetEvolvedChanged;
 
                 if (IsServer)
                 {
@@ -119,17 +170,26 @@ namespace PixelFrontier.Multiplayer
                 RefreshRemoteHpBar();
                 ApplyRemoteFacing(_netFacing.Value);
                 RefreshRemoteDownedVisuals();
+                RefreshRemotePetAppearance();
+                if (remotePetRoot != null)
+                {
+                    remotePetRoot.transform.position = new Vector3(_netPetPos.Value.x, _netPetPos.Value.y, 0f);
+                }
             }
         }
 
         public override void OnNetworkDespawn()
         {
+            RemotePlayers.Remove(this);
             SceneManager.sceneLoaded -= HandleSceneLoaded;
             _netName.OnValueChanged -= HandleNameChanged;
             _netCurrentHp.OnValueChanged -= HandleHpChanged;
             _netMaxHp.OnValueChanged -= HandleHpChanged;
             _netFacing.OnValueChanged -= HandleFacingChanged;
             _netIsDowned.OnValueChanged -= HandleDownedChanged;
+            _netActivePetId.OnValueChanged -= HandlePetIdChanged;
+            _netPetLevel.OnValueChanged -= HandlePetLevelChanged;
+            _netPetEvolved.OnValueChanged -= HandlePetEvolvedChanged;
             CoopCombatRegistry.UnregisterRemotePlayer(transform);
             base.OnNetworkDespawn();
         }
@@ -160,6 +220,7 @@ namespace PixelFrontier.Multiplayer
                 _localCombat = null;
                 _localRb = null;
             }
+            _localPetController = FindAnyObjectByType<PetController>();
         }
 
         private void PushOwnerMetadata()
@@ -174,6 +235,27 @@ namespace PixelFrontier.Multiplayer
                 ? _localStats.ActiveArchetype == "Mystic"
                 : (GameManager.Instance?.CurrentSaveData?.heroArchetype == "Mystic");
             _netArchetype.Value = isMystic ? (byte)1 : (byte)0;
+
+            try
+            {
+                if (AuthenticationService.Instance != null && AuthenticationService.Instance.IsSignedIn &&
+                    !string.IsNullOrEmpty(AuthenticationService.Instance.PlayerId))
+                {
+                    _netUgsPlayerId.Value = new FixedString64Bytes(AuthenticationService.Instance.PlayerId);
+                }
+            }
+            catch
+            {
+                // Safe offline fallback
+            }
+
+            if (FriendsManager.Instance != null && !string.IsNullOrEmpty(FriendsManager.Instance.LocalPlayerTag) &&
+                FriendsManager.Instance.LocalPlayerTag != "Sin conectar")
+            {
+                string tag = FriendsManager.Instance.LocalPlayerTag;
+                if (tag.Length > 30) tag = tag.Substring(0, 30);
+                _netUgsPlayerTag.Value = new FixedString32Bytes(tag);
+            }
         }
 
         private void Update()
@@ -238,6 +320,32 @@ namespace PixelFrontier.Multiplayer
                 bool downed = _localStats.IsDowned || !_localStats.IsAlive;
                 if (_netIsDowned.Value != downed) _netIsDowned.Value = downed;
             }
+
+            // Push active companion pet state & world position so all Co-op teammates see our pet
+            PetHatchery hatchery = PetHatchery.Instance;
+            PetDataSO petData = hatchery != null ? hatchery.GetActivePetData() : null;
+            OwnedPetState petState = hatchery != null ? hatchery.GetActivePetState() : null;
+            if (petData != null && petState != null)
+            {
+                var nextId = new FixedString32Bytes(petData.petId ?? string.Empty);
+                if (!_netActivePetId.Value.Equals(nextId)) _netActivePetId.Value = nextId;
+                byte lvl = (byte)Mathf.Clamp(petState.Level, 1, 255);
+                if (_netPetLevel.Value != lvl) _netPetLevel.Value = lvl;
+                bool evo = petData.IsEvolved(petState.Level);
+                if (_netPetEvolved.Value != evo) _netPetEvolved.Value = evo;
+
+                if (_localPetController == null) _localPetController = FindAnyObjectByType<PetController>();
+                Vector2 petPos = _localPetController != null
+                    ? (Vector2)_localPetController.transform.position
+                    : pos + new Vector2(-1.35f * facing, 0.95f);
+                if ((petPos - _netPetPos.Value).sqrMagnitude > 0.0004f) _netPetPos.Value = petPos;
+                bool petFlip = facing < 0;
+                if (_netPetFlipX.Value != petFlip) _netPetFlipX.Value = petFlip;
+            }
+            else if (!_netActivePetId.Value.IsEmpty)
+            {
+                _netActivePetId.Value = default;
+            }
         }
 
         private void UpdateRemoteVisuals()
@@ -276,6 +384,86 @@ namespace PixelFrontier.Multiplayer
                 _walkTimer = 0f;
                 spriteRenderer.sprite = idle;
             }
+
+            UpdateRemotePetMotion();
+        }
+
+        private void UpdateRemotePetMotion()
+        {
+            if (remotePetRoot == null || !remotePetRoot.activeSelf) return;
+
+            float bob = Mathf.Sin(Time.time * 3.8f) * 0.08f;
+            Vector3 petTarget = new(_netPetPos.Value.x, _netPetPos.Value.y + bob, 0f);
+            if ((remotePetRoot.transform.position - petTarget).sqrMagnitude > 36f)
+            {
+                remotePetRoot.transform.position = petTarget;
+            }
+            else
+            {
+                remotePetRoot.transform.position = Vector3.Lerp(
+                    remotePetRoot.transform.position,
+                    petTarget,
+                    Mathf.Clamp01(remoteLerpSpeed * Time.deltaTime));
+            }
+
+            if (remotePetRenderer != null)
+            {
+                remotePetRenderer.flipX = _netPetFlipX.Value;
+            }
+        }
+
+        private void HandlePetIdChanged(FixedString32Bytes prev, FixedString32Bytes curr) => RefreshRemotePetAppearance();
+        private void HandlePetLevelChanged(byte prev, byte curr) => RefreshRemotePetAppearance();
+        private void HandlePetEvolvedChanged(bool prev, bool curr) => RefreshRemotePetAppearance();
+
+        private void RefreshRemotePetAppearance()
+        {
+            ApplyRemotePetVisual(
+                _netActivePetId.Value.ToString(),
+                _netPetLevel.Value,
+                _netPetEvolved.Value,
+                _netPetPos.Value,
+                _netPetFlipX.Value,
+                petDatabase != null ? petDatabase : PetHatchery.Instance?.PetDatabase);
+        }
+
+        public void ApplyRemotePetVisual(
+            string petId,
+            int level,
+            bool evolved,
+            Vector2 worldPos,
+            bool flipX,
+            PetDatabaseSO db)
+        {
+            if (remotePetRoot == null) return;
+            bool hasPet = !string.IsNullOrEmpty(petId);
+            remotePetRoot.SetActive(hasPet);
+            if (!hasPet) return;
+
+            PetDataSO data = db != null ? db.GetPetById(petId) : null;
+            if (remotePetRenderer != null)
+            {
+                Sprite sp = data != null
+                    ? (evolved && data.evolvedSprite != null ? data.evolvedSprite : data.GetSpriteForLevel(level))
+                    : null;
+                remotePetRenderer.sprite = sp;
+                remotePetRenderer.enabled = sp != null;
+                remotePetRenderer.flipX = flipX;
+            }
+
+            float scale = evolved ? 1.25f : 1.0f;
+            remotePetRoot.transform.localScale = new Vector3(scale, scale, 1f);
+            if ((remotePetRoot.transform.position - (Vector3)worldPos).sqrMagnitude > 36f || !Application.isPlaying)
+            {
+                remotePetRoot.transform.position = new Vector3(worldPos.x, worldPos.y, 0f);
+            }
+        }
+
+        public void ConfigureRemotePetVisualForTests(GameObject root, SpriteRenderer sr, PetDatabaseSO db)
+        {
+            remotePetRoot = root;
+            remotePetRenderer = sr;
+            petDatabase = db;
         }
 
         private void HandleNameChanged(FixedString32Bytes prev, FixedString32Bytes curr) => RefreshRemoteNameTag();

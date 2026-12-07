@@ -39,6 +39,8 @@ namespace PixelFrontier.Multiplayer
 
         [Header("4 Player Slots")]
         [SerializeField] private TextMeshProUGUI[] playerSlotLabels;
+        [SerializeField] private Button[] playerSlotAddFriendButtons;
+        [SerializeField] private TextMeshProUGUI[] playerSlotAddFriendLabels;
 
         [Header("Public Room List (Up to 4 Quick Rows)")]
         [SerializeField] private Button[] publicRoomButtons;
@@ -70,12 +72,25 @@ namespace PixelFrontier.Multiplayer
                     }
                 }
             }
+
+            if (playerSlotAddFriendButtons != null)
+            {
+                for (int i = 0; i < playerSlotAddFriendButtons.Length; i++)
+                {
+                    int idx = i;
+                    if (playerSlotAddFriendButtons[i] != null)
+                    {
+                        playerSlotAddFriendButtons[i].onClick.AddListener(() => HandleAddFriendFromSlotClicked(idx));
+                    }
+                }
+            }
         }
 
         private void OnEnable()
         {
             EventBus.Subscribe<CoopSessionStateChangedEvent>(HandleSessionChanged);
             EventBus.Subscribe<CoopDifficultyScaleChangedEvent>(HandleDifficultyChanged);
+            EventBus.Subscribe<FriendsChangedEvent>(HandleFriendsChanged);
 
             if (playerNameInput != null && string.IsNullOrWhiteSpace(playerNameInput.text))
             {
@@ -93,6 +108,7 @@ namespace PixelFrontier.Multiplayer
         {
             EventBus.Unsubscribe<CoopSessionStateChangedEvent>(HandleSessionChanged);
             EventBus.Unsubscribe<CoopDifficultyScaleChangedEvent>(HandleDifficultyChanged);
+            EventBus.Unsubscribe<FriendsChangedEvent>(HandleFriendsChanged);
         }
 
         public void OpenPanel()
@@ -210,6 +226,28 @@ namespace PixelFrontier.Multiplayer
             RefreshDifficultyLabel();
         }
 
+        private void HandleFriendsChanged(FriendsChangedEvent evt)
+        {
+            RefreshAllUI();
+        }
+
+        private async void HandleAddFriendFromSlotClicked(int slotIndex)
+        {
+            CoopSessionManager mgr = CoopSessionManager.Instance;
+            if (mgr == null || slotIndex < 0 || slotIndex >= mgr.PlayerSlots.Count) return;
+
+            CoopPlayerSlotInfo slot = mgr.PlayerSlots[slotIndex];
+            if (slot.IsLocal) return;
+
+            if (playerSlotAddFriendButtons != null && slotIndex < playerSlotAddFriendButtons.Length && playerSlotAddFriendButtons[slotIndex] != null)
+            {
+                playerSlotAddFriendButtons[slotIndex].interactable = false;
+            }
+            FriendsOperationResult res = await FriendsManager.EnsureInstance().SendFriendRequestFromRoomAsync(slot.PlayerId, slot.PlayerTag);
+            if (statusBannerText != null) statusBannerText.text = res.Message;
+            RefreshAllUI();
+        }
+
         public void RefreshAllUI()
         {
             CoopSessionManager mgr = CoopSessionManager.EnsureInstance();
@@ -283,10 +321,27 @@ namespace PixelFrontier.Multiplayer
                     string you = info.IsLocal ? " (Tú)" : string.Empty;
                     string arch = info.Archetype == "Mystic" ? "Mística" : "Vanguardia";
                     playerSlotLabels[i].text = $"{i + 1}. {info.DisplayName}{you} · [{role}] · {arch}";
+
+                    if (playerSlotAddFriendButtons != null && i < playerSlotAddFriendButtons.Length && playerSlotAddFriendButtons[i] != null)
+                    {
+                        bool canAdd = !info.IsLocal &&
+                                      (!string.IsNullOrEmpty(info.PlayerId) || !string.IsNullOrEmpty(info.PlayerTag)) &&
+                                      (FriendsManager.Instance == null || !FriendsManager.Instance.IsAlreadyFriendOrPending(info.PlayerId, info.PlayerTag));
+                        playerSlotAddFriendButtons[i].gameObject.SetActive(canAdd);
+                        playerSlotAddFriendButtons[i].interactable = canAdd;
+                        if (playerSlotAddFriendLabels != null && i < playerSlotAddFriendLabels.Length && playerSlotAddFriendLabels[i] != null)
+                        {
+                            playerSlotAddFriendLabels[i].text = "+Amigo";
+                        }
+                    }
                 }
                 else
                 {
                     playerSlotLabels[i].text = $"{i + 1}. [Ranura vacía]";
+                    if (playerSlotAddFriendButtons != null && i < playerSlotAddFriendButtons.Length && playerSlotAddFriendButtons[i] != null)
+                    {
+                        playerSlotAddFriendButtons[i].gameObject.SetActive(false);
+                    }
                 }
             }
         }

@@ -181,6 +181,48 @@ namespace PixelFrontier.Multiplayer
             }
         }
 
+        public async Task<FriendsOperationResult> AddFriendByIdAsync(string memberId, string displayTag = null)
+        {
+            if (!_isReady)
+            {
+                FriendsOperationResult init = await InitializeAsync();
+                if (!init.Success) return init;
+            }
+
+            string id = (memberId ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(id))
+            {
+                return !string.IsNullOrWhiteSpace(displayTag)
+                    ? await AddFriendByNameAsync(displayTag)
+                    : new FriendsOperationResult(false, "ID de jugador no disponible.");
+            }
+            if (string.Equals(id, LocalPlayerId, StringComparison.OrdinalIgnoreCase))
+            {
+                return new FriendsOperationResult(false, "No puedes agregarte a ti mismo.");
+            }
+
+            try
+            {
+                await FriendsService.Instance.AddFriendAsync(id);
+                await FriendsService.Instance.ForceRelationshipsRefreshAsync();
+                RebuildCachesFromService();
+                string label = !string.IsNullOrWhiteSpace(displayTag) ? displayTag : "compañero";
+                return new FriendsOperationResult(true, $"Solicitud enviada a {label}.");
+            }
+            catch (FriendsServiceException ex)
+            {
+                if (!string.IsNullOrWhiteSpace(displayTag) && displayTag.Contains("#"))
+                {
+                    return await AddFriendByNameAsync(displayTag);
+                }
+                return new FriendsOperationResult(false, $"No se pudo enviar solicitud ({ex.ErrorCode}).");
+            }
+            catch (Exception ex)
+            {
+                return new FriendsOperationResult(false, $"Error enviando solicitud: {ex.Message}");
+            }
+        }
+
         public async Task<FriendsOperationResult> AcceptIncomingRequestAsync(string memberId)
         {
             if (!_isReady || string.IsNullOrWhiteSpace(memberId))

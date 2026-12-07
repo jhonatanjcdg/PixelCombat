@@ -169,6 +169,7 @@ namespace PixelFrontier.UI
 
         public bool HasAnyOpenModal()
         {
+            if (UIModalManager.Instance != null && UIModalManager.Instance.HasOpenModal) return true;
             if (inventoryPanel != null && inventoryPanel.activeSelf) return true;
             if (modalPanels != null)
             {
@@ -185,6 +186,7 @@ namespace PixelFrontier.UI
 
         public void CloseAllModalPanels()
         {
+            UIModalManager.Instance?.CloseAllModals();
             if (inventoryPanel != null && inventoryPanel.activeSelf) inventoryPanel.SetActive(false);
             if (modalPanels != null)
             {
@@ -332,6 +334,12 @@ namespace PixelFrontier.UI
         {
             if (inventoryPanel != null)
             {
+                if (UIModalManager.Instance != null)
+                {
+                    UIModalManager.Instance.ToggleModal(inventoryPanel);
+                    return;
+                }
+
                 bool open = !inventoryPanel.activeSelf;
                 inventoryPanel.SetActive(open);
                 if (open)

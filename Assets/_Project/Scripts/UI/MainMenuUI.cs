@@ -92,6 +92,11 @@ namespace PixelFrontier.UI
             if (UnityEngine.InputSystem.Keyboard.current != null &&
                 UnityEngine.InputSystem.Keyboard.current.escapeKey.wasPressedThisFrame)
             {
+                if (UIModalManager.Instance != null && UIModalManager.Instance.HasOpenModal)
+                {
+                    UIModalManager.Instance.CloseAllModals();
+                    return;
+                }
                 if (friendsPanel != null && friendsPanel.activeSelf) friendsPanel.SetActive(false);
                 else if (coopLobbyPanel != null && coopLobbyPanel.activeSelf) coopLobbyPanel.SetActive(false);
                 else if (newGamePanel != null && newGamePanel.activeSelf) newGamePanel.SetActive(false);
@@ -152,6 +157,11 @@ namespace PixelFrontier.UI
 
         private void OpenNewGamePanel()
         {
+            if (UIModalManager.Instance != null && newGamePanel != null)
+            {
+                UIModalManager.Instance.OpenModal(newGamePanel);
+                return;
+            }
             if (settingsPanel != null) settingsPanel.SetActive(false);
             if (coopLobbyPanel != null) coopLobbyPanel.SetActive(false);
             if (friendsPanel != null) friendsPanel.SetActive(false);
@@ -160,6 +170,11 @@ namespace PixelFrontier.UI
 
         private void OpenCoopPanel()
         {
+            if (UIModalManager.Instance != null && coopLobbyPanel != null)
+            {
+                UIModalManager.Instance.OpenModal(coopLobbyPanel);
+                return;
+            }
             if (newGamePanel != null) newGamePanel.SetActive(false);
             if (settingsPanel != null) settingsPanel.SetActive(false);
             if (friendsPanel != null) friendsPanel.SetActive(false);
@@ -168,6 +183,11 @@ namespace PixelFrontier.UI
 
         private void OpenFriendsPanel()
         {
+            if (UIModalManager.Instance != null && friendsPanel != null)
+            {
+                UIModalManager.Instance.OpenModal(friendsPanel);
+                return;
+            }
             if (newGamePanel != null) newGamePanel.SetActive(false);
             if (settingsPanel != null) settingsPanel.SetActive(false);
             if (coopLobbyPanel != null) coopLobbyPanel.SetActive(false);
@@ -176,6 +196,12 @@ namespace PixelFrontier.UI
 
         private void OpenSettingsPanel()
         {
+            if (UIModalManager.Instance != null && settingsPanel != null)
+            {
+                UIModalManager.Instance.OpenModal(settingsPanel);
+                RefreshControlModeLabel();
+                return;
+            }
             if (newGamePanel != null) newGamePanel.SetActive(false);
             if (coopLobbyPanel != null) coopLobbyPanel.SetActive(false);
             if (friendsPanel != null) friendsPanel.SetActive(false);

@@ -1,9 +1,11 @@
 using PixelFrontier.Combat;
 using PixelFrontier.Core;
 using PixelFrontier.Inventory;
+using PixelFrontier.Pets;
 using PixelFrontier.Player;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace PixelFrontier.UI
 {
@@ -17,19 +19,28 @@ namespace PixelFrontier.UI
         [Header("Backpack (24)")]
         [SerializeField] private UnityEngine.UI.Button[] backpackButtons;
         [SerializeField] private UnityEngine.UI.Image[] backpackIcons;
+        [SerializeField] private UnityEngine.UI.Image[] backpackBorders;
         [SerializeField] private TextMeshProUGUI[] backpackCounts;
 
         [Header("Equipment (7)")]
         [SerializeField] private UnityEngine.UI.Button[] equipButtons;
         [SerializeField] private UnityEngine.UI.Image[] equipIcons;
+        [SerializeField] private UnityEngine.UI.Image[] equipBorders;
         [SerializeField] private TextMeshProUGUI[] equipLabels;
+        [SerializeField] private Sprite[] equipEmptySilhouettes;
 
         [Header("Details & Actions")]
+        [SerializeField] private UnityEngine.UI.Image selectedItemIcon;
+        [SerializeField] private UnityEngine.UI.Image selectedItemBorder;
         [SerializeField] private TextMeshProUGUI selectedItemText;
         [SerializeField] private TextMeshProUGUI totalStatsText;
         [SerializeField] private UnityEngine.UI.Button actionEquipOrUseButton;
         [SerializeField] private TextMeshProUGUI actionEquipOrUseLabel;
         [SerializeField] private UnityEngine.UI.Button moveToHotbarButton;
+
+        [Header("Active Pet Summary (v0.6.2)")]
+        [SerializeField] private UnityEngine.UI.Image activePetIcon;
+        [SerializeField] private TextMeshProUGUI activePetSummaryText;
 
         private int _selectedBackpackIndex = -1;
 
@@ -78,6 +89,8 @@ namespace PixelFrontier.UI
             EventBus.Subscribe<InventoryChangedEvent>(OnInventoryChanged);
             EventBus.Subscribe<EquipmentChangedEvent>(OnEquipmentChanged);
             EventBus.Subscribe<PlayerVitalsChangedEvent>(OnVitalsChanged);
+            EventBus.Subscribe<ActivePetChangedEvent>(OnActivePetChanged);
+            EventBus.Subscribe<HatcheryUpdatedEvent>(OnHatcheryChanged);
             RefreshAll();
         }
 
@@ -86,6 +99,8 @@ namespace PixelFrontier.UI
             EventBus.Unsubscribe<InventoryChangedEvent>(OnInventoryChanged);
             EventBus.Unsubscribe<EquipmentChangedEvent>(OnEquipmentChanged);
             EventBus.Unsubscribe<PlayerVitalsChangedEvent>(OnVitalsChanged);
+            EventBus.Unsubscribe<ActivePetChangedEvent>(OnActivePetChanged);
+            EventBus.Unsubscribe<HatcheryUpdatedEvent>(OnHatcheryChanged);
         }
 
         public void RefreshAll()
@@ -93,12 +108,15 @@ namespace PixelFrontier.UI
             RefreshBackpack();
             RefreshEquipment();
             RefreshTotalStats();
+            RefreshActivePetSummary();
             RefreshSelectionPanel();
         }
 
         private void OnInventoryChanged(InventoryChangedEvent evt) => RefreshAll();
         private void OnEquipmentChanged(EquipmentChangedEvent evt) => RefreshAll();
         private void OnVitalsChanged(PlayerVitalsChangedEvent evt) => RefreshTotalStats();
+        private void OnActivePetChanged(ActivePetChangedEvent evt) => RefreshActivePetSummary();
+        private void OnHatcheryChanged(HatcheryUpdatedEvent evt) => RefreshActivePetSummary();
 
         private void RefreshBackpack()
         {
@@ -114,11 +132,26 @@ namespace PixelFrontier.UI
                 {
                     backpackIcons[i].enabled = hasItem && slot.item.icon != null;
                     backpackIcons[i].sprite = hasItem ? slot.item.icon : null;
+                    backpackIcons[i].preserveAspect = true;
+                }
+
+                if (backpackBorders != null && i < backpackBorders.Length && backpackBorders[i] != null)
+                {
+                    if (i == _selectedBackpackIndex && hasItem)
+                    {
+                        backpackBorders[i].color = UIStylePalette.SelectedSlotBorder;
+                    }
+                    else
+                    {
+                        backpackBorders[i].color = hasItem
+                            ? UIStylePalette.GetRarityColor(slot.item.rarity)
+                            : UIStylePalette.EmptySlotBorder;
+                    }
                 }
 
                 if (backpackCounts != null && i < backpackCounts.Length && backpackCounts[i] != null)
                 {
-                    backpackCounts[i].text = hasItem ? slot.quantity.ToString() : string.Empty;
+                    backpackCounts[i].text = hasItem && slot.quantity > 1 ? slot.quantity.ToString() : string.Empty;
                 }
             }
         }
@@ -135,16 +168,76 @@ namespace PixelFrontier.UI
 
                 if (equipIcons != null && i < equipIcons.Length && equipIcons[i] != null)
                 {
-                    equipIcons[i].enabled = hasItem && item.icon != null;
-                    equipIcons[i].sprite = hasItem ? item.icon : null;
+                    if (hasItem && item.icon != null)
+                    {
+                        equipIcons[i].enabled = true;
+                        equipIcons[i].sprite = item.icon;
+                        equipIcons[i].color = Color.white;
+                        equipIcons[i].preserveAspect = true;
+                    }
+                    else
+                    {
+                        Sprite sil = equipEmptySilhouettes != null && i < equipEmptySilhouettes.Length
+                            ? equipEmptySilhouettes[i]
+                            : null;
+                        equipIcons[i].enabled = sil != null;
+                        equipIcons[i].sprite = sil;
+                        equipIcons[i].color = UIStylePalette.SilhouetteTint;
+                        equipIcons[i].preserveAspect = true;
+                    }
+                }
+
+                if (equipBorders != null && i < equipBorders.Length && equipBorders[i] != null)
+                {
+                    equipBorders[i].color = hasItem
+                        ? UIStylePalette.GetRarityColor(item.rarity)
+                        : UIStylePalette.EmptySlotBorder;
                 }
 
                 if (equipLabels != null && i < equipLabels.Length && equipLabels[i] != null)
                 {
-                    int cardsCount = eq != null ? eq.GetSocketedCards((EquipmentSlot)i).Count : 0;
-                    string cardSuffix = cardsCount > 0 ? $" [{cardsCount}★]" : string.Empty;
-                    equipLabels[i].text = hasItem ? $"{item.displayName}{cardSuffix}" : GetSlotShortName((EquipmentSlot)i);
+                    if (hasItem)
+                    {
+                        int cardsCount = eq != null ? eq.GetSocketedCards((EquipmentSlot)i).Count : 0;
+                        equipLabels[i].text = cardsCount > 0 ? $"{cardsCount}★" : string.Empty;
+                    }
+                    else
+                    {
+                        // Empty equipment slots display clean pixel silhouettes only — no text labels!
+                        equipLabels[i].text = string.Empty;
+                    }
                 }
+            }
+        }
+
+        private void RefreshActivePetSummary()
+        {
+            if (activePetSummaryText == null && activePetIcon == null) return;
+
+            PetHatchery h = PetHatchery.Instance;
+            PetDataSO data = h != null ? h.GetActivePetData() : null;
+            OwnedPetState st = h != null ? h.GetActivePetState() : null;
+
+            if (data != null && st != null)
+            {
+                if (activePetIcon != null)
+                {
+                    Sprite sp = data.GetSpriteForLevel(st.Level);
+                    activePetIcon.enabled = sp != null;
+                    activePetIcon.sprite = sp;
+                    activePetIcon.preserveAspect = true;
+                }
+                if (activePetSummaryText != null)
+                {
+                    string evo = data.IsEvolved(st.Level) ? " ★" : "";
+                    activePetSummaryText.text = $"<b>{data.GetNameForLevel(st.Level)}{evo}</b> Nv.{st.Level} ({st.XP}/{st.XpToNextLevel} XP)\n" +
+                                                $"<color=#9BE7FF>ATK {data.GetAttackForLevel(st.Level)} · {data.GetPassiveSummaryForLevel(st.Level)}</color>";
+                }
+            }
+            else
+            {
+                if (activePetIcon != null) activePetIcon.enabled = false;
+                if (activePetSummaryText != null) activePetSummaryText.text = "Sin mascota activa (Incuba un huevo en el Pueblo).";
             }
         }
 
@@ -165,6 +258,7 @@ namespace PixelFrontier.UI
         private void SelectBackpackSlot(int index)
         {
             _selectedBackpackIndex = index;
+            RefreshBackpack();
             RefreshSelectionPanel();
         }
 
@@ -177,17 +271,31 @@ namespace PixelFrontier.UI
 
             if (slot.IsEmpty)
             {
-                if (selectedItemText != null) selectedItemText.text = "Toca un ítem para ver detalles o equipar.";
-                if (actionEquipOrUseLabel != null) actionEquipOrUseLabel.text = "USAR / EQUIPAR";
+                if (selectedItemIcon != null) { selectedItemIcon.enabled = false; selectedItemIcon.sprite = null; }
+                if (selectedItemBorder != null) selectedItemBorder.color = UIStylePalette.EmptySlotBorder;
+                if (selectedItemText != null) selectedItemText.text = "Toca un ítem de la mochila para ver detalles, comparar stats o equipar.";
+                if (actionEquipOrUseLabel != null) actionEquipOrUseLabel.text = "EQUIPAR / USAR";
                 return;
+            }
+
+            if (selectedItemIcon != null)
+            {
+                selectedItemIcon.enabled = slot.item.icon != null;
+                selectedItemIcon.sprite = slot.item.icon;
+                selectedItemIcon.preserveAspect = true;
+            }
+            if (selectedItemBorder != null)
+            {
+                selectedItemBorder.color = UIStylePalette.GetRarityColor(slot.item.rarity);
             }
 
             if (selectedItemText != null)
             {
+                string hex = UIStylePalette.GetRarityHex(slot.item.rarity);
                 string deltaPreview = slot.item.IsEquippable
-                    ? $"\n{FormatStatDeltaPreview(slot.item, EquipmentManager.Instance)}"
+                    ? $"\n<color=#8FF2A6>{FormatStatDeltaPreview(slot.item, EquipmentManager.Instance)}</color>"
                     : string.Empty;
-                selectedItemText.text = $"{slot.item.displayName} (x{slot.quantity}){deltaPreview}\n{slot.item.description}";
+                selectedItemText.text = $"<b><color=#{hex}>{slot.item.displayName}</color></b> (x{slot.quantity}) · {UIStylePalette.GetRarityName(slot.item.rarity)}{deltaPreview}\n<size=14>{slot.item.description}</size>";
             }
 
             if (moveToHotbarButton != null)

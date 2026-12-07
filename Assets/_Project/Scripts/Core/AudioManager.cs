@@ -241,6 +241,24 @@ namespace PixelFrontier.Core
             return PlaySFXClip(clip, volumeScale);
         }
 
+        public float PlaySFXWithPitch(SfxId id, float volumeScale, float explicitPitch)
+        {
+            AudioClip clip = GetSfxClip(id);
+            float pitch = Mathf.Clamp(explicitPitch, 0.5f, 2.0f);
+            if (clip == null || !Application.isPlaying)
+            {
+                return pitch;
+            }
+
+            EnsureAudioSources();
+            AudioSource src = _sfxPool[_sfxPoolCursor];
+            _sfxPoolCursor = (_sfxPoolCursor + 1) % _sfxPool.Length;
+
+            src.pitch = pitch;
+            src.PlayOneShot(clip, Mathf.Clamp01(SfxVolume * volumeScale));
+            return pitch;
+        }
+
         public float PlaySFXClip(AudioClip clip, float volumeScale = 1f)
         {
             float pitch = SampleRandomPitch();

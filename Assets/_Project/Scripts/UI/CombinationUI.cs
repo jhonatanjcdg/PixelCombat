@@ -37,6 +37,7 @@ namespace PixelFrontier.UI
         [Header("Craftable Recipes Quick Bar")]
         [SerializeField] private TextMeshProUGUI craftableSummaryText;
         [SerializeField] private UnityEngine.UI.Button[] craftableButtons;
+        [SerializeField] private UnityEngine.UI.Image[] craftableIcons;
         [SerializeField] private TextMeshProUGUI[] craftableLabels;
 
         private readonly ItemDataSO[] _ingredients = new ItemDataSO[3];
@@ -394,6 +395,13 @@ namespace PixelFrontier.UI
                 if (craftableButtons[i] != null)
                 {
                     craftableButtons[i].gameObject.SetActive(has);
+                }
+                if (has && craftableIcons != null && i < craftableIcons.Length && craftableIcons[i] != null)
+                {
+                    Sprite sp = _craftableRecipes[i].resultItem != null ? _craftableRecipes[i].resultItem.icon : null;
+                    craftableIcons[i].enabled = sp != null;
+                    craftableIcons[i].sprite = sp;
+                    craftableIcons[i].preserveAspect = true;
                 }
                 if (has && craftableLabels != null && i < craftableLabels.Length && craftableLabels[i] != null)
                 {

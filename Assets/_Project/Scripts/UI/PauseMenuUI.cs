@@ -42,9 +42,11 @@ namespace PixelFrontier.UI
         [SerializeField] private Button showFpsButton;
         [SerializeField] private TextMeshProUGUI showFpsLabel;
 
-        [Header("Quick Guide Subpanel")]
+        [Header("Quick Guide & Creative Catalog")]
         [SerializeField] private GameObject helpPanel;
         [SerializeField] private Button closeHelpButton;
+        [SerializeField] private Button creativeCatalogButton;
+        [SerializeField] private GameObject creativeCatalogPanel;
 
         [Header("Scene Links (Optional)")]
         [SerializeField] private TouchControls touchControls;
@@ -61,6 +63,7 @@ namespace PixelFrontier.UI
             if (saveButton != null) saveButton.onClick.AddListener(HandleSaveClicked);
             if (helpButton != null) helpButton.onClick.AddListener(OpenHelpPanel);
             if (closeHelpButton != null) closeHelpButton.onClick.AddListener(CloseHelpPanel);
+            if (creativeCatalogButton != null) creativeCatalogButton.onClick.AddListener(OpenCreativeCatalog);
             if (returnTownButton != null) returnTownButton.onClick.AddListener(HandleReturnToTownClicked);
             if (mainMenuButton != null) mainMenuButton.onClick.AddListener(HandleMainMenuClicked);
             if (quitButton != null) quitButton.onClick.AddListener(HandleQuitClicked);
@@ -223,6 +226,20 @@ namespace PixelFrontier.UI
         public void CloseHelpPanel()
         {
             if (helpPanel != null) helpPanel.SetActive(false);
+        }
+
+        public void OpenCreativeCatalog()
+        {
+            if (creativeCatalogPanel == null) return;
+            ResumeGame();
+            if (UIModalManager.Instance != null)
+            {
+                UIModalManager.Instance.OpenModal(creativeCatalogPanel);
+            }
+            else
+            {
+                creativeCatalogPanel.SetActive(true);
+            }
         }
 
         public SaveOperationResult SaveAllSystemsNow(string overrideLastSceneName = null)

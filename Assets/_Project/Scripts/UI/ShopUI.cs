@@ -14,13 +14,20 @@ namespace PixelFrontier.UI
         [SerializeField] private TextMeshProUGUI currencyBalanceText;
         [SerializeField] private TextMeshProUGUI feedbackText;
 
-        [Header("Buy Offers (up to 9)")]
+        [Header("Buy Offers (up to 9 Visual Cards)")]
         [SerializeField] private UnityEngine.UI.Button[] offerButtons;
         [SerializeField] private TextMeshProUGUI[] offerLabels;
+        [SerializeField] private UnityEngine.UI.Image[] offerItemIcons;
+        [SerializeField] private UnityEngine.UI.Image[] offerBorders;
+        [SerializeField] private TextMeshProUGUI[] offerPriceTexts;
+        [SerializeField] private UnityEngine.UI.Image[] offerCurrencyIcons;
+        [SerializeField] private Sprite goldCoinSprite;
+        [SerializeField] private Sprite survivalTokenSprite;
 
         [Header("Sell First Backpack Item")]
         [SerializeField] private UnityEngine.UI.Button sellSelectedButton;
         [SerializeField] private TextMeshProUGUI sellLabel;
+        [SerializeField] private UnityEngine.UI.Image sellItemIcon;
 
         private MerchantCatalogSO _activeCatalog;
 
@@ -86,17 +93,53 @@ namespace PixelFrontier.UI
         {
             if (_activeCatalog == null || offerButtons == null) return;
 
-            string curr = _activeCatalog.currencyType == MerchantCurrencyType.Gold ? "Oro" : "Tokens";
+            bool isGold = _activeCatalog.currencyType == MerchantCurrencyType.Gold;
+            string curr = isGold ? "Oro" : "Tokens";
+            Sprite currSprite = isGold ? goldCoinSprite : survivalTokenSprite;
+            bool hasPriceTexts = offerPriceTexts != null && offerPriceTexts.Length > 0;
+
             for (int i = 0; i < offerButtons.Length; i++)
             {
                 bool has = _activeCatalog.offers != null && i < _activeCatalog.offers.Count && _activeCatalog.offers[i].item != null;
                 if (offerButtons[i] != null) offerButtons[i].gameObject.SetActive(has);
+                if (!has) continue;
 
-                if (has && offerLabels != null && i < offerLabels.Length && offerLabels[i] != null)
+                ShopOfferEntry offer = _activeCatalog.offers[i];
+                int qty = Mathf.Max(1, offer.quantity);
+
+                if (offerItemIcons != null && i < offerItemIcons.Length && offerItemIcons[i] != null)
                 {
-                    ShopOfferEntry offer = _activeCatalog.offers[i];
-                    int qty = Mathf.Max(1, offer.quantity);
-                    offerLabels[i].text = $"{qty}x {offer.item.displayName} — {offer.price} {curr}";
+                    offerItemIcons[i].enabled = offer.item.icon != null;
+                    offerItemIcons[i].sprite = offer.item.icon;
+                    offerItemIcons[i].preserveAspect = true;
+                }
+
+                if (offerBorders != null && i < offerBorders.Length && offerBorders[i] != null)
+                {
+                    offerBorders[i].color = UIStylePalette.GetRarityColor(offer.item.rarity);
+                }
+
+                if (offerLabels != null && i < offerLabels.Length && offerLabels[i] != null)
+                {
+                    string hex = UIStylePalette.GetRarityHex(offer.item.rarity);
+                    offerLabels[i].text = hasPriceTexts
+                        ? (qty > 1 ? $"<b><color=#{hex}>{qty}x {offer.item.displayName}</color></b>" : $"<b><color=#{hex}>{offer.item.displayName}</color></b>")
+                        : $"{qty}x {offer.item.displayName} — {offer.price} {curr}";
+                }
+
+                if (offerPriceTexts != null && i < offerPriceTexts.Length && offerPriceTexts[i] != null)
+                {
+                    offerPriceTexts[i].text = $"{offer.price}";
+                    offerPriceTexts[i].color = isGold
+                        ? new Color(1f, 0.87f, 0.34f, 1f)
+                        : new Color(0.32f, 0.94f, 0.82f, 1f);
+                }
+
+                if (offerCurrencyIcons != null && i < offerCurrencyIcons.Length && offerCurrencyIcons[i] != null)
+                {
+                    offerCurrencyIcons[i].enabled = currSprite != null;
+                    offerCurrencyIcons[i].sprite = currSprite;
+                    offerCurrencyIcons[i].preserveAspect = true;
                 }
             }
         }
@@ -109,6 +152,12 @@ namespace PixelFrontier.UI
             if (!allow || sellLabel == null) return;
 
             int sellIdx = FindFirstSellableBackpackSlot(out ItemDataSO item);
+            if (sellItemIcon != null)
+            {
+                sellItemIcon.enabled = sellIdx >= 0 && item != null && item.icon != null;
+                sellItemIcon.sprite = sellIdx >= 0 && item != null ? item.icon : null;
+                sellItemIcon.preserveAspect = true;
+            }
             sellLabel.text = sellIdx >= 0
                 ? $"Vender 1x {item.displayName} (+{Mathf.Max(1, item.sellPrice)} Oro)"
                 : "Sin ítems vendibles en Mochila";

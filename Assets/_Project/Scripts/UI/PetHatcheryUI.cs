@@ -16,11 +16,14 @@ namespace PixelFrontier.UI
 
         [Header("Available Eggs (up to 4)")]
         [SerializeField] private UnityEngine.UI.Button[] eggButtons;
+        [SerializeField] private UnityEngine.UI.Image[] eggIcons;
         [SerializeField] private TextMeshProUGUI[] eggLabels;
 
         [Header("Owned Pets (4)")]
         [SerializeField] private UnityEngine.UI.Button[] petButtons;
+        [SerializeField] private UnityEngine.UI.Image[] petIcons;
         [SerializeField] private TextMeshProUGUI[] petLabels;
+        [SerializeField] private TextMeshProUGUI activePetDetailText;
 
         private readonly List<ItemDataSO> _foundEggs = new();
 
@@ -94,14 +97,28 @@ namespace PixelFrontier.UI
                 OwnedPetState active = h.GetActivePetState();
                 PetDataSO data = h.GetActivePetData();
                 statusText.text = active != null && data != null
-                    ? $"Mascota Activa: {data.GetNameForLevel(active.Level)} (Nv.{active.Level})"
+                    ? $"Mascota Activa: {data.GetNameForLevel(active.Level)} (Nv.{active.Level}) · {data.GetPassiveSummaryForLevel(active.Level)}"
                     : "Selecciona un huevo del inventario para incubar.";
+                if (activePetDetailText != null)
+                {
+                    activePetDetailText.text = active != null && data != null
+                        ? data.GetFullCapabilitySummary(active.Level, active.XP, active.XpToNextLevel)
+                        : "Aún no tienes mascota equipada. Las mascotas atacan enemigos, suben de nivel y evolucionan en Nv.10.";
+                }
                 return;
             }
 
             IncubatingEggJob first = h.IncubatingEggs[0];
             int sec = Mathf.CeilToInt(first.RemainingSeconds);
             statusText.text = $"Incubando ({h.IncubatingEggs.Count}): {first.PetData.displayName} — {sec}s restantes";
+            if (activePetDetailText != null)
+            {
+                OwnedPetState active = h.GetActivePetState();
+                PetDataSO data = h.GetActivePetData();
+                activePetDetailText.text = active != null && data != null
+                    ? data.GetFullCapabilitySummary(active.Level, active.XP, active.XpToNextLevel)
+                    : $"Incubando {first.PetData.displayName} ({first.PetData.GetPassiveSummaryForLevel(1)})...";
+            }
         }
 
         private void RefreshEggList()
@@ -119,11 +136,21 @@ namespace PixelFrontier.UI
             {
                 bool has = i < _foundEggs.Count;
                 if (eggButtons[i] != null) eggButtons[i].gameObject.SetActive(has);
+                if (has && eggIcons != null && i < eggIcons.Length && eggIcons[i] != null)
+                {
+                    eggIcons[i].enabled = _foundEggs[i].icon != null;
+                    eggIcons[i].sprite = _foundEggs[i].icon;
+                    eggIcons[i].preserveAspect = true;
+                }
                 if (has && eggLabels != null && i < eggLabels.Length && eggLabels[i] != null)
                 {
                     ItemDataSO egg = _foundEggs[i];
                     int count = inv != null ? inv.GetItemCount(egg) : 1;
-                    eggLabels[i].text = $"Incubar {egg.displayName} (x{count})";
+                    PetDataSO previewPet = PetHatchery.Instance?.PetDatabase != null
+                        ? PetHatchery.Instance.PetDatabase.GetPetByEggItemId(egg.itemId)
+                        : null;
+                    string passiveHint = previewPet != null ? $"\n<size=13><color=#9BE7FF>{previewPet.GetPassiveSummaryForLevel(1)}</color></size>" : string.Empty;
+                    eggLabels[i].text = $"<b>Incubar {egg.displayName} (x{count})</b>{passiveHint}";
                 }
             }
         }
@@ -149,14 +176,26 @@ namespace PixelFrontier.UI
             {
                 bool has = h != null && i < h.OwnedPets.Count;
                 if (petButtons[i] != null) petButtons[i].gameObject.SetActive(has);
+                if (has && petIcons != null && i < petIcons.Length && petIcons[i] != null)
+                {
+                    OwnedPetState st = h.OwnedPets[i];
+                    PetDataSO data = h.PetDatabase != null ? h.PetDatabase.GetPetById(st.PetId) : null;
+                    Sprite sp = data != null ? data.GetSpriteForLevel(st.Level) : null;
+                    petIcons[i].enabled = sp != null;
+                    petIcons[i].sprite = sp;
+                    petIcons[i].preserveAspect = true;
+                }
                 if (has && petLabels != null && i < petLabels.Length && petLabels[i] != null)
                 {
                     OwnedPetState st = h.OwnedPets[i];
                     PetDataSO data = h.PetDatabase != null ? h.PetDatabase.GetPetById(st.PetId) : null;
                     string name = data != null ? data.GetNameForLevel(st.Level) : st.PetId;
-                    string tag = h.ActivePetId == st.PetId ? " [ACTIVA]" : string.Empty;
+                    string tag = h.ActivePetId == st.PetId ? " <color=#6CF28B>[ACTIVA]</color>" : string.Empty;
                     string evo = data != null && data.IsEvolved(st.Level) ? " ★" : string.Empty;
-                    petLabels[i].text = $"{name}{evo} Nv.{st.Level} ({st.XP}/{st.XpToNextLevel} XP){tag}";
+                    string detail = data != null
+                        ? $"\n<size=13><color=#A4DCFF>ATK {data.GetAttackForLevel(st.Level)} · {data.GetPassiveSummaryForLevel(st.Level)}</color></size>"
+                        : string.Empty;
+                    petLabels[i].text = $"<b>{name}{evo} Nv.{st.Level} ({st.XP}/{st.XpToNextLevel} XP)</b>{tag}{detail}";
                 }
             }
         }

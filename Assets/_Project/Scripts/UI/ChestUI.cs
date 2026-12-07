@@ -15,6 +15,7 @@ namespace PixelFrontier.UI
         [SerializeField] private UnityEngine.UI.Button openMasterButton;
         [SerializeField] private TextMeshProUGUI keyCountsText;
         [SerializeField] private TextMeshProUGUI resultText;
+        [SerializeField] private UnityEngine.UI.Image lastRewardIcon;
 
         private TownChestSystem _system;
 
@@ -47,8 +48,14 @@ namespace PixelFrontier.UI
             if (_system == null && lootConfig != null) _system = new TownChestSystem(lootConfig);
             if (_system == null) return;
 
-            _system.TryOpenChest(tier, InventoryManager.Instance, out _, out _, out string msg);
+            _system.TryOpenChest(tier, InventoryManager.Instance, out ItemDataSO rewardItem, out _, out string msg);
             if (resultText != null) resultText.text = msg;
+            if (lastRewardIcon != null)
+            {
+                lastRewardIcon.enabled = rewardItem != null && rewardItem.icon != null;
+                lastRewardIcon.sprite = rewardItem != null ? rewardItem.icon : null;
+                lastRewardIcon.preserveAspect = true;
+            }
             RefreshKeyCounts();
         }
 

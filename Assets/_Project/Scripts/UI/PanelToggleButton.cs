@@ -28,6 +28,12 @@ namespace PixelFrontier.UI
         {
             if (targetPanel != null)
             {
+                if (UIModalManager.Instance != null)
+                {
+                    UIModalManager.Instance.ToggleModal(targetPanel);
+                    return;
+                }
+
                 bool open = !targetPanel.activeSelf;
                 targetPanel.SetActive(open);
                 if (open)
