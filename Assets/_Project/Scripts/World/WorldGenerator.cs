@@ -172,6 +172,9 @@ namespace PixelFrontier.World
 
             var root = new GameObject("GeneratedWorld");
 
+            // Apply biome-specific multi-layer parallax sprites & sky color (v0.7.1)
+            ApplyBiomeParallaxVisuals(config);
+
             // Platforms
             if (platformSprite != null)
             {
@@ -257,13 +260,42 @@ namespace PixelFrontier.World
             {
                 if (parallaxLayers[i] != null && parallaxLayers[i].TryGetComponent(out SpriteRenderer sr))
                 {
-                    sr.color = Color.Lerp(Color.white, config.ambientColor, parallaxLayers[i].name.Contains("Mountains") ? 0.45f : 0.25f);
+                    if (parallaxLayers[i].name.Contains("Sky") && config.skyBackgroundSprite != null)
+                    {
+                        sr.sprite = config.skyBackgroundSprite;
+                        sr.color = Color.white;
+                    }
+                    else if (parallaxLayers[i].name.Contains("Mountains") && config.farParallaxSprite != null)
+                    {
+                        sr.sprite = config.farParallaxSprite;
+                        sr.color = Color.white;
+                    }
+                    else if (parallaxLayers[i].name.Contains("Trees") && config.midParallaxSprite != null)
+                    {
+                        sr.sprite = config.midParallaxSprite;
+                        sr.color = Color.white;
+                    }
+                    else
+                    {
+                        sr.color = Color.Lerp(Color.white, config.ambientColor, parallaxLayers[i].name.Contains("Mountains") ? 0.45f : 0.25f);
+                    }
                 }
             }
 
             if (CoopRuntimeBridge.IsCoopClient)
             {
                 CoopRuntimeBridge.OnClientRequestLateJoinWorldDelta?.Invoke();
+            }
+        }
+
+        private static void ApplyBiomeParallaxVisuals(WorldConfigSO config)
+        {
+            if (config == null || config.skyBackgroundSprite == null) return;
+            GameObject skyGo = GameObject.Find("Parallax_Sky");
+            if (skyGo != null && skyGo.TryGetComponent(out SpriteRenderer skySr))
+            {
+                skySr.sprite = config.skyBackgroundSprite;
+                skySr.color = Color.white;
             }
         }
     }

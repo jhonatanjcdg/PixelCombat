@@ -93,11 +93,13 @@ namespace PixelFrontier.Core
         /// </summary>
         public static bool IsLocalInputPaused { get; set; }
 
-        // Authoritative World/Seed state synced from Host NetworkSessionState
+        // Authoritative World/Seed & Open Town Portal state synced from Host NetworkSessionState
         public static string ActiveWorldId { get; private set; } = string.Empty;
         public static int ActiveWorldSeed { get; private set; }
         public static string ActiveSceneName { get; private set; } = string.Empty;
         public static bool HasSyncedWorldState { get; private set; }
+        public static bool IsTownPortalOpen { get; private set; }
+        public static string OpenPortalDisplayName { get; private set; } = string.Empty;
 
         // Legacy entity-key bridge (kept for fallback) + Direct NetworkObject enemy spawn bridge
         public static Func<int, int, float, float, float, bool> OnClientRequestEnemyDamage;
@@ -114,6 +116,13 @@ namespace PixelFrontier.Core
         /// Signature: (worldId, worldSeed, sceneName) -> true if handled by NGO.
         /// </summary>
         public static Func<string, int, string, bool> OnHostRequestPortalTransition;
+
+        /// <summary>
+        /// v0.7.1 Independent Co-op Town Portal: Host opens the physical Town Portal without forcing any player to teleport.
+        /// Each player enters independently when walking up and pressing [E].
+        /// Signature: (worldId, worldSeed, sceneName, displayName) -> true if handled by NetworkSessionState.
+        /// </summary>
+        public static Func<string, int, string, string, bool> OnHostOpenTownPortal;
 
         /// <summary>
         /// Gameplay layer resolves a WorldConfigSO by worldId (across all 8 worlds) on clients & late-joiners.
@@ -157,11 +166,14 @@ namespace PixelFrontier.Core
             ActiveWorldSeed = 0;
             ActiveSceneName = string.Empty;
             HasSyncedWorldState = false;
+            IsTownPortalOpen = false;
+            OpenPortalDisplayName = string.Empty;
 
             OnClientRequestEnemyDamage = null;
             OnHostBroadcastEnemyDamage = null;
             OnHostSpawnNetworkEnemy = null;
             OnHostRequestPortalTransition = null;
+            OnHostOpenTownPortal = null;
             OnClientApplySelectedWorldId = null;
             OnHostPublishArenaState = null;
             OnHostPublishDayNightState = null;
@@ -189,12 +201,14 @@ namespace PixelFrontier.Core
             CoopDifficultyScaler.SetActivePlayerCount(isCoopActive ? playerCount : 1);
         }
 
-        public static void SetSyncedWorldState(string worldId, int worldSeed, string sceneName)
+        public static void SetSyncedWorldState(string worldId, int worldSeed, string sceneName, bool? townPortalOpen = null, string openPortalDisplayName = null)
         {
             ActiveWorldId = worldId ?? string.Empty;
             ActiveWorldSeed = worldSeed;
             ActiveSceneName = sceneName ?? string.Empty;
             HasSyncedWorldState = !string.IsNullOrEmpty(ActiveWorldId) || !string.IsNullOrEmpty(ActiveSceneName);
+            if (townPortalOpen.HasValue) IsTownPortalOpen = townPortalOpen.Value;
+            if (openPortalDisplayName != null) OpenPortalDisplayName = openPortalDisplayName;
 
             if (!string.IsNullOrEmpty(ActiveWorldId))
             {
@@ -212,6 +226,8 @@ namespace PixelFrontier.Core
             ActiveWorldSeed = 0;
             ActiveSceneName = string.Empty;
             HasSyncedWorldState = false;
+            IsTownPortalOpen = false;
+            OpenPortalDisplayName = string.Empty;
             CoopDifficultyScaler.ResetToSolo();
         }
     }

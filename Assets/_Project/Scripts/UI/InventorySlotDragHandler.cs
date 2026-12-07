@@ -20,6 +20,15 @@ namespace PixelFrontier.UI
         public DragSlotKind SlotKind => slotKind;
         public int SlotIndex => slotIndex;
 
+        private int ResolveGlobalSlotIndex()
+        {
+            if (slotKind == DragSlotKind.Backpack && inventoryUI != null)
+            {
+                return inventoryUI.ToGlobalBackpackIndex(slotIndex);
+            }
+            return slotIndex;
+        }
+
         public void Configure(DragSlotKind kind, int index, InventoryUI invUI = null, StorageUI stUI = null)
         {
             slotKind = kind;
@@ -34,7 +43,7 @@ namespace PixelFrontier.UI
             if (drag == null) return;
 
             if (!TryReadSlot(out ItemDataSO item, out int qty)) return;
-            drag.BeginDrag(slotKind, slotIndex, item, qty, eventData);
+            drag.BeginDrag(slotKind, ResolveGlobalSlotIndex(), item, qty, eventData);
         }
 
         public void OnDrag(PointerEventData eventData)
@@ -54,7 +63,7 @@ namespace PixelFrontier.UI
 
                 if (invRect != null && !RectTransformUtility.RectangleContainsScreenPoint(invRect, eventData.position, cam))
                 {
-                    inventoryUI.DropSlotToWorld(slotIndex);
+                    inventoryUI.DropSlotToWorld(ResolveGlobalSlotIndex());
                 }
             }
 
@@ -68,7 +77,8 @@ namespace PixelFrontier.UI
 
             DragSlotKind srcKind = drag.SourceKind;
             int srcIndex = drag.SourceIndex;
-            if (srcKind == slotKind && srcIndex == slotIndex)
+            int dstIndex = ResolveGlobalSlotIndex();
+            if (srcKind == slotKind && srcIndex == dstIndex)
             {
                 drag.MarkDropHandled();
                 return;
@@ -82,24 +92,24 @@ namespace PixelFrontier.UI
 
             if (srcKind == DragSlotKind.Backpack && slotKind == DragSlotKind.Backpack)
             {
-                success = inv.MoveOrSwapSlot(InventoryContainerType.Backpack, srcIndex, InventoryContainerType.Backpack, slotIndex);
+                success = inv.MoveOrSwapSlot(InventoryContainerType.Backpack, srcIndex, InventoryContainerType.Backpack, dstIndex);
             }
             else if (srcKind == DragSlotKind.Backpack && slotKind == DragSlotKind.StorageVault)
             {
-                success = inv.MoveOrSwapSlot(InventoryContainerType.Backpack, srcIndex, InventoryContainerType.StorageVault, slotIndex);
+                success = inv.MoveOrSwapSlot(InventoryContainerType.Backpack, srcIndex, InventoryContainerType.StorageVault, dstIndex);
             }
             else if (srcKind == DragSlotKind.StorageVault && slotKind == DragSlotKind.Backpack)
             {
-                success = inv.MoveOrSwapSlot(InventoryContainerType.StorageVault, srcIndex, InventoryContainerType.Backpack, slotIndex);
+                success = inv.MoveOrSwapSlot(InventoryContainerType.StorageVault, srcIndex, InventoryContainerType.Backpack, dstIndex);
             }
             else if (srcKind == DragSlotKind.StorageVault && slotKind == DragSlotKind.StorageVault)
             {
-                success = inv.MoveOrSwapSlot(InventoryContainerType.StorageVault, srcIndex, InventoryContainerType.StorageVault, slotIndex);
+                success = inv.MoveOrSwapSlot(InventoryContainerType.StorageVault, srcIndex, InventoryContainerType.StorageVault, dstIndex);
             }
             else if (srcKind == DragSlotKind.Backpack && slotKind == DragSlotKind.Equipment && eq != null)
             {
                 InventorySlot srcSlot = inv.GetSlot(InventoryContainerType.Backpack, srcIndex);
-                EquipmentSlot targetEq = (EquipmentSlot)slotIndex;
+                EquipmentSlot targetEq = (EquipmentSlot)dstIndex;
                 if (targetEq == EquipmentSlot.Weapon && eq.IsSecondaryWeaponLocked)
                 {
                     inventoryUI?.ShowStatusMessage("Arma Secundaria bloqueada: vence al jefe de Profundidades Ígneas.");
@@ -123,7 +133,7 @@ namespace PixelFrontier.UI
             }
             else if (srcKind == DragSlotKind.Equipment && slotKind == DragSlotKind.Backpack && eq != null)
             {
-                success = eq.UnequipToSpecificSlot(inv, (EquipmentSlot)srcIndex, InventoryContainerType.Backpack, slotIndex);
+                success = eq.UnequipToSpecificSlot(inv, (EquipmentSlot)srcIndex, InventoryContainerType.Backpack, dstIndex);
             }
 
             drag.MarkDropHandled();
@@ -152,7 +162,12 @@ namespace PixelFrontier.UI
             InventoryManager inv = InventoryManager.Instance;
             if (inv == null) return false;
 
-            if (slotKind == DragSlotKind.StorageVault && !inv.IsStorageSlotUnlocked(slotIndex))
+            int resolved = ResolveGlobalSlotIndex();
+            if (slotKind == DragSlotKind.StorageVault && !inv.IsStorageSlotUnlocked(resolved))
+            {
+                return false;
+            }
+            if (slotKind == DragSlotKind.Backpack && !inv.IsBackpackSlotUnlocked(resolved))
             {
                 return false;
             }
@@ -160,7 +175,7 @@ namespace PixelFrontier.UI
             InventoryContainerType cType = slotKind == DragSlotKind.StorageVault
                 ? InventoryContainerType.StorageVault
                 : InventoryContainerType.Backpack;
-            InventorySlot slot = inv.GetSlot(cType, slotIndex);
+            InventorySlot slot = inv.GetSlot(cType, resolved);
             if (slot.IsEmpty) return false;
 
             item = slot.item;

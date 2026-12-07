@@ -105,7 +105,8 @@ namespace PixelFrontier.Multiplayer
                     rp.SyncedMaxHp,
                     rp.SyncedIsDowned,
                     rp.SyncedUgsPlayerId,
-                    rp.SyncedUgsPlayerTag);
+                    rp.SyncedUgsPlayerTag,
+                    rp.SyncedSceneName);
                 populated++;
             }
 
@@ -116,7 +117,7 @@ namespace PixelFrontier.Multiplayer
                 {
                     CoopPlayerSlotInfo slot = mgr.PlayerSlots[i];
                     if (slot.IsLocal) continue;
-                    BindRow(populated, slot.DisplayName, 100, 100, false, slot.PlayerId, slot.PlayerTag);
+                    BindRow(populated, slot.DisplayName, 100, 100, false, slot.PlayerId, slot.PlayerTag, "02_TownHub");
                     populated++;
                 }
             }
@@ -129,7 +130,7 @@ namespace PixelFrontier.Multiplayer
             panelRoot.SetActive(populated > 0);
         }
 
-        private void BindRow(int rowIdx, string displayName, int hp, int maxHp, bool isDowned, string ugsId, string ugsTag)
+        private void BindRow(int rowIdx, string displayName, int hp, int maxHp, bool isDowned, string ugsId, string ugsTag, string sceneName)
         {
             if (memberRowRoots != null && rowIdx < memberRowRoots.Length && memberRowRoots[rowIdx] != null)
             {
@@ -141,7 +142,16 @@ namespace PixelFrontier.Multiplayer
 
             if (memberNameTexts != null && rowIdx < memberNameTexts.Length && memberNameTexts[rowIdx] != null)
             {
-                memberNameTexts[rowIdx].text = string.IsNullOrWhiteSpace(displayName) ? $"Aliado {rowIdx + 1}" : displayName;
+                string shortZone = sceneName switch
+                {
+                    "02_TownHub" => "Pueblo",
+                    "03_Exploration" => "Expl.",
+                    "04_Arena" => "Arena",
+                    "05_Survival" => "Superv.",
+                    _ => string.Empty
+                };
+                string baseName = string.IsNullOrWhiteSpace(displayName) ? $"Aliado {rowIdx + 1}" : displayName;
+                memberNameTexts[rowIdx].text = string.IsNullOrEmpty(shortZone) ? baseName : $"{baseName} [{shortZone}]";
             }
 
             if (memberHpFills != null && rowIdx < memberHpFills.Length && memberHpFills[rowIdx] != null)

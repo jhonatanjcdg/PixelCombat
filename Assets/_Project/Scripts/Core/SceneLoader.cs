@@ -24,6 +24,7 @@ namespace PixelFrontier.Core
 
         public event Action<string> OnSceneTransitionStarted;
         public event Action<string> OnSceneTransitionCompleted;
+        public static event Action OnBeforeSceneTransitionCleanup;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
@@ -97,11 +98,13 @@ namespace PixelFrontier.Core
 
             if (!Application.isPlaying)
             {
+                PerformPreLoadCleanup();
                 return;
             }
 
             if (!useFade || fadeCanvasGroup == null || !gameObject.activeInHierarchy || fadeDuration <= 0f)
             {
+                PerformPreLoadCleanup();
                 IsTransitioning = false;
                 if (fadeCanvasGroup != null)
                 {
@@ -120,6 +123,12 @@ namespace PixelFrontier.Core
             _activeRoutine = StartCoroutine(TransitionRoutine(sceneName));
         }
 
+        public static void PerformPreLoadCleanup()
+        {
+            ObjectPool.Instance?.DespawnAllActive();
+            OnBeforeSceneTransitionCleanup?.Invoke();
+        }
+
         private IEnumerator TransitionRoutine(string sceneName)
         {
             IsTransitioning = true;
@@ -136,6 +145,7 @@ namespace PixelFrontier.Core
                 yield return FadeRoutine(0f, 1f, fadeDuration * 0.5f);
             }
 
+            PerformPreLoadCleanup();
             AsyncOperation op = SceneManager.LoadSceneAsync(sceneName);
             while (op != null && !op.isDone)
             {

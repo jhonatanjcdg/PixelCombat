@@ -17,6 +17,7 @@ namespace PixelFrontier.Player
         public const float BurnTickIntervalSeconds = 1.0f;
         public const float ColdSpeedMultiplier = 0.65f; // -35% move & attack speed
         public const float BurnDefenseMultiplier = 0.85f; // -15% DEF
+        public const float WeaknessAttackMultiplier = 0.75f; // v0.7.1: Debilidad (ex-Fatigue) = -25% ATK for 10s
 
         private sealed class ActiveEffectState
         {
@@ -33,7 +34,7 @@ namespace PixelFrontier.Player
         private StatusEffectMask _equipmentImmunityMask = StatusEffectMask.None;
 
         public StatusEffectMask EquipmentImmunityMask => _equipmentImmunityMask;
-        public bool IsStaminaRegenBlocked => HasEffect(StatusEffectType.Fatigue);
+        public float AttackMultiplier => HasEffect(StatusEffectType.Fatigue) ? WeaknessAttackMultiplier : 1f;
         public float MoveSpeedMultiplier => HasEffect(StatusEffectType.Cold) ? ColdSpeedMultiplier : 1f;
         public float AttackSpeedMultiplier => HasEffect(StatusEffectType.Cold) ? ColdSpeedMultiplier : 1f;
         public float DefenseMultiplier => HasEffect(StatusEffectType.Burn) ? BurnDefenseMultiplier : 1f;

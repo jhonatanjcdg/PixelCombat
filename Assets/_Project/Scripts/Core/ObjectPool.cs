@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace PixelFrontier.Core
 {
@@ -25,6 +26,9 @@ namespace PixelFrontier.Core
         public static ObjectPool Instance { get; private set; }
 
         private readonly Dictionary<EntityId, PoolEntry> _pools = new();
+        private readonly List<GameObject> _activeInstances = new();
+
+        public int ActiveTotalCount => _activeInstances.Count;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
@@ -45,6 +49,39 @@ namespace PixelFrontier.Core
             {
                 DontDestroyOnLoad(gameObject);
             }
+        }
+
+        private void OnEnable()
+        {
+            SceneManager.sceneUnloaded += HandleSceneUnloaded;
+        }
+
+        private void OnDisable()
+        {
+            SceneManager.sceneUnloaded -= HandleSceneUnloaded;
+        }
+
+        private void HandleSceneUnloaded(Scene unloadedScene)
+        {
+            DespawnAllActive();
+        }
+
+        public int DespawnAllActive()
+        {
+            int count = 0;
+            for (int i = _activeInstances.Count - 1; i >= 0; i--)
+            {
+                GameObject go = _activeInstances[i];
+                if (go == null)
+                {
+                    _activeInstances.RemoveAt(i);
+                    continue;
+                }
+                Despawn(go);
+                count++;
+            }
+            _activeInstances.Clear();
+            return count;
         }
 
         private void OnDestroy()
@@ -76,6 +113,7 @@ namespace PixelFrontier.Core
 
         public GameObject Spawn(GameObject prefab, Vector3 position, Quaternion rotation, Transform parent = null)
         {
+            if (Instance == null) Instance = this;
             if (prefab == null) return null;
 
             PoolEntry entry = GetOrCreatePool(prefab);
@@ -105,6 +143,10 @@ namespace PixelFrontier.Core
             instanceTransform.SetPositionAndRotation(position, rotation);
             instance.SetActive(true);
             entry.ActiveCount++;
+            if (!_activeInstances.Contains(instance))
+            {
+                _activeInstances.Add(instance);
+            }
 
             if (instance.TryGetComponent(out PooledInstance pooled))
             {
@@ -145,6 +187,7 @@ namespace PixelFrontier.Core
             pooled.NotifyReturned();
             instance.SetActive(false);
             instance.transform.SetParent(entry.Container, worldPositionStays: false);
+            _activeInstances.Remove(instance);
 
             if (entry.ActiveCount > 0)
             {

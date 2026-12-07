@@ -138,6 +138,7 @@ namespace PixelFrontier.Core
 
         public List<InventorySlotSaveData> storageVault = new();
         public int unlockedStorageSlots = 24;
+        public int unlockedBackpackTabs = 2; // v0.7.1: 6 backpack tabs total (2 unlocked initially, 4 unlockable with Gold/Gems)
         public List<SmeltingJobSaveData> smeltingQueue = new();
         public long lastSmeltUtcUnixMs;
         public List<string> discoveredRecipeIds = new();
@@ -177,6 +178,7 @@ namespace PixelFrontier.Core
                 hotbar = new List<InventorySlotSaveData>(),
                 storageVault = new List<InventorySlotSaveData>(),
                 unlockedStorageSlots = 24,
+                unlockedBackpackTabs = 2,
                 equippedItems = new List<EquippedSlotSaveData>(),
                 smeltingQueue = new List<SmeltingJobSaveData>(),
                 lastSmeltUtcUnixMs = 0,
@@ -221,6 +223,7 @@ namespace PixelFrontier.Core
             }
 
             activeCharacterSlot = Math.Clamp(activeCharacterSlot, 0, MaxCharacterSlots - 1);
+            unlockedBackpackTabs = Math.Clamp(unlockedBackpackTabs < 2 ? 2 : unlockedBackpackTabs, 2, 6);
 
             // Migrate legacy single-character saves into Slot 0 transparently
             bool anyCreated = false;

@@ -31,6 +31,12 @@ namespace PixelFrontier.Multiplayer
         public readonly NetworkVariable<int> ActivePlayerCount = new(
             1, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
+        public readonly NetworkVariable<bool> TownPortalOpen = new(
+            false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+        public readonly NetworkVariable<FixedString64Bytes> OpenPortalName = new(
+            default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
         [Header("Authoritative Mode Clocks")]
         public readonly NetworkVariable<float> ArenaRemainingSeconds = new(
             180f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
@@ -80,6 +86,8 @@ namespace PixelFrontier.Multiplayer
             ActiveWorldSeed.OnValueChanged += HandleWorldSeedChanged;
             ActiveSceneName.OnValueChanged += HandleSceneNameChanged;
             ActivePlayerCount.OnValueChanged += HandlePlayerCountChanged;
+            TownPortalOpen.OnValueChanged += HandlePortalBoolChanged;
+            OpenPortalName.OnValueChanged += HandlePortalNameChanged;
 
             ArenaRemainingSeconds.OnValueChanged += HandleArenaVarChanged;
             ArenaBossSpawned.OnValueChanged += HandleArenaBoolChanged;
@@ -134,6 +142,8 @@ namespace PixelFrontier.Multiplayer
             ActiveWorldSeed.OnValueChanged -= HandleWorldSeedChanged;
             ActiveSceneName.OnValueChanged -= HandleSceneNameChanged;
             ActivePlayerCount.OnValueChanged -= HandlePlayerCountChanged;
+            TownPortalOpen.OnValueChanged -= HandlePortalBoolChanged;
+            OpenPortalName.OnValueChanged -= HandlePortalNameChanged;
 
             ArenaRemainingSeconds.OnValueChanged -= HandleArenaVarChanged;
             ArenaBossSpawned.OnValueChanged -= HandleArenaBoolChanged;
@@ -181,6 +191,7 @@ namespace PixelFrontier.Multiplayer
         {
             CoopRuntimeBridge.OnHostSpawnNetworkEnemy = HandleHostSpawnNetworkEnemy;
             CoopRuntimeBridge.OnHostRequestPortalTransition = HostActivatePortal;
+            CoopRuntimeBridge.OnHostOpenTownPortal = HostOpenTownPortal;
             CoopRuntimeBridge.OnHostPublishArenaState = HandleHostPublishArenaState;
             CoopRuntimeBridge.OnHostPublishDayNightState = HandleHostPublishDayNightState;
             CoopRuntimeBridge.OnCoopRequestPlaceTrap = HandleCoopRequestPlaceTrap;
@@ -196,6 +207,7 @@ namespace PixelFrontier.Multiplayer
         {
             if (CoopRuntimeBridge.OnHostSpawnNetworkEnemy == HandleHostSpawnNetworkEnemy) CoopRuntimeBridge.OnHostSpawnNetworkEnemy = null;
             if (CoopRuntimeBridge.OnHostRequestPortalTransition == HostActivatePortal) CoopRuntimeBridge.OnHostRequestPortalTransition = null;
+            if (CoopRuntimeBridge.OnHostOpenTownPortal == HostOpenTownPortal) CoopRuntimeBridge.OnHostOpenTownPortal = null;
             if (CoopRuntimeBridge.OnHostPublishArenaState == HandleHostPublishArenaState) CoopRuntimeBridge.OnHostPublishArenaState = null;
             if (CoopRuntimeBridge.OnHostPublishDayNightState == HandleHostPublishDayNightState) CoopRuntimeBridge.OnHostPublishDayNightState = null;
             if (CoopRuntimeBridge.OnCoopRequestPlaceTrap == HandleCoopRequestPlaceTrap) CoopRuntimeBridge.OnCoopRequestPlaceTrap = null;
@@ -217,6 +229,59 @@ namespace PixelFrontier.Multiplayer
         {
             if (!IsServer || !IsSpawned) return;
             ActivePlayerCount.Value = Mathf.Clamp(playerCount, CoopDifficultyScaler.MinPlayers, CoopDifficultyScaler.MaxPlayers);
+        }
+
+        /// <summary>
+        /// v0.7.1 Independent Co-op Town Portal: Host opens the physical Town Portal without forcing any player to teleport.
+        /// Updates NetworkVariables + notifies all players so each teammate enters independently via [E].
+        /// </summary>
+        public bool HostOpenTownPortal(string worldId, int worldSeed, string sceneName, string displayName)
+        {
+            if (!IsSpawned || !IsServer || string.IsNullOrWhiteSpace(sceneName))
+            {
+                return false;
+            }
+
+            _downedClients.Clear();
+            _openedChests.Clear();
+            _harvestedNodes.Clear();
+            _activeDroppedItemIds.Clear();
+            _placedTraps.Clear();
+            _teamWipeInProgress = false;
+
+            string safeWorldId = worldId ?? string.Empty;
+            int safeSeed = worldSeed != 0 ? worldSeed : 12345;
+            string safeDisplay = string.IsNullOrWhiteSpace(displayName) ? sceneName : displayName;
+            if (safeDisplay.Length > 58) safeDisplay = safeDisplay.Substring(0, 58);
+
+            ActiveWorldId.Value = new FixedString64Bytes(safeWorldId);
+            ActiveWorldSeed.Value = safeSeed;
+            ActiveSceneName.Value = new FixedString64Bytes(sceneName);
+            OpenPortalName.Value = new FixedString64Bytes(safeDisplay);
+            TownPortalOpen.Value = true;
+
+            ArenaRemainingSeconds.Value = 180f;
+            ArenaBossSpawned.Value = false;
+            ArenaVictory.Value = false;
+            SurvivalDayNumber.Value = 1;
+            SurvivalIsNight.Value = false;
+            SurvivalPhaseRemaining.Value = 120f;
+
+            CoopRuntimeBridge.SetSyncedWorldState(safeWorldId, safeSeed, sceneName, true, safeDisplay);
+            BroadcastTownPortalOpenedClientRpc(
+                new FixedString64Bytes(safeWorldId),
+                safeSeed,
+                new FixedString64Bytes(sceneName),
+                new FixedString64Bytes(safeDisplay));
+            return true;
+        }
+
+        [Rpc(SendTo.Everyone)]
+        private void BroadcastTownPortalOpenedClientRpc(FixedString64Bytes worldId, int worldSeed, FixedString64Bytes sceneName, FixedString64Bytes displayName)
+        {
+            string label = displayName.ToString();
+            CoopRuntimeBridge.SetSyncedWorldState(worldId.ToString(), worldSeed, sceneName.ToString(), true, label);
+            EventBus.Publish(new CoopToastMessageEvent($"¡Portal encendido: {label}! Acércate y pulsa [E] para entrar."));
         }
 
         /// <summary>
@@ -581,13 +646,17 @@ namespace PixelFrontier.Multiplayer
         private void HandleWorldIdChanged(FixedString64Bytes prev, FixedString64Bytes curr) => PushWorldStateToBridge();
         private void HandleWorldSeedChanged(int prev, int curr) => PushWorldStateToBridge();
         private void HandleSceneNameChanged(FixedString64Bytes prev, FixedString64Bytes curr) => PushWorldStateToBridge();
+        private void HandlePortalBoolChanged(bool prev, bool curr) => PushWorldStateToBridge();
+        private void HandlePortalNameChanged(FixedString64Bytes prev, FixedString64Bytes curr) => PushWorldStateToBridge();
 
         private void PushWorldStateToBridge()
         {
             CoopRuntimeBridge.SetSyncedWorldState(
                 ActiveWorldId.Value.ToString(),
                 ActiveWorldSeed.Value,
-                ActiveSceneName.Value.ToString());
+                ActiveSceneName.Value.ToString(),
+                TownPortalOpen.Value,
+                OpenPortalName.Value.ToString());
         }
 
         private void HandlePlayerCountChanged(int prev, int curr)

@@ -95,6 +95,10 @@ namespace PixelFrontier.Multiplayer
             Vector2.zero, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
         private readonly NetworkVariable<bool> _netPetFlipX = new(
             false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+        private readonly NetworkVariable<FixedString64Bytes> _netCurrentScene = new(
+            new FixedString64Bytes("02_TownHub"), NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+
+        private string _overrideRemoteSceneForTests;
 
         private PlayerController _localController;
         private PlayerStats _localStats;
@@ -115,15 +119,18 @@ namespace PixelFrontier.Multiplayer
         public int SyncedPetLevel => _netPetLevel.Value;
         public bool SyncedPetEvolved => _netPetEvolved.Value;
         public Vector2 SyncedPetPosition => _netPetPos.Value;
+        public string SyncedSceneName => !string.IsNullOrEmpty(_overrideRemoteSceneForTests) ? _overrideRemoteSceneForTests : _netCurrentScene.Value.ToString();
+        public bool IsInSameSceneAsLocal => string.Equals(SyncedSceneName, SceneManager.GetActiveScene().name, System.StringComparison.Ordinal);
+        public GameObject VisualRoot => visualRoot;
         public GameObject RemotePetRoot => remotePetRoot;
         public SpriteRenderer RemotePetRenderer => remotePetRenderer;
 
-        // IInteractable (enabled on remote downed avatars so alive teammates can press [E] Revivir)
+        // IInteractable (enabled on remote downed avatars in SAME scene so alive teammates can press [E] Revivir)
         public string InteractPrompt => $"[E] Revivir a {_netName.Value}";
         public Transform Transform => transform;
 
-        // IDamageable (used strictly on Host so authoritative enemies can target & damage remote clients independently)
-        public bool IsAlive => !IsOwner && IsSpawned && !_netIsDowned.Value && _netCurrentHp.Value > 0;
+        // IDamageable (used strictly on Host so authoritative enemies only target remote clients in the SAME scene)
+        public bool IsAlive => !IsOwner && IsSpawned && IsInSameSceneAsLocal && !_netIsDowned.Value && _netCurrentHp.Value > 0;
         public int Defense => 5;
         public float KnockbackResist => 0f;
         public DamageTargetType TargetType => DamageTargetType.Player;
@@ -145,12 +152,14 @@ namespace PixelFrontier.Multiplayer
                 if (downedPromptText != null) downedPromptText.gameObject.SetActive(false);
                 if (remotePetRoot != null) remotePetRoot.SetActive(false);
                 SceneManager.sceneLoaded += HandleSceneLoaded;
+                _netCurrentScene.Value = new FixedString64Bytes(SceneManager.GetActiveScene().name);
                 BindLocalPlayer();
                 PushOwnerMetadata();
             }
             else
             {
                 if (!RemotePlayers.Contains(this)) RemotePlayers.Add(this);
+                SceneManager.sceneLoaded += HandleSceneLoaded;
                 _netName.OnValueChanged += HandleNameChanged;
                 _netCurrentHp.OnValueChanged += HandleHpChanged;
                 _netMaxHp.OnValueChanged += HandleHpChanged;
@@ -159,11 +168,7 @@ namespace PixelFrontier.Multiplayer
                 _netActivePetId.OnValueChanged += HandlePetIdChanged;
                 _netPetLevel.OnValueChanged += HandlePetLevelChanged;
                 _netPetEvolved.OnValueChanged += HandlePetEvolvedChanged;
-
-                if (IsServer)
-                {
-                    CoopCombatRegistry.RegisterRemotePlayer(transform, this);
-                }
+                _netCurrentScene.OnValueChanged += HandleRemoteSceneChanged;
 
                 transform.position = new Vector3(_netPos.Value.x, _netPos.Value.y, 0f);
                 RefreshRemoteNameTag();
@@ -175,6 +180,7 @@ namespace PixelFrontier.Multiplayer
                 {
                     remotePetRoot.transform.position = new Vector3(_netPetPos.Value.x, _netPetPos.Value.y, 0f);
                 }
+                RefreshRemoteSceneVisibility();
             }
         }
 
@@ -190,6 +196,7 @@ namespace PixelFrontier.Multiplayer
             _netActivePetId.OnValueChanged -= HandlePetIdChanged;
             _netPetLevel.OnValueChanged -= HandlePetLevelChanged;
             _netPetEvolved.OnValueChanged -= HandlePetEvolvedChanged;
+            _netCurrentScene.OnValueChanged -= HandleRemoteSceneChanged;
             CoopCombatRegistry.UnregisterRemotePlayer(transform);
             base.OnNetworkDespawn();
         }
@@ -198,9 +205,54 @@ namespace PixelFrontier.Multiplayer
         {
             if (IsOwner)
             {
+                _netCurrentScene.Value = new FixedString64Bytes(scene.name);
                 BindLocalPlayer();
                 PushOwnerMetadata();
             }
+            else
+            {
+                RefreshRemoteSceneVisibility();
+            }
+        }
+
+        private void HandleRemoteSceneChanged(FixedString64Bytes prev, FixedString64Bytes curr)
+        {
+            RefreshRemoteSceneVisibility();
+        }
+
+        public void RefreshRemoteSceneVisibility(string localSceneOverride = null)
+        {
+            string localScene = !string.IsNullOrEmpty(localSceneOverride) ? localSceneOverride : SceneManager.GetActiveScene().name;
+            bool sameScene = string.Equals(SyncedSceneName, localScene, System.StringComparison.Ordinal);
+
+            if (visualRoot != null) visualRoot.SetActive(sameScene);
+            if (remotePetRoot != null)
+            {
+                bool hasPet = !string.IsNullOrEmpty(SyncedActivePetId);
+                remotePetRoot.SetActive(sameScene && hasPet);
+            }
+            if (reviveTriggerCollider != null)
+            {
+                reviveTriggerCollider.enabled = sameScene && _netIsDowned.Value;
+            }
+            if (downedPromptText != null)
+            {
+                downedPromptText.gameObject.SetActive(sameScene && _netIsDowned.Value);
+            }
+
+            if (IsServer)
+            {
+                if (sameScene) CoopCombatRegistry.RegisterRemotePlayer(transform, this);
+                else CoopCombatRegistry.UnregisterRemotePlayer(transform);
+            }
+        }
+
+        public void ApplySceneFilterForTests(GameObject visRoot, GameObject petRoot, string remoteSceneName, string localSceneName)
+        {
+            visualRoot = visRoot;
+            remotePetRoot = petRoot;
+            _overrideRemoteSceneForTests = remoteSceneName;
+            RefreshRemoteSceneVisibility(localSceneName);
         }
 
         private void BindLocalPlayer()

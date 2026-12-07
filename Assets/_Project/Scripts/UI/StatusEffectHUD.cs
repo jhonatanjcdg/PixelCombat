@@ -85,7 +85,7 @@ namespace PixelFrontier.UI
             return type switch
             {
                 StatusEffectType.Poison => "VEN",
-                StatusEffectType.Fatigue => "FAT",
+                StatusEffectType.Fatigue => "DEB",
                 StatusEffectType.Cold => "CON",
                 StatusEffectType.Burn => "QUE",
                 _ => "EST"

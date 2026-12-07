@@ -1,3 +1,4 @@
+using PixelFrontier.Combat;
 using PixelFrontier.Core;
 using PixelFrontier.Crafting;
 using PixelFrontier.Inventory;
@@ -35,18 +36,76 @@ namespace PixelFrontier.World
         [SerializeField] private int[] starterQuantities;
 
         private bool _crateOpened;
+        private SpriteRenderer _portalSpriteRenderer;
+        private Color _basePortalColor = Color.white;
+
+        private bool IsInTownHubScene => SceneManager.GetActiveScene().name == "02_TownHub";
+
+        private void Awake()
+        {
+            _portalSpriteRenderer = GetComponent<SpriteRenderer>();
+            if (_portalSpriteRenderer != null) _basePortalColor = _portalSpriteRenderer.color;
+        }
+
+        private void OnEnable()
+        {
+            if (stationKind == StationKind.Portal)
+            {
+                EventBus.Subscribe<CoopWorldStateSyncedEvent>(HandleWorldStateSynced);
+                RefreshPortalVisual();
+            }
+        }
+
+        private void OnDisable()
+        {
+            if (stationKind == StationKind.Portal)
+            {
+                EventBus.Unsubscribe<CoopWorldStateSyncedEvent>(HandleWorldStateSynced);
+            }
+        }
+
+        private void HandleWorldStateSynced(CoopWorldStateSyncedEvent evt)
+        {
+            RefreshPortalVisual();
+        }
+
+        private void RefreshPortalVisual()
+        {
+            if (_portalSpriteRenderer == null || stationKind != StationKind.Portal) return;
+            if (IsInTownHubScene && CoopRuntimeBridge.IsCoopSessionActive)
+            {
+                _portalSpriteRenderer.color = CoopRuntimeBridge.IsTownPortalOpen
+                    ? new Color(0.45f, 1.0f, 0.92f, 1f)
+                    : new Color(0.42f, 0.48f, 0.58f, 0.85f);
+            }
+            else
+            {
+                _portalSpriteRenderer.color = _basePortalColor;
+            }
+        }
 
         public string InteractPrompt
         {
             get
             {
-                if (CoopRuntimeBridge.IsCoopClient && (stationKind == StationKind.Portal || stationKind == StationKind.PortalAltar))
+                if (stationKind == StationKind.PortalAltar && CoopRuntimeBridge.IsCoopClient)
                 {
-                    return "Solo el Host puede abrir portales";
+                    return "Solo el Host puede activar el Altar";
+                }
+                if (stationKind == StationKind.Portal && IsInTownHubScene && CoopRuntimeBridge.IsCoopSessionActive)
+                {
+                    if (!CoopRuntimeBridge.IsTownPortalOpen || string.IsNullOrEmpty(CoopRuntimeBridge.ActiveSceneName))
+                    {
+                        return "Portal apagado (Host elige mundo en el Altar)";
+                    }
+                    string label = !string.IsNullOrEmpty(CoopRuntimeBridge.OpenPortalDisplayName)
+                        ? CoopRuntimeBridge.OpenPortalDisplayName
+                        : CoopRuntimeBridge.ActiveSceneName;
+                    return $"[E] Entrar: {label}";
                 }
                 if (stationKind == StationKind.SmeltingFurnace && IsSmelterLocked())
                 {
-                    return "Horno bloqueado (Completa Misión 3)";
+                    return "Horno bloqueado";
                 }
                 return $"[E] {stationTitle}";
             }
@@ -99,12 +158,24 @@ namespace PixelFrontier.World
                     break;
 
                 case StationKind.Portal:
-                    if (CoopRuntimeBridge.IsCoopClient)
+                    // v0.7.1 Independent Co-op Portals:
+                    // - In TownHub (Co-op): ANY player (Host or Client) enters independently ONLY after Host lights the portal!
+                    // - Outside TownHub (Return Portal): ANY player returns independently to 02_TownHub without pulling teammates!
+                    if (IsInTownHubScene && CoopRuntimeBridge.IsCoopSessionActive)
                     {
-                        EventBus.Publish(new CoopToastMessageEvent("Solo el Host puede abrir portales"));
+                        if (!CoopRuntimeBridge.IsTownPortalOpen || string.IsNullOrEmpty(CoopRuntimeBridge.ActiveSceneName))
+                        {
+                            EventBus.Publish(new CoopToastMessageEvent("Portal apagado. El Host debe elegir un mundo en el Altar."));
+                            break;
+                        }
+
+                        WorldConfigSO resolved = CoopCombatRegistry.ResolveWorldById(CoopRuntimeBridge.ActiveWorldId);
+                        if (resolved != null) WorldSelectionState.SelectedWorld = resolved;
+                        PersistAndLoadSceneIndependent(CoopRuntimeBridge.ActiveSceneName);
                         break;
                     }
-                    PersistAndLoadTargetScene();
+
+                    PersistAndLoadSceneIndependent(targetSceneName);
                     break;
 
                 case StationKind.StarterSupplyCrate:
@@ -119,8 +190,10 @@ namespace PixelFrontier.World
             return false;
         }
 
-        private void PersistAndLoadTargetScene()
+        private void PersistAndLoadSceneIndependent(string destinationScene)
         {
+            if (string.IsNullOrEmpty(destinationScene)) return;
+
             if (GameManager.Instance != null)
             {
                 if (InventoryManager.Instance != null && GameManager.Instance.CurrentSaveData != null)
@@ -145,28 +218,19 @@ namespace PixelFrontier.World
                 }
                 if (GameManager.Instance.CurrentSaveData != null)
                 {
-                    GameManager.Instance.CurrentSaveData.lastSceneName = targetSceneName;
+                    GameManager.Instance.CurrentSaveData.lastSceneName = destinationScene;
                 }
                 GameManager.Instance.SaveGame();
             }
 
-            if (!string.IsNullOrEmpty(targetSceneName))
+            // Always transition locally ONLY for this player (Co-op teammates stay undisturbed in their current scene!)
+            if (SceneLoader.Instance != null)
             {
-                if (CoopRuntimeBridge.IsCoopHost &&
-                    CoopRuntimeBridge.OnHostRequestPortalTransition != null &&
-                    CoopRuntimeBridge.OnHostRequestPortalTransition(string.Empty, 0, targetSceneName))
-                {
-                    return;
-                }
-
-                if (SceneLoader.Instance != null)
-                {
-                    SceneLoader.Instance.LoadScene(targetSceneName, useFade: true);
-                }
-                else
-                {
-                    SceneManager.LoadScene(targetSceneName);
-                }
+                SceneLoader.Instance.LoadScene(destinationScene, useFade: true);
+            }
+            else if (Application.isPlaying)
+            {
+                SceneManager.LoadScene(destinationScene);
             }
         }
 

@@ -24,3 +24,6 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 7aae59c2141642643a8f858ab05fae40, type: 2}
   resourcePool: []
   bossPrefab: {fileID: 3547910035569897742, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+  skyBackgroundSprite: {fileID: 21300000, guid: 91ec58405b9a28e4abde9acb9d907cd3, type: 3}
+  farParallaxSprite: {fileID: 21300000, guid: c4a8d4eb3c19866408a95aa90295c5d3, type: 3}
+  midParallaxSprite: {fileID: 21300000, guid: a2d597eab757275469efdb950de5ad0a, type: 3}

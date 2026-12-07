@@ -323,20 +323,9 @@ namespace PixelFrontier.UI
 
             if (CoopRuntimeBridge.IsCoopSessionActive)
             {
-                if (sceneName == "02_TownHub")
-                {
-                    if (CoopRuntimeBridge.IsCoopHost && CoopRuntimeBridge.OnHostRequestPortalTransition != null &&
-                        CoopRuntimeBridge.OnHostRequestPortalTransition(string.Empty, 0, "02_TownHub"))
-                    {
-                        return;
-                    }
-                    if (CoopRuntimeBridge.IsCoopClient && CoopRuntimeBridge.OnClientLeaveCoopAndReturnSolo != null &&
-                        CoopRuntimeBridge.OnClientLeaveCoopAndReturnSolo())
-                    {
-                        return;
-                    }
-                }
-                else if (sceneName == "01_MainMenu")
+                // v0.7.1 Independent Co-op Return: returning to 02_TownHub teleports ONLY the local player
+                // without dragging or disconnecting teammates! Only leaving to MainMenu closes Co-op.
+                if (sceneName == "01_MainMenu")
                 {
                     CoopRuntimeBridge.OnLeaveCoopSessionSilent?.Invoke();
                 }

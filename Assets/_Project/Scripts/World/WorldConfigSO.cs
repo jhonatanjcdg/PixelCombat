@@ -23,6 +23,11 @@ namespace PixelFrontier.World
         public EnemyDataSO[] enemyPool;
         public GameObject[] resourcePool;
         public GameObject bossPrefab;
+
+        [Header("Biome Multi-Layer Parallax Backgrounds (v0.7.1)")]
+        public Sprite skyBackgroundSprite;
+        public Sprite farParallaxSprite;
+        public Sprite midParallaxSprite;
     }
 
     public static class WorldSelectionState

@@ -31,7 +31,10 @@ namespace PixelFrontier.Inventory
 
     public sealed class InventoryManager : MonoBehaviour
     {
-        public const int BackpackSize = 25;
+        public const int BackpackTabCount = 6;
+        public const int BackpackSlotsPerTab = 25;
+        public const int InitialUnlockedBackpackTabs = 2;
+        public const int BackpackSize = BackpackTabCount * BackpackSlotsPerTab; // 150 total slots across 6 tabs
         public const int HotbarSize = 5;
         public const int StorageSize = 48;
         public const int InitialUnlockedStorageSlots = 24;
@@ -39,6 +42,8 @@ namespace PixelFrontier.Inventory
 
         private static readonly int[] StorageExpansionGoldCosts = { 200, 350, 500, 700 };
         private static readonly int[] StorageExpansionGemCosts = { 10, 15, 20, 25 };
+        private static readonly int[] BackpackTabUnlockGoldCosts = { 150, 300, 500, 800 };
+        private static readonly int[] BackpackTabUnlockGemCosts = { 6, 10, 15, 22 };
 
         public static InventoryManager Instance { get; private set; }
 
@@ -53,6 +58,135 @@ namespace PixelFrontier.Inventory
         public int SelectedHotbarIndex { get; private set; } = 0;
         public int UnlockedStorageSlots { get; private set; } = InitialUnlockedStorageSlots;
         public bool CanExpandStorage => UnlockedStorageSlots < StorageSize;
+        public int UnlockedBackpackTabs { get; private set; } = InitialUnlockedBackpackTabs;
+        public int UnlockedBackpackSlotCount => Mathf.Clamp(UnlockedBackpackTabs, InitialUnlockedBackpackTabs, BackpackTabCount) * BackpackSlotsPerTab;
+        public bool CanUnlockMoreBackpackTabs => UnlockedBackpackTabs < BackpackTabCount;
+
+        public bool IsBackpackTabUnlocked(int tabIndex)
+        {
+            return tabIndex >= 0 && tabIndex < UnlockedBackpackTabs && tabIndex < BackpackTabCount;
+        }
+
+        public bool IsBackpackSlotUnlocked(int globalSlotIndex)
+        {
+            return globalSlotIndex >= 0 && globalSlotIndex < UnlockedBackpackSlotCount && globalSlotIndex < _backpack.Length;
+        }
+
+        public bool GetNextBackpackTabUnlockCost(out int goldCost, out int gemCost)
+        {
+            if (!CanUnlockMoreBackpackTabs)
+            {
+                goldCost = 0;
+                gemCost = 0;
+                return false;
+            }
+            int tier = Mathf.Clamp(UnlockedBackpackTabs - InitialUnlockedBackpackTabs, 0, BackpackTabUnlockGoldCosts.Length - 1);
+            goldCost = BackpackTabUnlockGoldCosts[tier];
+            gemCost = BackpackTabUnlockGemCosts[tier];
+            return true;
+        }
+
+        public bool TryUnlockNextBackpackTabWithGold(PlayerSaveData save, out string statusMessage)
+        {
+            statusMessage = string.Empty;
+            if (!GetNextBackpackTabUnlockCost(out int goldCost, out _))
+            {
+                statusMessage = "Todas las 6 pestañas de mochila ya están desbloqueadas.";
+                return false;
+            }
+            if (save == null || save.gold < goldCost)
+            {
+                statusMessage = $"Necesitas {goldCost} de Oro para desbloquear la Pestaña {UnlockedBackpackTabs + 1}.";
+                return false;
+            }
+
+            save.gold -= goldCost;
+            UnlockedBackpackTabs = Mathf.Min(BackpackTabCount, UnlockedBackpackTabs + 1);
+            save.unlockedBackpackTabs = UnlockedBackpackTabs;
+            SyncAndPersist(save);
+            AudioManager.Instance?.PlaySFX(SfxId.ChestOpen, 0.85f);
+            EventBus.Publish(new EconomyChangedEvent(save.gold, save.survivalTokens, save.gems));
+            EventBus.Publish(new InventoryChangedEvent());
+            statusMessage = $"¡Pestaña de Mochila #{UnlockedBackpackTabs} desbloqueada! ({UnlockedBackpackSlotCount} ranuras)";
+            return true;
+        }
+
+        public bool TryUnlockNextBackpackTabWithGems(PlayerSaveData save, out string statusMessage)
+        {
+            statusMessage = string.Empty;
+            if (!GetNextBackpackTabUnlockCost(out _, out int gemCost))
+            {
+                statusMessage = "Todas las 6 pestañas de mochila ya están desbloqueadas.";
+                return false;
+            }
+            if (save == null || save.gems < gemCost)
+            {
+                statusMessage = $"Necesitas {gemCost} Gemas para desbloquear la Pestaña {UnlockedBackpackTabs + 1}.";
+                return false;
+            }
+
+            save.gems -= gemCost;
+            UnlockedBackpackTabs = Mathf.Min(BackpackTabCount, UnlockedBackpackTabs + 1);
+            save.unlockedBackpackTabs = UnlockedBackpackTabs;
+            SyncAndPersist(save);
+            AudioManager.Instance?.PlaySFX(SfxId.ChestOpen, 0.85f);
+            EventBus.Publish(new EconomyChangedEvent(save.gold, save.survivalTokens, save.gems));
+            EventBus.Publish(new InventoryChangedEvent());
+            statusMessage = $"¡Pestaña de Mochila #{UnlockedBackpackTabs} desbloqueada! ({UnlockedBackpackSlotCount} ranuras)";
+            return true;
+        }
+
+        public bool TryMoveSlotToBackpackTab(InventoryContainerType fromType, int fromIndex, int targetTabIndex)
+        {
+            if (!IsBackpackTabUnlocked(targetTabIndex)) return false;
+            InventorySlot[] fromArr = GetContainer(fromType);
+            if (fromIndex < 0 || fromIndex >= fromArr.Length || fromArr[fromIndex].IsEmpty) return false;
+            if (fromType == InventoryContainerType.StorageVault && !IsStorageSlotUnlocked(fromIndex)) return false;
+
+            int tabStart = targetTabIndex * BackpackSlotsPerTab;
+            int tabEnd = Mathf.Min(_backpack.Length, tabStart + BackpackSlotsPerTab);
+            if (fromType == InventoryContainerType.Backpack && fromIndex >= tabStart && fromIndex < tabEnd)
+            {
+                return false;
+            }
+
+            InventorySlot source = fromArr[fromIndex];
+            int remaining = source.quantity;
+            int maxStack = Mathf.Max(1, source.item.maxStack);
+
+            // 1. Merge into matching stacks inside target tab
+            for (int i = tabStart; i < tabEnd && remaining > 0; i++)
+            {
+                if (!_backpack[i].IsEmpty &&
+                    (_backpack[i].item == source.item || (!string.IsNullOrEmpty(source.item.itemId) && _backpack[i].item.itemId == source.item.itemId)) &&
+                    _backpack[i].quantity < maxStack)
+                {
+                    int add = Mathf.Min(remaining, maxStack - _backpack[i].quantity);
+                    _backpack[i].quantity += add;
+                    remaining -= add;
+                }
+            }
+
+            // 2. Fill empty slots inside target tab
+            for (int i = tabStart; i < tabEnd && remaining > 0; i++)
+            {
+                if (_backpack[i].IsEmpty)
+                {
+                    int add = Mathf.Min(remaining, maxStack);
+                    _backpack[i] = new InventorySlot { item = source.item, quantity = add };
+                    remaining -= add;
+                }
+            }
+
+            if (remaining == source.quantity) return false;
+
+            if (remaining <= 0) fromArr[fromIndex].Clear();
+            else fromArr[fromIndex].quantity = remaining;
+
+            SyncToSaveData();
+            EventBus.Publish(new InventoryChangedEvent());
+            return true;
+        }
 
         public void SelectHotbarSlot(int index)
         {
@@ -166,9 +300,23 @@ namespace PixelFrontier.Inventory
 
             int limit = container == InventoryContainerType.StorageVault
                 ? Mathf.Min(UnlockedStorageSlots, arr.Length)
-                : arr.Length;
+                : (container == InventoryContainerType.Backpack ? Mathf.Min(UnlockedBackpackSlotCount, arr.Length) : arr.Length);
 
-            for (int i = 0; i < limit; i++)
+            int searchStart = 0;
+            int searchEnd = limit;
+            if (container == InventoryContainerType.Backpack)
+            {
+                // Prefer placing the split half in the same backpack tab first, then any unlocked tab
+                int tab = slotIndex / BackpackSlotsPerTab;
+                int tabStart = tab * BackpackSlotsPerTab;
+                int tabEnd = Mathf.Min(limit, tabStart + BackpackSlotsPerTab);
+                for (int i = tabStart; i < tabEnd; i++)
+                {
+                    if (arr[i].IsEmpty) { targetSlotIndex = i; break; }
+                }
+            }
+
+            for (int i = searchStart; i < searchEnd && targetSlotIndex < 0; i++)
             {
                 if (arr[i].IsEmpty)
                 {
@@ -293,6 +441,7 @@ namespace PixelFrontier.Inventory
         {
             itemDatabase = database;
             UnlockedStorageSlots = InitialUnlockedStorageSlots;
+            UnlockedBackpackTabs = InitialUnlockedBackpackTabs;
             ClearAllContainers();
         }
 
@@ -446,12 +595,13 @@ namespace PixelFrontier.Inventory
             int remaining = quantity;
             int maxStack = Mathf.Max(1, item.maxStack);
 
-            // 1. Stack into existing matching slots in Backpack (Row 1 = Hotbar included), then legacy Hotbar.
-            remaining = StackIntoContainer(_backpack, item, remaining, maxStack, _backpack.Length);
+            // 1. Stack into existing matching slots in unlocked Backpack tabs (Row 1 = Hotbar included), then legacy Hotbar.
+            int unlockedBp = Mathf.Min(UnlockedBackpackSlotCount, _backpack.Length);
+            remaining = StackIntoContainer(_backpack, item, remaining, maxStack, unlockedBp);
             remaining = StackIntoContainer(_hotbar, item, remaining, maxStack, _hotbar.Length);
 
-            // 2. Place into empty slots in Backpack (filling Row 1 first).
-            remaining = FillEmptySlots(_backpack, item, remaining, maxStack, _backpack.Length);
+            // 2. Place into empty slots in unlocked Backpack tabs (filling Row 1 first).
+            remaining = FillEmptySlots(_backpack, item, remaining, maxStack, unlockedBp);
 
             if (remaining != quantity)
             {
@@ -534,6 +684,16 @@ namespace PixelFrontier.Inventory
             InventorySlot[] toArr = GetContainer(toType);
 
             if (fromIndex < 0 || fromIndex >= fromArr.Length || toIndex < 0 || toIndex >= toArr.Length)
+            {
+                return false;
+            }
+
+            if (fromType == InventoryContainerType.Backpack && !IsBackpackSlotUnlocked(fromIndex))
+            {
+                return false;
+            }
+
+            if (toType == InventoryContainerType.Backpack && !IsBackpackSlotUnlocked(toIndex))
             {
                 return false;
             }
@@ -728,16 +888,17 @@ namespace PixelFrontier.Inventory
                     ? statusHandler.CureEffects(slot.item.curesStatusMask)
                     : 0;
                 bool healed = slot.item.healAmount > 0 && playerStats.CurrentHP < playerStats.MaxHP;
-                bool staminaRestored = slot.item.restoreStaminaAmount > 0f && playerStats.CurrentSP < playerStats.MaxSP;
+                int mpAmount = Mathf.RoundToInt(slot.item.restoreStaminaAmount);
+                bool manaRestored = mpAmount > 0 && playerStats.CurrentMP < playerStats.MaxMP;
 
-                if (!healed && !staminaRestored && curedCount == 0)
+                if (!healed && !manaRestored && curedCount == 0)
                 {
                     statusMessage = "No es necesario usar esto ahora.";
                     return false;
                 }
 
                 if (healed) playerStats.Heal(slot.item.healAmount);
-                if (staminaRestored) playerStats.RestoreStamina(slot.item.restoreStaminaAmount);
+                if (manaRestored) playerStats.RestoreMana(mpAmount);
 
                 RemoveFromSlot(sourceContainer, hotbarIndex, 1);
                 statusMessage = curedCount > 0
@@ -789,6 +950,7 @@ namespace PixelFrontier.Inventory
             SaveContainerToList(_hotbar, save.hotbar);
             SaveContainerToList(_storage, save.storageVault);
             save.unlockedStorageSlots = UnlockedStorageSlots;
+            save.unlockedBackpackTabs = UnlockedBackpackTabs;
         }
 
         public void LoadFromPlayerData(PlayerSaveData save)
@@ -798,6 +960,10 @@ namespace PixelFrontier.Inventory
             UnlockedStorageSlots = save.unlockedStorageSlots >= InitialUnlockedStorageSlots
                 ? Mathf.Clamp(save.unlockedStorageSlots, InitialUnlockedStorageSlots, StorageSize)
                 : InitialUnlockedStorageSlots;
+
+            UnlockedBackpackTabs = save.unlockedBackpackTabs >= InitialUnlockedBackpackTabs
+                ? Mathf.Clamp(save.unlockedBackpackTabs, InitialUnlockedBackpackTabs, BackpackTabCount)
+                : InitialUnlockedBackpackTabs;
 
             LoadListToContainer(save.inventory, _backpack);
             LoadListToContainer(save.hotbar, _hotbar);

@@ -114,9 +114,10 @@ namespace PixelFrontier.UI
                 GameManager.Instance.SaveGame();
             }
 
+            // v0.7.1 Independent Co-op Town Portal: Host opens the physical Town Portal WITHOUT force-teleporting teammates!
             if (CoopRuntimeBridge.IsCoopSessionActive && CoopRuntimeBridge.IsHost &&
-                CoopRuntimeBridge.OnHostRequestPortalTransition != null &&
-                CoopRuntimeBridge.OnHostRequestPortalTransition(_selectedWorld.worldId, _selectedWorld.defaultSeed, _selectedWorld.sceneName))
+                CoopRuntimeBridge.OnHostOpenTownPortal != null &&
+                CoopRuntimeBridge.OnHostOpenTownPortal(_selectedWorld.worldId, _selectedWorld.defaultSeed, _selectedWorld.sceneName, _selectedWorld.displayName))
             {
                 gameObject.SetActive(false);
                 return;

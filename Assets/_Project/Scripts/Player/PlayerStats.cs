@@ -6,16 +6,11 @@ namespace PixelFrontier.Player
 {
     public sealed class PlayerStats : MonoBehaviour, IDamageable
     {
-        [Header("Vanguard Base Stats (GDD 4.1)")]
+        [Header("Vanguard Base Stats (v0.7.1: No Stamina)")]
         [SerializeField] private int maxHP = 120;
         [SerializeField] private int defense = 5;
         [SerializeField] private int maxMP = 40;
-        [SerializeField] private float maxSP = 100f;
         [SerializeField] private int attack = 10;
-
-        [Header("Stamina Regeneration (GDD 4.2)")]
-        [SerializeField] private float staminaRegenRate = 12f;
-        [SerializeField] private float staminaRegenDelay = 1.2f;
 
         [Header("Combat & Respawn")]
         [SerializeField] private float invulnerabilityDuration = 0.35f;
@@ -49,9 +44,15 @@ namespace PixelFrontier.Player
         public int MaxHP => maxHP + _bonusHP;
         public int CurrentMP { get; private set; }
         public int MaxMP => maxMP + _bonusMP;
-        public float CurrentSP { get; private set; }
-        public float MaxSP => maxSP;
-        public int Attack => attack + _bonusATK + _cardBonusATK + _petBonusATK;
+        public int Attack
+        {
+            get
+            {
+                int rawAtk = attack + _bonusATK + _cardBonusATK + _petBonusATK;
+                float mult = _statusHandler != null ? _statusHandler.AttackMultiplier : 1f;
+                return Mathf.Max(1, Mathf.RoundToInt(rawAtk * mult));
+            }
+        }
         public int Defense
         {
             get
@@ -64,7 +65,6 @@ namespace PixelFrontier.Player
         public float KnockbackResist => 0f;
         public bool IsAlive { get; private set; } = true;
         public bool IsDowned { get; private set; }
-        public float TimeSinceLastStaminaSpend { get; private set; }
         public float AutoRespawnDelay => CoopRuntimeBridge.IsCoopSessionActive ? coopAutoReviveDelay : autoRespawnDelay;
         public float RemainingRespawnSeconds => !IsAlive && !_autoRespawnCancelled ? Mathf.Max(0f, _respawnTimer) : 0f;
 
@@ -109,7 +109,6 @@ namespace PixelFrontier.Player
                 maxHP = 95;
                 defense = 8;
                 maxMP = 70;
-                maxSP = 100f;
                 attack = 9;
             }
             else
@@ -117,7 +116,6 @@ namespace PixelFrontier.Player
                 maxHP = 120;
                 defense = 5;
                 maxMP = 40;
-                maxSP = 100f;
                 attack = 10;
             }
 
@@ -175,7 +173,6 @@ namespace PixelFrontier.Player
                 return;
             }
 
-            TickStaminaRegen(dt);
             TickManaRegen(dt);
         }
 
@@ -183,11 +180,9 @@ namespace PixelFrontier.Player
         {
             CurrentHP = MaxHP;
             CurrentMP = MaxMP;
-            CurrentSP = MaxSP;
             IsAlive = true;
             IsDowned = false;
             SetGhostVisualAlpha(1f);
-            TimeSinceLastStaminaSpend = staminaRegenDelay;
             _invulnerabilityTimer = 0f;
             _respawnTimer = 0f;
             _handlingDeathTransition = false;
@@ -238,11 +233,19 @@ namespace PixelFrontier.Player
             _statusHandler = handler;
         }
 
-        public void RestoreStamina(float amount)
+        public void RestoreMana(int amount)
         {
-            if (!IsAlive || amount <= 0f) return;
-            CurrentSP = Mathf.Min(maxSP, CurrentSP + amount);
+            if (!IsAlive || amount <= 0) return;
+            CurrentMP = Mathf.Min(MaxMP, CurrentMP + amount);
             PublishVitals();
+        }
+
+        public bool TrySpendMana(int amount)
+        {
+            if (!IsAlive || amount < 0 || CurrentMP < amount) return false;
+            CurrentMP = Mathf.Max(0, CurrentMP - amount);
+            PublishVitals();
+            return true;
         }
 
         private void TickManaRegen(float deltaTime)
@@ -267,61 +270,6 @@ namespace PixelFrontier.Player
             if (!IsAlive || amount <= 0) return;
             CurrentHP = Mathf.Min(MaxHP, CurrentHP + amount);
             PublishVitals();
-        }
-
-        public bool CanSpendStamina(float amount)
-        {
-            return IsAlive && amount >= 0f && CurrentSP >= amount;
-        }
-
-        public bool TrySpendStamina(float amount)
-        {
-            if (!_initialized)
-            {
-                InitializeVitals();
-            }
-
-            if (!CanSpendStamina(amount))
-            {
-                return false;
-            }
-
-            CurrentSP = Mathf.Max(0f, CurrentSP - amount);
-            TimeSinceLastStaminaSpend = 0f;
-            PublishVitals();
-            return true;
-        }
-
-        public void TickStaminaRegen(float deltaTime)
-        {
-            if (!_initialized)
-            {
-                InitializeVitals();
-            }
-
-            if (!IsAlive || deltaTime <= 0f)
-            {
-                return;
-            }
-
-            if (_statusHandler != null && _statusHandler.IsStaminaRegenBlocked)
-            {
-                return;
-            }
-
-            TimeSinceLastStaminaSpend += deltaTime;
-            if (TimeSinceLastStaminaSpend <= staminaRegenDelay || CurrentSP >= maxSP)
-            {
-                return;
-            }
-
-            float regenDt = Mathf.Min(deltaTime, TimeSinceLastStaminaSpend - staminaRegenDelay);
-            float previousSp = CurrentSP;
-            CurrentSP = Mathf.Min(maxSP, CurrentSP + (staminaRegenRate * regenDt));
-            if (!Mathf.Approximately(previousSp, CurrentSP))
-            {
-                PublishVitals();
-            }
         }
 
         public DamageResult TakeDamage(in DamageInfo damageInfo)
@@ -408,7 +356,7 @@ namespace PixelFrontier.Player
             IsAlive = true;
             IsDowned = false;
             CurrentHP = Mathf.Max(1, Mathf.RoundToInt(MaxHP * Mathf.Clamp(healthFraction, 0.25f, 1f)));
-            CurrentSP = MaxSP;
+            CurrentMP = MaxMP;
             _invulnerabilityTimer = 1.25f;
             _respawnTimer = 0f;
             _handlingDeathTransition = false;
@@ -551,7 +499,7 @@ namespace PixelFrontier.Player
 
         private void PublishVitals()
         {
-            EventBus.Publish(new PlayerVitalsChangedEvent(CurrentHP, MaxHP, CurrentMP, MaxMP, CurrentSP, maxSP));
+            EventBus.Publish(new PlayerVitalsChangedEvent(CurrentHP, MaxHP, CurrentMP, MaxMP));
         }
     }
 }

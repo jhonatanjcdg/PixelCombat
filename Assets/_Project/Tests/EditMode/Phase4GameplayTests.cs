@@ -104,11 +104,13 @@ namespace PixelFrontier.Tests.EditMode
                 handler.CureEffect(StatusEffectType.Poison);
                 Assert.IsFalse(handler.HasEffect(StatusEffectType.Poison));
 
-                // Fatigue blocks SP regen
-                Assert.IsTrue(stats.TrySpendStamina(30f));
+                // Fatigue (v0.7.1 Debilidad) reduces ATK by 25% for 10s (Round(10 * 0.75) = 8)
+                int baseAtk = stats.Attack;
                 handler.ApplyEffect(StatusEffectType.Fatigue, 10f);
-                stats.TickStaminaRegen(5.0f);
-                Assert.AreEqual(70f, stats.CurrentSP, 0.01f);
+                Assert.AreEqual(0.75f, handler.AttackMultiplier, 0.001f);
+                Assert.AreEqual(Mathf.Max(1, Mathf.RoundToInt(baseAtk * 0.75f)), stats.Attack);
+                handler.CureEffect(StatusEffectType.Fatigue);
+                Assert.AreEqual(baseAtk, stats.Attack);
 
                 // Cold slows move & attack speed by 35%
                 handler.ApplyEffect(StatusEffectType.Cold, 10f);

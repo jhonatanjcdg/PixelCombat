@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b62b8bb6c1e2a4a47b7a44503977e7c8, type: 3}
+  m_Name: Combo_regen_ring
+  m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Crafting.CombinationRecipeSO
+  recipeId: regen_ring
+  ingredients:
+  - {fileID: 11400000, guid: d90e5bf62177584438d40be904ec33da, type: 2}
+  - {fileID: 11400000, guid: 8fbdddcbd35828143ac1cfb83ddb000b, type: 2}
+  - {fileID: 11400000, guid: 243bf6ef467b8bb4990953b47ecab9b0, type: 2}
+  isOrderSensitive: 0
+  resultItem: {fileID: 11400000, guid: 0c6b1ecde5e874941943989ab31bec44, type: 2}
+  resultQuantity: 1
+  baseSuccessRate: 74
+  requiredBookId: 

@@ -1113,5 +1113,212 @@ namespace PixelFrontier.Tests.EditMode
             Assert.AreEqual(2, capturedQty);
             Assert.IsTrue(inv.GetSlot(InventoryContainerType.Backpack, 0).IsEmpty);
         }
+
+        // ==================== v0.7.1 HOTBAR-STRICT, NO-STAMINA, 6-TAB BAG & INDEPENDENT CO-OP PORTALS ====================
+
+        [Test]
+        public void PlayerCombat_HotbarStrictActions_ZeroDamageOnEmptyOrMaterial_WeaponAndToolDamage_AndPotionConsumption()
+        {
+            var wood = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+            wood.itemId = "wood"; wood.displayName = "Madera"; wood.category = ItemCategory.Material; wood.maxStack = 99;
+
+            var sword = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+            sword.itemId = "copper_sword"; sword.displayName = "Espada de Cobre"; sword.category = ItemCategory.Weapon;
+            sword.maxStack = 1; sword.bonusATK = 16; sword.attackSpeed = 1.5f;
+
+            var pick = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+            pick.itemId = "iron_pickaxe"; pick.displayName = "Pico de Hierro"; pick.category = ItemCategory.Tool;
+            pick.maxStack = 1; pick.bonusATK = 14; pick.toolType = ToolType.Pickaxe; pick.toolTier = 3;
+
+            var potion = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+            potion.itemId = "minor_health_potion"; potion.displayName = "Poción Menor"; potion.category = ItemCategory.Consumable;
+            potion.maxStack = 20; potion.healAmount = 35;
+
+            var db = Track(ScriptableObject.CreateInstance<ItemDatabaseSO>());
+            db.items = new List<ItemDataSO> { wood, sword, pick, potion };
+            db.RebuildLookup();
+
+            var invGo = Track(new GameObject("InvHotbarStrict"));
+            var inv = invGo.AddComponent<InventoryManager>();
+            inv.InitializeForTests(db);
+
+            var playerGo = Track(new GameObject("PlayerHotbarStrict"));
+            playerGo.AddComponent<Rigidbody2D>();
+            var stats = playerGo.AddComponent<PlayerStats>();
+            var status = playerGo.AddComponent<StatusEffectHandler>();
+            stats.BindStatusHandler(status);
+            status.InitializeForTests(stats);
+            stats.InitializeVitals();
+            playerGo.AddComponent<PlayerController>();
+            var combat = playerGo.AddComponent<PlayerCombat>();
+            combat.InitializeForTests(inv);
+
+            // 1) Empty Hotbar slot -> NO attack, 0 damage!
+            inv.SelectHotbarSlot(0);
+            Assert.IsFalse(combat.TryPerformAttack());
+            Assert.AreEqual(HotbarActionKind.None, combat.LastActionKind);
+            Assert.AreEqual(0, combat.ComputeHitDamageForTarget(null, HotbarActionKind.None, DamageTargetType.Enemy));
+
+            // 2) Material selected in Hotbar (wood) -> NO attack, 0 damage!
+            inv.SetSlotDirect(InventoryContainerType.Backpack, 0, wood, 5);
+            Assert.IsFalse(combat.TryPerformAttack());
+            Assert.AreEqual(HotbarActionKind.None, combat.LastActionKind);
+            Assert.AreEqual(0, combat.ComputeHitDamageForTarget(wood, HotbarActionKind.None, DamageTargetType.Enemy));
+
+            // 3) Weapon selected -> attacks freely without Stamina and computes exact base + weapon ATK!
+            inv.SetSlotDirect(InventoryContainerType.Backpack, 1, sword, 1);
+            inv.SelectHotbarSlot(1);
+            Assert.AreEqual(stats.Attack + 16, combat.ComputeHitDamageForTarget(sword, HotbarActionKind.Weapon, DamageTargetType.Enemy));
+            Assert.IsTrue(combat.TryPerformAttack());
+            Assert.AreEqual(HotbarActionKind.Weapon, combat.LastActionKind);
+
+            // Weakness (Fatigue) reduces ATK by 25% without blocking attacks!
+            int normalWeaponDmg = combat.ComputeHitDamageForTarget(sword, HotbarActionKind.Weapon, DamageTargetType.Enemy);
+            status.ApplyEffect(StatusEffectType.Fatigue, 10f);
+            int weakWeaponDmg = combat.ComputeHitDamageForTarget(sword, HotbarActionKind.Weapon, DamageTargetType.Enemy);
+            Assert.Less(weakWeaponDmg, normalWeaponDmg);
+            status.CureEffect(StatusEffectType.Fatigue);
+
+            // 4) Tool selected -> full mining power on ResourceNode, minimal tool damage on Enemy!
+            inv.SetSlotDirect(InventoryContainerType.Backpack, 2, pick, 1);
+            inv.SelectHotbarSlot(2);
+            int nodeDmg = combat.ComputeHitDamageForTarget(pick, HotbarActionKind.Tool, DamageTargetType.ResourceNode);
+            int enemyToolDmg = combat.ComputeHitDamageForTarget(pick, HotbarActionKind.Tool, DamageTargetType.Enemy);
+            Assert.Greater(nodeDmg, enemyToolDmg);
+
+            // 5) Consumable selected -> pressing ATK drinks potion immediately, heals HP & consumes 1!
+            stats.ApplyDirectDamage(40, false);
+            int hpDamaged = stats.CurrentHP;
+            inv.SetSlotDirect(InventoryContainerType.Backpack, 3, potion, 3);
+            inv.SelectHotbarSlot(3);
+            // Create a fresh PlayerCombat with 0 cooldown so we can invoke immediately in EditMode
+            var combat2Go = Track(new GameObject("PlayerPotionAtk"));
+            combat2Go.AddComponent<Rigidbody2D>();
+            var stats2 = combat2Go.AddComponent<PlayerStats>();
+            stats2.InitializeVitals();
+            stats2.ApplyDirectDamage(40, false);
+            int hpBeforePotion = stats2.CurrentHP;
+            combat2Go.AddComponent<PlayerController>();
+            var combat2 = combat2Go.AddComponent<PlayerCombat>();
+            combat2.InitializeForTests(inv);
+
+            Assert.IsTrue(combat2.TryPerformAttack());
+            Assert.AreEqual(HotbarActionKind.Consumable, combat2.LastActionKind);
+            Assert.AreEqual(hpBeforePotion + 35, stats2.CurrentHP);
+            Assert.AreEqual(2, inv.GetSlot(InventoryContainerType.Backpack, 3).quantity);
+            Assert.Greater(hpDamaged, 0);
+        }
+
+        [Test]
+        public void SceneCleanup_ObjectPoolAndPickupItem_ClearAllActivePickupsOnSceneTransition()
+        {
+            var poolGo = Track(new GameObject("PoolCleanupTest"));
+            var pool = poolGo.AddComponent<ObjectPool>();
+
+            var prefab = Track(new GameObject("PooledPickupPrefab"));
+            prefab.AddComponent<Rigidbody2D>();
+            prefab.AddComponent<PickupItem>();
+            prefab.SetActive(false);
+
+            GameObject spawnedPooled = pool.Spawn(prefab, Vector3.zero, Quaternion.identity);
+            Assert.AreEqual(1, pool.ActiveTotalCount);
+            Assert.IsTrue(spawnedPooled.activeSelf);
+
+            var stone = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+            stone.itemId = "stone"; stone.displayName = "Piedra"; stone.category = ItemCategory.Material;
+            PickupItem dynamicDrop = PickupItem.SpawnDynamicDrop(stone, 4, Vector3.one, Vector2.up, true);
+            Assert.IsNotNull(dynamicDrop);
+            Assert.GreaterOrEqual(PickupItem.ActivePickupCount, 1);
+
+            // Trigger pre-scene-load cleanup -> ALL pooled objects & dynamic drops vanish before TownHub loads!
+            SceneLoader.PerformPreLoadCleanup();
+            PickupItem.DespawnAllActive();
+            Assert.AreEqual(0, pool.ActiveTotalCount);
+            Assert.AreEqual(0, PickupItem.ActivePickupCount);
+            Assert.IsFalse(spawnedPooled.activeSelf);
+        }
+
+        [Test]
+        public void InventoryManager_SixTabBackpack_StartsWithTwoTabs_UnlocksUpToSixAndMovesItemsBetweenTabs()
+        {
+            var gemOre = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+            gemOre.itemId = "silver_ore"; gemOre.displayName = "Mineral de Plata"; gemOre.category = ItemCategory.Material; gemOre.maxStack = 99;
+
+            var db = Track(ScriptableObject.CreateInstance<ItemDatabaseSO>());
+            db.items = new List<ItemDataSO> { gemOre };
+            db.RebuildLookup();
+
+            var invGo = Track(new GameObject("InvSixTabs"));
+            var inv = invGo.AddComponent<InventoryManager>();
+            inv.InitializeForTests(db);
+
+            // Starts with 2 unlocked tabs (50 slots); Tab 2 (index 50) is locked!
+            Assert.AreEqual(2, inv.UnlockedBackpackTabs);
+            Assert.AreEqual(50, inv.UnlockedBackpackSlotCount);
+            Assert.IsTrue(inv.IsBackpackTabUnlocked(0));
+            Assert.IsTrue(inv.IsBackpackTabUnlocked(1));
+            Assert.IsFalse(inv.IsBackpackTabUnlocked(2));
+
+            inv.AddItem(gemOre, 12);
+            Assert.IsFalse(inv.MoveOrSwapSlot(InventoryContainerType.Backpack, 0, InventoryContainerType.Backpack, 50),
+                "Locked backpack tab 3 must reject items.");
+
+            // Unlock Tab 3 with Gold (150g) and Tab 4 with Gems (10)
+            PlayerSaveData save = PlayerSaveData.CreateDefault();
+            save.gold = 200;
+            save.gems = 15;
+            Assert.IsTrue(inv.GetNextBackpackTabUnlockCost(out int gCost, out int mCost));
+            Assert.AreEqual(150, gCost);
+            Assert.AreEqual(6, mCost);
+
+            Assert.IsTrue(inv.TryUnlockNextBackpackTabWithGold(save, out _));
+            Assert.AreEqual(3, inv.UnlockedBackpackTabs);
+            Assert.AreEqual(50, save.gold);
+
+            Assert.IsTrue(inv.TryUnlockNextBackpackTabWithGems(save, out _));
+            Assert.AreEqual(4, inv.UnlockedBackpackTabs);
+            Assert.AreEqual(5, save.gems);
+
+            // Drag/Move item directly from Tab 0 into newly unlocked Tab 3 (index 2 -> slots 50..74)
+            Assert.IsTrue(inv.TryMoveSlotToBackpackTab(InventoryContainerType.Backpack, 0, 2));
+            Assert.IsTrue(inv.GetSlot(InventoryContainerType.Backpack, 0).IsEmpty);
+            Assert.AreEqual(12, inv.GetSlot(InventoryContainerType.Backpack, 50).quantity);
+
+            // Verify save/load persists unlocked tabs & slot 50 intact
+            inv.SaveToPlayerData(save);
+            Assert.AreEqual(4, save.unlockedBackpackTabs);
+            var inv2Go = Track(new GameObject("InvSixTabsReload"));
+            var inv2 = inv2Go.AddComponent<InventoryManager>();
+            inv2.InitializeForTests(db);
+            inv2.LoadFromPlayerData(save);
+            Assert.AreEqual(4, inv2.UnlockedBackpackTabs);
+            Assert.AreEqual(12, inv2.GetSlot(InventoryContainerType.Backpack, 50).quantity);
+        }
+
+        [Test]
+        public void CoopIndependentPortals_HostOpensTownPortalWithoutForcedTeleport_AndRemotePlayerFilteredByScene()
+        {
+            // 1) Host opens physical Town Portal -> Bridge marks portal open with world name, NO forced scene load!
+            CoopRuntimeBridge.SetSessionState(true, true, 2);
+            CoopRuntimeBridge.SetSyncedWorldState("world_mushroom_exp", 33131, "03_Exploration", true, "3. Valle de Hongos");
+            Assert.IsTrue(CoopRuntimeBridge.IsTownPortalOpen);
+            Assert.AreEqual("3. Valle de Hongos", CoopRuntimeBridge.OpenPortalDisplayName);
+            Assert.AreEqual("03_Exploration", CoopRuntimeBridge.ActiveSceneName);
+
+            // 2) NetworkPlayerSync filters remote avatar & pet strictly by matching scene name
+            var syncGo = Track(new GameObject("RemotePlayerSceneFilter"));
+            var sync = syncGo.AddComponent<NetworkPlayerSync>();
+            var visRoot = Track(new GameObject("VisRoot"));
+            var petRoot = Track(new GameObject("PetRoot"));
+
+            // Remote is in 03_Exploration while Local returned independently to 02_TownHub -> HIDDEN!
+            sync.ApplySceneFilterForTests(visRoot, petRoot, "03_Exploration", "02_TownHub");
+            Assert.IsFalse(visRoot.activeSelf, "Remote player in another scene must be hidden.");
+            Assert.IsFalse(petRoot.activeSelf, "Remote pet in another scene must be hidden.");
+
+            // Both players in 03_Exploration -> VISIBLE!
+            sync.ApplySceneFilterForTests(visRoot, petRoot, "03_Exploration", "03_Exploration");
+            Assert.IsTrue(visRoot.activeSelf, "Remote player in the SAME scene must be visible.");
+        }
     }
 }

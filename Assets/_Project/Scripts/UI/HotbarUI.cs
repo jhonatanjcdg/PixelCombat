@@ -103,6 +103,7 @@ namespace PixelFrontier.UI
 
         private void HandleSlotClicked(int index)
         {
+            bool wasAlreadySelected = _selectedSlotIndex == index;
             _selectedSlotIndex = index;
             InventoryManager inv = InventoryManager.Instance;
             if (inv == null)
@@ -115,18 +116,42 @@ namespace PixelFrontier.UI
             Refresh();
 
             InventorySlot slot = inv.GetLinkedHotbarSlot(index);
-            bool isBook = !slot.IsEmpty && slot.item.category == ItemCategory.Book;
-
-            inv.UseHotbarSlot(index, playerStats, out string msg);
-            if (isBook && combinationPanel != null)
+            if (slot.IsEmpty)
             {
-                combinationPanel.SetActive(true);
+                if (feedbackText != null)
+                {
+                    feedbackText.text = $"Ranura {index + 1} vacía";
+                    _feedbackTimer = 1.2f;
+                }
+                return;
             }
 
-            if (feedbackText != null && !string.IsNullOrEmpty(msg))
+            bool isBook = slot.item.category == ItemCategory.Book;
+            bool isConsumableOrTrap = slot.item.category == ItemCategory.Consumable || slot.item.category == ItemCategory.Trap;
+
+            if (isBook || (isConsumableOrTrap && wasAlreadySelected))
             {
-                feedbackText.text = msg;
-                _feedbackTimer = 2.2f;
+                inv.UseHotbarSlot(index, playerStats, out string msg);
+                if (isBook && combinationPanel != null)
+                {
+                    combinationPanel.SetActive(true);
+                }
+                if (feedbackText != null && !string.IsNullOrEmpty(msg))
+                {
+                    feedbackText.text = msg;
+                    _feedbackTimer = 2.2f;
+                }
+                if (isBook)
+                {
+                    AudioManager.Instance?.PlaySFX(SfxId.Pickup, 0.8f);
+                }
+            }
+            else if (feedbackText != null)
+            {
+                feedbackText.text = isConsumableOrTrap
+                    ? $"{slot.item.displayName} (Pulsa ATK para usar)"
+                    : slot.item.displayName;
+                _feedbackTimer = 1.8f;
             }
         }
     }

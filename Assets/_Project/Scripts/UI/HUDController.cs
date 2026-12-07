@@ -14,7 +14,7 @@ namespace PixelFrontier.UI
         [Header("Player References")]
         [SerializeField] private PlayerCombat playerCombat;
 
-        [Header("Vital Bars & Hero Portrait (v0.6.3)")]
+        [Header("Vital Bars & Hero Portrait (v0.7.1: HP & MP only)")]
         [SerializeField] private UnityEngine.UI.Image heroPortraitImage;
         [SerializeField] private Sprite vanguardPortraitSprite;
         [SerializeField] private Sprite mysticPortraitSprite;
@@ -23,8 +23,6 @@ namespace PixelFrontier.UI
         [SerializeField] private TextMeshProUGUI hpValueText;
         [SerializeField] private UnityEngine.UI.Image mpFillImage;
         [SerializeField] private TextMeshProUGUI mpValueText;
-        [SerializeField] private UnityEngine.UI.Image spFillImage;
-        [SerializeField] private TextMeshProUGUI spValueText;
 
         [Header("Currency Strip (Icons + Numbers)")]
         [SerializeField] private TextMeshProUGUI goldCountText;
@@ -277,15 +275,6 @@ namespace PixelFrontier.UI
             if (mpValueText != null)
             {
                 mpValueText.text = $"{evt.CurrentMP}/{evt.MaxMP}";
-            }
-
-            if (spFillImage != null)
-            {
-                spFillImage.fillAmount = evt.MaxSP > 0f ? Mathf.Clamp01(evt.CurrentSP / evt.MaxSP) : 0f;
-            }
-            if (spValueText != null)
-            {
-                spValueText.text = $"{Mathf.FloorToInt(evt.CurrentSP)}/{Mathf.RoundToInt(evt.MaxSP)}";
             }
         }
 

@@ -11,17 +11,13 @@ namespace PixelFrontier.Combat
         public int MaxHP { get; }
         public int CurrentMP { get; }
         public int MaxMP { get; }
-        public float CurrentSP { get; }
-        public float MaxSP { get; }
 
-        public PlayerVitalsChangedEvent(int currentHp, int maxHp, int currentMp, int maxMp, float currentSp, float maxSp)
+        public PlayerVitalsChangedEvent(int currentHp, int maxHp, int currentMp, int maxMp)
         {
             CurrentHP = currentHp;
             MaxHP = maxHp;
             CurrentMP = currentMp;
             MaxMP = maxMp;
-            CurrentSP = currentSp;
-            MaxSP = maxSp;
         }
     }
 

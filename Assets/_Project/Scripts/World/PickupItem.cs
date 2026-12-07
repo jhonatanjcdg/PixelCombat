@@ -25,6 +25,9 @@ namespace PixelFrontier.World
 
         private static readonly Dictionary<string, int> SessionCounts = new();
         private static readonly Dictionary<int, PickupItem> ActiveNetworkDrops = new();
+        private static readonly List<PickupItem> ActivePickups = new();
+
+        public static int ActivePickupCount => ActivePickups.Count;
 
         private Rigidbody2D _rb;
         private Transform _playerTransform;
@@ -42,12 +45,66 @@ namespace PixelFrontier.World
         public int NetworkDropId => _networkDropId;
         public static int GatherBonusPercent { get; set; }
 
+        private static bool _sceneCleanupHooked;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetSessionCounts()
         {
             SessionCounts.Clear();
             ActiveNetworkDrops.Clear();
+            ActivePickups.Clear();
             GatherBonusPercent = 0;
+            _sceneCleanupHooked = false;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void EnsureSceneCleanupHooked()
+        {
+            if (_sceneCleanupHooked) return;
+            _sceneCleanupHooked = true;
+            SceneLoader.OnBeforeSceneTransitionCleanup += HandleBeforeSceneCleanup;
+            UnityEngine.SceneManagement.SceneManager.sceneUnloaded += HandleSceneUnloaded;
+        }
+
+        private static void HandleBeforeSceneCleanup()
+        {
+            DespawnAllActive();
+            PixelBurstVfx.ClearAllActive();
+        }
+
+        private static void HandleSceneUnloaded(UnityEngine.SceneManagement.Scene unloaded)
+        {
+            DespawnAllActive();
+            PixelBurstVfx.ClearAllActive();
+        }
+
+        public static int DespawnAllActive()
+        {
+            int cleaned = 0;
+            for (int i = ActivePickups.Count - 1; i >= 0; i--)
+            {
+                PickupItem p = ActivePickups[i];
+                if (p == null)
+                {
+                    ActivePickups.RemoveAt(i);
+                    continue;
+                }
+
+                p._collected = true;
+                if (ObjectPool.Instance != null && p.TryGetComponent(out PooledInstance pooled) && pooled.PoolOwner == ObjectPool.Instance)
+                {
+                    ObjectPool.Instance.Despawn(p.gameObject);
+                }
+                else
+                {
+                    if (Application.isPlaying) Destroy(p.gameObject);
+                    else DestroyImmediate(p.gameObject);
+                }
+                cleaned++;
+            }
+            ActivePickups.Clear();
+            ActiveNetworkDrops.Clear();
+            return cleaned;
         }
 
         public static int GetSessionCount(string id)
@@ -114,6 +171,7 @@ namespace PixelFrontier.World
             _delayTimer = pickupDelay;
             _isDynamicInstance = true;
             _networkDropId = networkDropId;
+            if (!ActivePickups.Contains(this)) ActivePickups.Add(this);
 
             if (networkDropId > 0)
             {
@@ -129,8 +187,19 @@ namespace PixelFrontier.World
             _defaultGravityScale = _rb.gravityScale > 0f ? _rb.gravityScale : 2.0f;
         }
 
+        private void OnEnable()
+        {
+            if (!ActivePickups.Contains(this)) ActivePickups.Add(this);
+        }
+
+        private void OnDisable()
+        {
+            ActivePickups.Remove(this);
+        }
+
         private void OnDestroy()
         {
+            ActivePickups.Remove(this);
             if (_networkDropId > 0 && ActiveNetworkDrops.TryGetValue(_networkDropId, out PickupItem existing) && existing == this)
             {
                 ActiveNetworkDrops.Remove(_networkDropId);

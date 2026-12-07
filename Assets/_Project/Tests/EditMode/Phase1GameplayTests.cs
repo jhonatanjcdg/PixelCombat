@@ -89,8 +89,6 @@ namespace PixelFrontier.Tests.EditMode
                 Assert.AreEqual(5, stats.Defense);
                 Assert.AreEqual(40, stats.MaxMP);
                 Assert.AreEqual(40, stats.CurrentMP);
-                Assert.AreEqual(100f, stats.MaxSP, 0.001f);
-                Assert.AreEqual(100f, stats.CurrentSP, 0.001f);
                 Assert.AreEqual(10, stats.Attack);
                 Assert.IsTrue(stats.IsAlive);
             }
@@ -101,7 +99,7 @@ namespace PixelFrontier.Tests.EditMode
         }
 
         [Test]
-        public void PlayerStats_SpendAndRegenStamina_WaitsDelayThenRegensAt12PerSecond()
+        public void PlayerStats_NoStaminaAndManaRestore_HealsAndRestoresMpCleanly()
         {
             var go = new GameObject("TestPlayer");
             var stats = go.AddComponent<PlayerStats>();
@@ -113,25 +111,16 @@ namespace PixelFrontier.Tests.EditMode
                 int vitalsEventCount = 0;
                 EventBus.Subscribe<PlayerVitalsChangedEvent>(_ => vitalsEventCount++);
 
-                Assert.IsTrue(stats.TrySpendStamina(30f));
-                Assert.AreEqual(70f, stats.CurrentSP, 0.001f);
-                Assert.IsFalse(stats.TrySpendStamina(80f));
-                Assert.AreEqual(70f, stats.CurrentSP, 0.001f);
+                Assert.IsTrue(stats.TrySpendMana(15));
+                Assert.AreEqual(25, stats.CurrentMP);
+                Assert.IsFalse(stats.TrySpendMana(30));
+                Assert.AreEqual(25, stats.CurrentMP);
 
-                // Before 1.2s delay expires, stamina must not regenerate.
-                stats.TickStaminaRegen(1.0f);
-                Assert.AreEqual(70f, stats.CurrentSP, 0.001f);
-
-                // Cross 1.2s delay (+0.2s), then regen for 1.0s at 12 SP/s -> 70 + 12 = 82.
-                stats.TickStaminaRegen(0.2f);
-                Assert.AreEqual(70f, stats.CurrentSP, 0.001f);
-                stats.TickStaminaRegen(1.0f);
-                Assert.AreEqual(82f, stats.CurrentSP, 0.01f);
-
-                // Regen past cap clamps at 100.
-                stats.TickStaminaRegen(5.0f);
-                Assert.AreEqual(100f, stats.CurrentSP, 0.001f);
-                Assert.GreaterOrEqual(vitalsEventCount, 2);
+                stats.RestoreMana(10);
+                Assert.AreEqual(35, stats.CurrentMP);
+                stats.RestoreMana(50);
+                Assert.AreEqual(40, stats.CurrentMP);
+                Assert.GreaterOrEqual(vitalsEventCount, 3);
             }
             finally
             {

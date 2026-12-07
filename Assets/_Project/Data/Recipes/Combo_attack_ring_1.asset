@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b62b8bb6c1e2a4a47b7a44503977e7c8, type: 3}
+  m_Name: Combo_attack_ring_1
+  m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Crafting.CombinationRecipeSO
+  recipeId: attack_ring_1
+  ingredients:
+  - {fileID: 11400000, guid: e3b5fffdecd9df943984e7c6e183a1b9, type: 2}
+  - {fileID: 11400000, guid: 1506a4acf86bfbd4f9fece2a60c51d3a, type: 2}
+  - {fileID: 11400000, guid: c24d3925a1d87fc4e86c0094dd14bb92, type: 2}
+  isOrderSensitive: 0
+  resultItem: {fileID: 11400000, guid: 77858655b7bbbbd438aac5a1640fd6ab, type: 2}
+  resultQuantity: 1
+  baseSuccessRate: 80
+  requiredBookId: 
