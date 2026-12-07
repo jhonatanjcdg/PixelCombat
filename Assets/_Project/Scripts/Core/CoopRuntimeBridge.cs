@@ -149,6 +149,12 @@ namespace PixelFrontier.Core
         public static Action<int> OnCoopRequestClaimDroppedItem;
         public static Action<int> OnApplyNetworkItemDropClaimed;
 
+        // v0.7.2: Synchronized Player Projectiles & Healing Staff Waves in Co-op
+        public static Action<Vector3, Vector2, int, float, int, float, bool, bool, string> OnCoopBroadcastPlayerProjectile;
+        public static Action<Vector3, Vector2, int, float, int, float, bool, bool, string> OnApplyNetworkPlayerProjectile;
+        public static Action<Vector3, int, float, string, string> OnCoopBroadcastHealingWave;
+        public static Action<Vector3, int, float, string, string> OnApplyNetworkHealingWave;
+
         // Independent Death, Downed/Ghost Revive & Team Wipe
         public static Action<bool> OnLocalPlayerDownedChanged;
         public static Action<string> OnHostTriggerTeamWipeReturn;
@@ -187,6 +193,10 @@ namespace PixelFrontier.Core
             OnApplyNetworkItemDropped = null;
             OnCoopRequestClaimDroppedItem = null;
             OnApplyNetworkItemDropClaimed = null;
+            OnCoopBroadcastPlayerProjectile = null;
+            OnApplyNetworkPlayerProjectile = null;
+            OnCoopBroadcastHealingWave = null;
+            OnApplyNetworkHealingWave = null;
             OnLocalPlayerDownedChanged = null;
             OnHostTriggerTeamWipeReturn = null;
             OnClientLeaveCoopAndReturnSolo = null;

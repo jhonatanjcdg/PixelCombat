@@ -31,6 +31,23 @@ namespace PixelFrontier.Inventory
         Master
     }
 
+    public enum WeaponAttackType
+    {
+        Melee = 0,
+        RangedBow = 1,
+        MagicStaff = 2,
+        HealingStaff = 3
+    }
+
+    public enum ProjectileVisualType
+    {
+        None = 0,
+        Arrow = 1,
+        ArcaneOrb = 2,
+        Fireball = 3,
+        FrostShard = 4
+    }
+
     [CreateAssetMenu(menuName = "PixelFrontier/ItemData")]
     public class ItemDataSO : ScriptableObject
     {
@@ -66,6 +83,14 @@ namespace PixelFrontier.Inventory
         [Header("Tool Tier (v0.7.0 PSG2 Progression)")]
         public ToolType toolType = ToolType.None;
         [Range(0, 5)] public int toolTier;
+
+        [Header("Ranged, Magic & Healing Weapon (v0.7.2)")]
+        public WeaponAttackType weaponAttackType = WeaponAttackType.Melee;
+        public int manaCost;
+        public float projectileSpeed = 13.5f;
+        public ProjectileVisualType projectileType = ProjectileVisualType.None;
+        public bool inflictsBurn;
+        public bool inflictsFreeze;
 
         public bool IsEquippable =>
             category == ItemCategory.Weapon ||

@@ -40,6 +40,15 @@ MonoBehaviour:
   - item: {fileID: 11400000, guid: 77858655b7bbbbd438aac5a1640fd6ab, type: 2}
     quantity: 1
     weight: 8
+  - item: {fileID: 11400000, guid: 0f1c7c833a240794b9056f990563935d, type: 2}
+    quantity: 1
+    weight: 10
+  - item: {fileID: 11400000, guid: f43511c350824ba4ca41b73c6a87c70b, type: 2}
+    quantity: 1
+    weight: 9
+  - item: {fileID: 11400000, guid: bdb0d1a35f457c24584296557edd3a91, type: 2}
+    quantity: 1
+    weight: 9
   goldTable:
   - item: {fileID: 11400000, guid: 9a1568b6fa2adc44ba4dbdcbcc9812c5, type: 2}
     quantity: 4
@@ -71,6 +80,12 @@ MonoBehaviour:
   - item: {fileID: 11400000, guid: 70878b2289edd5c4b9bc7fa5219fa138, type: 2}
     quantity: 1
     weight: 8
+  - item: {fileID: 11400000, guid: e4a12fe9a2a05f44185b469c7e4f10af, type: 2}
+    quantity: 1
+    weight: 10
+  - item: {fileID: 11400000, guid: 2cd5e8c3b28348e42ac11140fe160b07, type: 2}
+    quantity: 1
+    weight: 9
   masterTable:
   - item: {fileID: 11400000, guid: 1f8117204b6647643968d5b172b56425, type: 2}
     quantity: 1
@@ -103,5 +118,14 @@ MonoBehaviour:
     quantity: 1
     weight: 1
   - item: {fileID: 11400000, guid: 0c6b1ecde5e874941943989ab31bec44, type: 2}
+    quantity: 1
+    weight: 1
+  - item: {fileID: 11400000, guid: 1bc3d5f252e1b1a46826f3191d483bf0, type: 2}
+    quantity: 1
+    weight: 1
+  - item: {fileID: 11400000, guid: 4ed6dd57b5b51704a8651996caa0f95c, type: 2}
+    quantity: 1
+    weight: 1
+  - item: {fileID: 11400000, guid: 46321a86a4c286c4c94816bf612fc9bb, type: 2}
     quantity: 1
     weight: 1

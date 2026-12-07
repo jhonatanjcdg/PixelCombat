@@ -13,6 +13,14 @@ PrefabInstance:
       value: Pickup_Obsidian
       objectReference: {fileID: 0}
     - target: {fileID: 6008348810870817064, guid: 13ea8778a5694c447bb855c9061be51c, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 0.65
+      objectReference: {fileID: 0}
+    - target: {fileID: 6008348810870817064, guid: 13ea8778a5694c447bb855c9061be51c, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 0.65
+      objectReference: {fileID: 0}
+    - target: {fileID: 6008348810870817064, guid: 13ea8778a5694c447bb855c9061be51c, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0
       objectReference: {fileID: 0}
@@ -63,6 +71,14 @@ PrefabInstance:
     - target: {fileID: 6217099312203965234, guid: 13ea8778a5694c447bb855c9061be51c, type: 3}
       propertyPath: displayName
       value: Obsidiana
+      objectReference: {fileID: 0}
+    - target: {fileID: 6217099312203965234, guid: 13ea8778a5694c447bb855c9061be51c, type: 3}
+      propertyPath: magnetRadius
+      value: 1.15
+      objectReference: {fileID: 0}
+    - target: {fileID: 6217099312203965234, guid: 13ea8778a5694c447bb855c9061be51c, type: 3}
+      propertyPath: collectRadius
+      value: 0.5
       objectReference: {fileID: 0}
     - target: {fileID: 8495338685022816575, guid: 13ea8778a5694c447bb855c9061be51c, type: 3}
       propertyPath: m_Sprite

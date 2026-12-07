@@ -18,9 +18,13 @@ MonoBehaviour:
   rarity: 0
   eggItemId: egg_slime
   baseSprite: {fileID: 21300000, guid: 98c4934c8d1543f4390f1d60dfddd4d0, type: 3}
+  baseSpriteFrameB: {fileID: 21300000, guid: c1d96f897b07a8c44b5773d2c6e3112b, type: 3}
   evolvedSprite: {fileID: 21300000, guid: 7a17c84376e3e6944b3e07126f11b66f, type: 3}
+  evolvedSpriteFrameB: {fileID: 21300000, guid: 5a80c5f13062ca542b8d28a3cbfe825d, type: 3}
+  visualScale: 0.58
   evolveLevel: 10
   incubationSeconds: 30
+  movementMode: 0
   baseAttackDamage: 5
   attackInterval: 1.5
   attackRange: 3.5

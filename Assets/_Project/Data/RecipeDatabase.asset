@@ -63,6 +63,14 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 49a615b62a5f60640964ab3ae510646b, type: 2}
   - {fileID: 11400000, guid: 469ba6b5dad5aaa4da117be611a746b6, type: 2}
   - {fileID: 11400000, guid: c5aba0789f9092f469ac3778dba1f2e3, type: 2}
+  - {fileID: 11400000, guid: d07233c4434ef7c45823e822950461f9, type: 2}
+  - {fileID: 11400000, guid: 1333b9c5f0c93f041ae3fb46bc98304e, type: 2}
+  - {fileID: 11400000, guid: a48bead2013a93b44afb4b2e4c44aff8, type: 2}
+  - {fileID: 11400000, guid: ec064320698432e4cae71b3da84cdc39, type: 2}
+  - {fileID: 11400000, guid: 399ef57a6a1862942b56a0229b026fd1, type: 2}
+  - {fileID: 11400000, guid: 369395503a69b1c4e8090a9bfd4eb1e6, type: 2}
+  - {fileID: 11400000, guid: 14fc92d933c6fb9408161d3f9ee22db8, type: 2}
+  - {fileID: 11400000, guid: cc93fb202763e0847b7b9b3de43ecbfc, type: 2}
   smeltingRecipes:
   - {fileID: 11400000, guid: 5e03fafd6b357dd4abe60806e81b2ee6, type: 2}
   - {fileID: 11400000, guid: 1f21394466425584ea2516fc6655fe26, type: 2}

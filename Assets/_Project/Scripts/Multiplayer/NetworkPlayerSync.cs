@@ -95,6 +95,10 @@ namespace PixelFrontier.Multiplayer
             Vector2.zero, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
         private readonly NetworkVariable<bool> _netPetFlipX = new(
             false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+        private readonly NetworkVariable<byte> _netPetMovementMode = new(
+            0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+        private readonly NetworkVariable<float> _netPetVisualScale = new(
+            0.65f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
         private readonly NetworkVariable<FixedString64Bytes> _netCurrentScene = new(
             new FixedString64Bytes("02_TownHub"), NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
 
@@ -393,6 +397,10 @@ namespace PixelFrontier.Multiplayer
                 if ((petPos - _netPetPos.Value).sqrMagnitude > 0.0004f) _netPetPos.Value = petPos;
                 bool petFlip = facing < 0;
                 if (_netPetFlipX.Value != petFlip) _netPetFlipX.Value = petFlip;
+                byte moveMode = (byte)petData.movementMode;
+                if (_netPetMovementMode.Value != moveMode) _netPetMovementMode.Value = moveMode;
+                float petScale = petData.GetEffectiveScale(petState.Level);
+                if (Mathf.Abs(_netPetVisualScale.Value - petScale) > 0.01f) _netPetVisualScale.Value = petScale;
             }
             else if (!_netActivePetId.Value.IsEmpty)
             {
@@ -444,7 +452,8 @@ namespace PixelFrontier.Multiplayer
         {
             if (remotePetRoot == null || !remotePetRoot.activeSelf) return;
 
-            float bob = Mathf.Sin(Time.time * 3.8f) * 0.08f;
+            bool isFlying = _netPetMovementMode.Value == (byte)PetMovementMode.Flying;
+            float bob = isFlying ? Mathf.Sin(Time.time * 4.5f) * 0.10f : 0f;
             Vector3 petTarget = new(_netPetPos.Value.x, _netPetPos.Value.y + bob, 0f);
             if ((remotePetRoot.transform.position - petTarget).sqrMagnitude > 36f)
             {
@@ -461,6 +470,14 @@ namespace PixelFrontier.Multiplayer
             if (remotePetRenderer != null)
             {
                 remotePetRenderer.flipX = _netPetFlipX.Value;
+                PetDatabaseSO db = petDatabase != null ? petDatabase : PetHatchery.Instance?.PetDatabase;
+                PetDataSO data = db != null ? db.GetPetById(_netActivePetId.Value.ToString()) : null;
+                if (data != null)
+                {
+                    bool alt = (Mathf.FloorToInt(Time.time * 6.5f) % 2) == 1;
+                    Sprite sp = data.GetSpriteForLevel(_netPetLevel.Value, alt);
+                    if (sp != null) remotePetRenderer.sprite = sp;
+                }
             }
         }
 
@@ -503,7 +520,9 @@ namespace PixelFrontier.Multiplayer
                 remotePetRenderer.flipX = flipX;
             }
 
-            float scale = evolved ? 1.25f : 1.0f;
+            float scale = data != null
+                ? data.GetEffectiveScale(evolved ? data.evolveLevel : level)
+                : (evolved ? 0.78f : 0.65f);
             remotePetRoot.transform.localScale = new Vector3(scale, scale, 1f);
             if ((remotePetRoot.transform.position - (Vector3)worldPos).sqrMagnitude > 36f || !Application.isPlaying)
             {

@@ -9,6 +9,10 @@ using UnityEngine.UI;
 
 namespace PixelFrontier.UI
 {
+    /// <summary>
+    /// v0.7.2 Clean single fixed 25-slot (5x5) Backpack + 7-slot Equipment UI with warm wood & parchment styling.
+    /// Zero backpack expansion tabs (moved to StorageUI) and zero "A FILA 1" button (pure Drag & Drop!).
+    /// </summary>
     public sealed class InventoryUI : MonoBehaviour
     {
         [Header("References")]
@@ -16,25 +20,13 @@ namespace PixelFrontier.UI
         [SerializeField] private PlayerCombat playerCombat;
         [SerializeField] private Button closeButton;
 
-        [Header("Backpack (25 visible per tab; 6 tabs = 150 slots; Tab 1 Row 1 = Hotbar 1-5)")]
+        [Header("Backpack (Fixed 25 = 5x5; Row 1 = Hotbar 1-5)")]
         [SerializeField] private Button[] backpackButtons;
         [SerializeField] private Image[] backpackIcons;
         [SerializeField] private Image[] backpackBorders;
         [SerializeField] private TextMeshProUGUI[] backpackCounts;
         [SerializeField] private TextMeshProUGUI[] hotbarIndexBadges;
-
-        [Header("6 Backpack Tabs (v0.7.1 PSG2 Wood & Parchment)")]
-        [SerializeField] private Button[] backpackTabButtons;
-        [SerializeField] private Image[] backpackTabBackgrounds;
-        [SerializeField] private Image[] backpackTabLockIcons;
-        [SerializeField] private Sprite tabActiveSprite;
-        [SerializeField] private Sprite tabInactiveSprite;
         [SerializeField] private TextMeshProUGUI bagHeaderText;
-        [SerializeField] private GameObject unlockTabBar;
-        [SerializeField] private Button unlockTabGoldButton;
-        [SerializeField] private TextMeshProUGUI unlockTabGoldLabel;
-        [SerializeField] private Button unlockTabGemsButton;
-        [SerializeField] private TextMeshProUGUI unlockTabGemsLabel;
 
         [Header("Equipment (7; Slot 0 = Unlockable Secondary Weapon)")]
         [SerializeField] private Button[] equipButtons;
@@ -45,7 +37,7 @@ namespace PixelFrontier.UI
         [SerializeField] private Sprite[] equipEmptySilhouettes;
         [SerializeField] private Image secondaryWeaponLockIcon;
 
-        [Header("Details & Actions")]
+        [Header("Details & Actions (Zero 'A FILA 1' Button)")]
         [SerializeField] private Image selectedItemIcon;
         [SerializeField] private Image selectedItemBorder;
         [SerializeField] private TextMeshProUGUI selectedItemText;
@@ -72,15 +64,14 @@ namespace PixelFrontier.UI
         [SerializeField] private TextMeshProUGUI activePetSummaryText;
         [SerializeField] private PetQuickSwitcherUI petQuickSwitcher;
 
-        private int _activeBackpackTab;
         private int _selectedBackpackIndex = -1;
         private string _statusMessage = string.Empty;
         private float _statusTimer;
         private InventoryManager _overrideInventory;
         private EquipmentManager _overrideEquipment;
 
-        public int ActiveBackpackTab => _activeBackpackTab;
-        public int ToGlobalBackpackIndex(int localIndex) => (_activeBackpackTab * InventoryManager.BackpackSlotsPerTab) + localIndex;
+        public Button ActionEquipOrUseButton => actionEquipOrUseButton;
+        public TextMeshProUGUI ActionEquipOrUseLabel => actionEquipOrUseLabel;
 
         private InventoryManager ResolveInventory() => _overrideInventory != null ? _overrideInventory : InventoryManager.Instance;
         private EquipmentManager ResolveEquipment() => _overrideEquipment != null ? _overrideEquipment : EquipmentManager.Instance;
@@ -90,9 +81,6 @@ namespace PixelFrontier.UI
         private static readonly Color ParchmentSelectedTint = new(1f, 0.94f, 0.56f, 1f);
         private static readonly Color LockedEquipBorder = new(0.66f, 0.52f, 0.40f, 0.95f);
         private static readonly Color ParchmentSilhouetteTint = new(0.44f, 0.28f, 0.14f, 0.52f);
-        private static readonly Color ActiveTabTint = Color.white;
-        private static readonly Color InactiveTabTint = Color.white;
-        private static readonly Color LockedTabTint = new(0.66f, 0.56f, 0.46f, 0.88f);
 
         private void Awake()
         {
@@ -102,20 +90,6 @@ namespace PixelFrontier.UI
             if (dropItemButton != null) dropItemButton.onClick.AddListener(HandleDropItemClicked);
             if (trashSellButton != null) trashSellButton.onClick.AddListener(HandleTrashSellClicked);
             if (activePetButton != null) activePetButton.onClick.AddListener(HandleActivePetClicked);
-            if (unlockTabGoldButton != null) unlockTabGoldButton.onClick.AddListener(HandleUnlockTabWithGold);
-            if (unlockTabGemsButton != null) unlockTabGemsButton.onClick.AddListener(HandleUnlockTabWithGems);
-
-            if (backpackTabButtons != null)
-            {
-                for (int i = 0; i < backpackTabButtons.Length; i++)
-                {
-                    int tabIdx = i;
-                    if (backpackTabButtons[i] != null)
-                    {
-                        backpackTabButtons[i].onClick.AddListener(() => HandleBackpackTabClicked(tabIdx));
-                    }
-                }
-            }
 
             if (backpackButtons != null)
             {
@@ -128,7 +102,7 @@ namespace PixelFrontier.UI
                         {
                             if (!InventoryDragController.ShouldSuppressClick)
                             {
-                                SelectBackpackSlot(ToGlobalBackpackIndex(idx));
+                                SelectBackpackSlot(idx);
                             }
                         });
                     }
@@ -194,7 +168,9 @@ namespace PixelFrontier.UI
             Image[] eqBorders,
             Button[] eqBtns,
             InventoryManager invOverride = null,
-            EquipmentManager eqOverride = null)
+            EquipmentManager eqOverride = null,
+            Button primaryActionBtn = null,
+            TextMeshProUGUI primaryActionLbl = null)
         {
             equipCardStarIcons = eqCardStars;
             equipLabels = eqLabels;
@@ -203,6 +179,8 @@ namespace PixelFrontier.UI
             equipButtons = eqBtns;
             _overrideInventory = invOverride;
             _overrideEquipment = eqOverride;
+            if (primaryActionBtn != null) actionEquipOrUseButton = primaryActionBtn;
+            if (primaryActionLbl != null) actionEquipOrUseLabel = primaryActionLbl;
         }
 
         public void ShowStatusMessage(string msg)
@@ -252,10 +230,8 @@ namespace PixelFrontier.UI
                 return false;
             }
 
-            if (_selectedBackpackIndex == backpackIndex) _selectedBackpackIndex = -1;
-            AudioManager.Instance?.PlaySFX(SfxId.Pickup, 0.85f);
-            string coopHint = CoopRuntimeBridge.IsCoopSessionActive ? " (visible para todo el equipo)" : string.Empty;
-            ShowStatusMessage($"Tiraste {qty}x {dropped.displayName} al suelo{coopHint}.");
+            AudioManager.Instance?.PlaySFX(SfxId.Pickup, 0.7f);
+            ShowStatusMessage($"Tirado al suelo: {qty}x {dropped.displayName}");
             RefreshAll();
             return true;
         }
@@ -263,21 +239,16 @@ namespace PixelFrontier.UI
         public bool QuickSellSlot(DragSlotKind kind, int slotIndex)
         {
             InventoryManager inv = ResolveInventory();
-            if (inv == null || kind == DragSlotKind.Equipment) return false;
+            PlayerSaveData save = GameManager.Instance != null ? GameManager.Instance.CurrentSaveData : null;
+            if (inv == null) return false;
 
-            InventoryContainerType cType = kind == DragSlotKind.StorageVault
+            InventoryContainerType container = kind == DragSlotKind.StorageVault
                 ? InventoryContainerType.StorageVault
                 : InventoryContainerType.Backpack;
 
-            PlayerSaveData save = GameManager.Instance != null ? GameManager.Instance.CurrentSaveData : null;
-            if (!inv.TryTrashOrQuickSellSlot(cType, slotIndex, save, out int goldEarned, out ItemDataSO soldItem, out int qty))
+            if (!inv.TryTrashOrQuickSellSlot(container, slotIndex, save, out int goldEarned, out ItemDataSO soldItem, out int qty))
             {
                 return false;
-            }
-
-            if (cType == InventoryContainerType.Backpack && _selectedBackpackIndex == slotIndex)
-            {
-                _selectedBackpackIndex = -1;
             }
 
             AudioManager.Instance?.PlaySFX(SfxId.Pickup, 0.95f);
@@ -307,19 +278,17 @@ namespace PixelFrontier.UI
         private void RefreshBackpack()
         {
             InventoryManager inv = ResolveInventory();
-            int unlockedTabs = inv != null ? inv.UnlockedBackpackTabs : InventoryManager.InitialUnlockedBackpackTabs;
-            if (_activeBackpackTab >= unlockedTabs) _activeBackpackTab = 0;
-
-            RefreshBackpackTabs(inv, unlockedTabs);
+            if (bagHeaderText != null)
+            {
+                bagHeaderText.text = $"MOCHILA ({InventoryManager.BackpackSize} RANURAS) · FILA 1 (1-5) = HOTBAR";
+            }
 
             int count = backpackButtons != null ? backpackButtons.Length : 0;
-
             for (int i = 0; i < count; i++)
             {
-                int globalIdx = ToGlobalBackpackIndex(i);
-                InventorySlot slot = inv != null ? inv.GetSlot(InventoryContainerType.Backpack, globalIdx) : default;
+                InventorySlot slot = inv != null ? inv.GetSlot(InventoryContainerType.Backpack, i) : default;
                 bool hasItem = !slot.IsEmpty;
-                bool isHotbarRow = _activeBackpackTab == 0 && i < InventoryManager.HotbarSize;
+                bool isHotbarRow = i < InventoryManager.HotbarSize;
 
                 if (backpackIcons != null && i < backpackIcons.Length && backpackIcons[i] != null)
                 {
@@ -330,7 +299,7 @@ namespace PixelFrontier.UI
 
                 if (backpackBorders != null && i < backpackBorders.Length && backpackBorders[i] != null)
                 {
-                    if (globalIdx == _selectedBackpackIndex && hasItem)
+                    if (i == _selectedBackpackIndex && hasItem)
                     {
                         backpackBorders[i].color = ParchmentSelectedTint;
                     }
@@ -342,9 +311,7 @@ namespace PixelFrontier.UI
                     }
                     else
                     {
-                        backpackBorders[i].color = isHotbarRow
-                            ? HotbarRowEmptyBorder
-                            : ParchmentEmptyBorder;
+                        backpackBorders[i].color = isHotbarRow ? HotbarRowEmptyBorder : ParchmentEmptyBorder;
                     }
                 }
 
@@ -358,111 +325,6 @@ namespace PixelFrontier.UI
                     hotbarIndexBadges[i].text = isHotbarRow ? (i + 1).ToString() : string.Empty;
                 }
             }
-        }
-
-        private void RefreshBackpackTabs(InventoryManager inv, int unlockedTabs)
-        {
-            if (bagHeaderText != null)
-            {
-                string hotbarNote = _activeBackpackTab == 0 ? " · FILA 1 (1-5) = HOTBAR" : string.Empty;
-                bagHeaderText.text = $"MOCHILA {_activeBackpackTab + 1}/{InventoryManager.BackpackTabCount} ({unlockedTabs} activas){hotbarNote}";
-            }
-
-            if (backpackTabBackgrounds != null)
-            {
-                for (int t = 0; t < backpackTabBackgrounds.Length; t++)
-                {
-                    bool unlocked = t < unlockedTabs;
-                    bool isActive = t == _activeBackpackTab;
-
-                    if (backpackTabBackgrounds[t] != null)
-                    {
-                        if (isActive && tabActiveSprite != null) backpackTabBackgrounds[t].sprite = tabActiveSprite;
-                        else if (!isActive && tabInactiveSprite != null) backpackTabBackgrounds[t].sprite = tabInactiveSprite;
-
-                        if (tabActiveSprite != null && tabInactiveSprite != null)
-                        {
-                            backpackTabBackgrounds[t].color = unlocked ? (isActive ? ActiveTabTint : InactiveTabTint) : LockedTabTint;
-                        }
-                        else
-                        {
-                            backpackTabBackgrounds[t].color = isActive
-                                ? new Color(0.08f, 0.64f, 0.16f, 1f)
-                                : (unlocked ? new Color(0.80f, 0.42f, 0.10f, 1f) : new Color(0.40f, 0.25f, 0.14f, 0.90f));
-                        }
-                    }
-
-                    if (backpackTabLockIcons != null && t < backpackTabLockIcons.Length && backpackTabLockIcons[t] != null)
-                    {
-                        backpackTabLockIcons[t].enabled = !unlocked;
-                    }
-                }
-            }
-
-            int goldCost = 0;
-            int gemCost = 0;
-            bool canUnlockMore = inv != null && inv.GetNextBackpackTabUnlockCost(out goldCost, out gemCost);
-            if (unlockTabBar != null) unlockTabBar.SetActive(canUnlockMore);
-            if (canUnlockMore)
-            {
-                if (unlockTabGoldLabel != null) unlockTabGoldLabel.text = $"+Pestaña | {goldCost}g";
-                if (unlockTabGemsLabel != null) unlockTabGemsLabel.text = $"+Pestaña | {gemCost}";
-            }
-        }
-
-        public void SelectBackpackTab(int tabIndex)
-        {
-            InventoryManager inv = ResolveInventory();
-            if (inv == null || !inv.IsBackpackTabUnlocked(tabIndex)) return;
-            _activeBackpackTab = tabIndex;
-            RefreshAll();
-        }
-
-        private void HandleBackpackTabClicked(int tabIndex)
-        {
-            InventoryManager inv = ResolveInventory();
-            if (inv == null) return;
-
-            if (inv.IsBackpackTabUnlocked(tabIndex))
-            {
-                _activeBackpackTab = tabIndex;
-                AudioManager.Instance?.PlaySFX(SfxId.Pickup, 0.65f);
-                RefreshAll();
-                return;
-            }
-
-            if (inv.GetNextBackpackTabUnlockCost(out int goldCost, out int gemCost))
-            {
-                ShowStatusMessage($"Pestaña {tabIndex + 1} bloqueada. Desbloquea la siguiente por {goldCost} Oro o {gemCost} Gemas.");
-            }
-        }
-
-        private void HandleUnlockTabWithGold()
-        {
-            InventoryManager inv = ResolveInventory();
-            PlayerSaveData save = GameManager.Instance != null ? GameManager.Instance.CurrentSaveData : null;
-            if (inv == null) return;
-
-            if (inv.TryUnlockNextBackpackTabWithGold(save, out string msg))
-            {
-                _activeBackpackTab = inv.UnlockedBackpackTabs - 1;
-                RefreshAll();
-            }
-            ShowStatusMessage(msg);
-        }
-
-        private void HandleUnlockTabWithGems()
-        {
-            InventoryManager inv = ResolveInventory();
-            PlayerSaveData save = GameManager.Instance != null ? GameManager.Instance.CurrentSaveData : null;
-            if (inv == null) return;
-
-            if (inv.TryUnlockNextBackpackTabWithGems(save, out string msg))
-            {
-                _activeBackpackTab = inv.UnlockedBackpackTabs - 1;
-                RefreshAll();
-            }
-            ShowStatusMessage(msg);
         }
 
         private void RefreshEquipment()
@@ -591,7 +453,7 @@ namespace PixelFrontier.UI
             totalStatsText.text = $"HP: {hp}  |  DEF: {def}{boostTag}  |  ATK: {atk}\nMP: {mp}  |  SPD: {spd:F1}  |  KB: {kb:F1}";
         }
 
-        private void SelectBackpackSlot(int index)
+        public void SelectBackpackSlot(int index)
         {
             _selectedBackpackIndex = index;
             RefreshBackpack();
@@ -610,9 +472,8 @@ namespace PixelFrontier.UI
             {
                 if (selectedItemIcon != null) { selectedItemIcon.enabled = false; selectedItemIcon.sprite = null; }
                 if (selectedItemBorder != null) selectedItemBorder.color = ParchmentEmptyBorder;
-                if (selectedItemText != null) selectedItemText.text = "Arrastra para ordenar, apilar o tirar afuera. Fila 1 (1-5) = Hotbar activa.";
-                if (actionEquipOrUseButton != null) actionEquipOrUseButton.interactable = false;
-                if (actionEquipOrUseLabel != null) actionEquipOrUseLabel.text = "SELECCIONA";
+                if (selectedItemText != null) selectedItemText.text = "Arrastra ítems para ordenar, equipar o soltar afuera. Fila 1 (1-5) = Hotbar activa.";
+                if (actionEquipOrUseButton != null) actionEquipOrUseButton.gameObject.SetActive(false);
                 if (splitStackButton != null) splitStackButton.interactable = false;
                 if (dropItemButton != null) dropItemButton.interactable = false;
                 if (trashSellButton != null) trashSellButton.interactable = false;
@@ -635,26 +496,28 @@ namespace PixelFrontier.UI
             {
                 string hex = UIStylePalette.GetRarityHex(slot.item.rarity);
                 string tierStr = slot.item.toolTier > 0 ? $" · Tier {slot.item.toolTier}" : string.Empty;
+                string mpStr = slot.item.manaCost > 0 ? $" · {slot.item.manaCost} MP" : string.Empty;
                 string deltaPreview = slot.item.IsEquippable
                     ? $"\n<color=#8FF2A6>{FormatStatDeltaPreview(slot.item, eq)}</color>"
                     : string.Empty;
-                selectedItemText.text = $"<b><color=#{hex}>{slot.item.displayName}</color></b> (x{slot.quantity}) · {UIStylePalette.GetRarityName(slot.item.rarity)}{tierStr}{deltaPreview}\n<size=13.5>{slot.item.description}</size>";
+                selectedItemText.text = $"<b><color=#{hex}>{slot.item.displayName}</color></b> (x{slot.quantity}) · {UIStylePalette.GetRarityName(slot.item.rarity)}{tierStr}{mpStr}{deltaPreview}\n<size=13.5>{slot.item.description}</size>";
             }
 
-            bool inHotbarRow = _selectedBackpackIndex < InventoryManager.HotbarSize;
+            // v0.7.2: Show direct action button ONLY for true Equip/Use/Insert/Activate actions — ZERO "A FILA 1" button!
             bool weaponLocked = slot.item.category == ItemCategory.Weapon && eq != null && eq.IsSecondaryWeaponLocked;
             bool hasDirectAction = (slot.item.IsEquippable && !weaponLocked) ||
                                    slot.item.category == ItemCategory.Consumable ||
                                    slot.item.category == ItemCategory.Card ||
-                                   slot.item.category == ItemCategory.Book ||
-                                   !inHotbarRow;
+                                   slot.item.category == ItemCategory.Book;
 
-            if (actionEquipOrUseButton != null) actionEquipOrUseButton.interactable = hasDirectAction;
-            if (actionEquipOrUseLabel != null)
+            if (actionEquipOrUseButton != null)
             {
-                if (weaponLocked)
-                    actionEquipOrUseLabel.text = inHotbarRow ? "EN HOTBAR" : "A FILA 1";
-                else if (slot.item.category == ItemCategory.Weapon)
+                actionEquipOrUseButton.gameObject.SetActive(hasDirectAction);
+                actionEquipOrUseButton.interactable = hasDirectAction;
+            }
+            if (actionEquipOrUseLabel != null && hasDirectAction)
+            {
+                if (slot.item.category == ItemCategory.Weapon)
                     actionEquipOrUseLabel.text = "EQ. SECUND.";
                 else if (slot.item.IsEquippable)
                     actionEquipOrUseLabel.text = "EQUIPAR";
@@ -664,10 +527,6 @@ namespace PixelFrontier.UI
                     actionEquipOrUseLabel.text = "INSERTAR";
                 else if (slot.item.category == ItemCategory.Book)
                     actionEquipOrUseLabel.text = "ACTIVAR";
-                else if (!inHotbarRow)
-                    actionEquipOrUseLabel.text = "A FILA 1";
-                else
-                    actionEquipOrUseLabel.text = "EN HOTBAR";
             }
 
             if (splitStackButton != null) splitStackButton.interactable = slot.quantity > 1;
@@ -734,16 +593,7 @@ namespace PixelFrontier.UI
 
             if (slot.item.category == ItemCategory.Weapon && eq != null && eq.IsSecondaryWeaponLocked)
             {
-                if (_selectedBackpackIndex >= InventoryManager.HotbarSize)
-                {
-                    inv.MoveBackpackToFirstHotbarSlot(_selectedBackpackIndex);
-                    AudioManager.Instance?.PlaySFX(SfxId.Pickup, 0.85f);
-                    ShowStatusMessage("Movida a Hotbar (Fila 1). Arma Secundaria se desbloquea en Profundidades Ígneas.");
-                }
-                else
-                {
-                    ShowStatusMessage("Usa tu arma principal seleccionándola en la Hotbar (Fila 1).");
-                }
+                ShowStatusMessage("Arma Secundaria bloqueada: vence al jefe de Profundidades Ígneas.");
                 return;
             }
 
@@ -798,14 +648,6 @@ namespace PixelFrontier.UI
                     AudioManager.Instance?.PlaySFX(SfxId.Pickup, 0.8f);
                     RefreshAll();
                 }
-                return;
-            }
-
-            if (_selectedBackpackIndex >= InventoryManager.HotbarSize)
-            {
-                inv.MoveBackpackToFirstHotbarSlot(_selectedBackpackIndex);
-                AudioManager.Instance?.PlaySFX(SfxId.Pickup, 0.8f);
-                ShowStatusMessage("Movido a la Fila 1 (Hotbar).");
             }
         }
 

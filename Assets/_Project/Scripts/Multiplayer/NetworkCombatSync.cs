@@ -35,6 +35,8 @@ namespace PixelFrontier.Multiplayer
 
             CoopRuntimeBridge.OnClientRequestEnemyDamage = HandleClientRequestEnemyDamage;
             CoopRuntimeBridge.OnHostBroadcastEnemyDamage = HandleHostBroadcastEnemyDamage;
+            CoopRuntimeBridge.OnCoopBroadcastPlayerProjectile = HandleLocalPlayerProjectileBroadcast;
+            CoopRuntimeBridge.OnCoopBroadcastHealingWave = HandleLocalHealingWaveBroadcast;
         }
 
         public override void OnNetworkDespawn()
@@ -47,6 +49,14 @@ namespace PixelFrontier.Multiplayer
             if (CoopRuntimeBridge.OnHostBroadcastEnemyDamage == HandleHostBroadcastEnemyDamage)
             {
                 CoopRuntimeBridge.OnHostBroadcastEnemyDamage = null;
+            }
+            if (CoopRuntimeBridge.OnCoopBroadcastPlayerProjectile == HandleLocalPlayerProjectileBroadcast)
+            {
+                CoopRuntimeBridge.OnCoopBroadcastPlayerProjectile = null;
+            }
+            if (CoopRuntimeBridge.OnCoopBroadcastHealingWave == HandleLocalHealingWaveBroadcast)
+            {
+                CoopRuntimeBridge.OnCoopBroadcastHealingWave = null;
             }
             base.OnNetworkDespawn();
         }
@@ -91,6 +101,52 @@ namespace PixelFrontier.Multiplayer
         public void NotifyPortalWorldClientRpc(FixedString64Bytes worldId)
         {
             CoopRuntimeBridge.OnClientApplySelectedWorldId?.Invoke(worldId.ToString());
+        }
+
+        private void HandleLocalPlayerProjectileBroadcast(
+            Vector3 origin, Vector2 direction, int projType, float speed, int damage, float knockback, bool inflictsBurn, bool inflictsFreeze, string sceneName)
+        {
+            if (!IsSpawned) return;
+            BroadcastPlayerProjectileServerRpc(origin, direction, (byte)projType, speed, damage, knockback, inflictsBurn, inflictsFreeze, new FixedString64Bytes(sceneName ?? string.Empty));
+        }
+
+        private void HandleLocalHealingWaveBroadcast(Vector3 origin, int healAmount, float radius, string casterName, string sceneName)
+        {
+            if (!IsSpawned) return;
+            string safeName = string.IsNullOrEmpty(casterName) ? "Aliado" : (casterName.Length > 24 ? casterName.Substring(0, 24) : casterName);
+            BroadcastHealingWaveServerRpc(origin, healAmount, radius, new FixedString32Bytes(safeName), new FixedString64Bytes(sceneName ?? string.Empty));
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+        public void BroadcastPlayerProjectileServerRpc(
+            Vector3 origin, Vector2 direction, byte projType, float speed, int damage, float knockback, bool inflictsBurn, bool inflictsFreeze, FixedString64Bytes sceneName, RpcParams rpcParams = default)
+        {
+            BroadcastPlayerProjectileClientRpc(rpcParams.Receive.SenderClientId, origin, direction, projType, speed, damage, knockback, inflictsBurn, inflictsFreeze, sceneName);
+        }
+
+        [Rpc(SendTo.Everyone)]
+        public void BroadcastPlayerProjectileClientRpc(
+            ulong senderClientId, Vector3 origin, Vector2 direction, byte projType, float speed, int damage, float knockback, bool inflictsBurn, bool inflictsFreeze, FixedString64Bytes sceneName)
+        {
+            if (NetworkManager.Singleton != null && NetworkManager.Singleton.LocalClientId == senderClientId) return;
+            if (!string.Equals(sceneName.ToString(), SceneManager.GetActiveScene().name, System.StringComparison.Ordinal)) return;
+            CoopRuntimeBridge.OnApplyNetworkPlayerProjectile?.Invoke(origin, direction, projType, speed, damage, knockback, inflictsBurn, inflictsFreeze, sceneName.ToString());
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+        public void BroadcastHealingWaveServerRpc(
+            Vector3 origin, int healAmount, float radius, FixedString32Bytes casterName, FixedString64Bytes sceneName, RpcParams rpcParams = default)
+        {
+            BroadcastHealingWaveClientRpc(rpcParams.Receive.SenderClientId, origin, healAmount, radius, casterName, sceneName);
+        }
+
+        [Rpc(SendTo.Everyone)]
+        public void BroadcastHealingWaveClientRpc(
+            ulong senderClientId, Vector3 origin, int healAmount, float radius, FixedString32Bytes casterName, FixedString64Bytes sceneName)
+        {
+            if (NetworkManager.Singleton != null && NetworkManager.Singleton.LocalClientId == senderClientId) return;
+            if (!string.Equals(sceneName.ToString(), SceneManager.GetActiveScene().name, System.StringComparison.Ordinal)) return;
+            CoopRuntimeBridge.OnApplyNetworkHealingWave?.Invoke(origin, healAmount, radius, casterName.ToString(), sceneName.ToString());
         }
     }
 }

@@ -3,6 +3,7 @@ using PixelFrontier.Combat;
 using PixelFrontier.Core;
 using PixelFrontier.Inventory;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace PixelFrontier.Player
 {
@@ -19,7 +20,9 @@ namespace PixelFrontier.Player
     [RequireComponent(typeof(PlayerController))]
     public sealed class PlayerCombat : MonoBehaviour
     {
-        [Header("Attack Settings (v0.7.1: No Stamina, 100% Hotbar-driven)")]
+        public const float HealingStaffCoopRadius = 6.5f;
+
+        [Header("Attack Settings (v0.7.2: No Stamina, 100% Hotbar-driven)")]
         [SerializeField] private float attackSpeed = 2.2f;
         [SerializeField] private float skillMultiplier = 1.0f;
         [SerializeField] private float knockbackForce = 4.5f;
@@ -30,10 +33,27 @@ namespace PixelFrontier.Player
         [SerializeField] private Vector2 attackBoxSize = new(1.65f, 1.40f);
         [SerializeField] private LayerMask targetLayers;
 
-        [Header("Visuals & Hand Equipment")]
+        [Header("Visuals, Multi-Frame Slash & Hand Equipment (v0.7.2)")]
         [SerializeField] private SpriteRenderer slashVisual;
-        [SerializeField] private float slashVisualDuration = 0.14f;
+        [SerializeField] private Sprite[] slashFrames;
+        [SerializeField] private float slashVisualDuration = 0.18f;
         [SerializeField] private SpriteRenderer heldItemRenderer;
+
+        [Header("Projectile & Healing Aura Sprites (v0.7.2)")]
+        [SerializeField] private Sprite arrowProjectileSprite;
+        [SerializeField] private Sprite arcaneOrbSprite;
+        [SerializeField] private Sprite fireballSprite;
+        [SerializeField] private Sprite frostShardSprite;
+        [SerializeField] private Sprite healingWaveSprite;
+
+        private enum SwingAnimStyle
+        {
+            None = 0,
+            SwordArc = 1,
+            ToolChop = 2,
+            BowRecoil = 3,
+            StaffCast = 4
+        }
 
         private PlayerStats _stats;
         private PlayerController _controller;
@@ -42,7 +62,8 @@ namespace PixelFrontier.Player
         private float _cooldownTimer;
         private float _slashTimer;
         private float _swingAnimTimer;
-        private float _swingAnimDuration = 0.18f;
+        private float _swingAnimDuration = 0.20f;
+        private SwingAnimStyle _swingStyle = SwingAnimStyle.None;
         private float _emptyFeedbackCooldown;
 
         private readonly Collider2D[] _hitBuffer = new Collider2D[16];
@@ -56,6 +77,9 @@ namespace PixelFrontier.Player
         public bool IsAutoAttackEnabled { get; private set; }
         public float LastAttackTimestamp { get; private set; } = -10f;
         public HotbarActionKind LastActionKind { get; private set; } = HotbarActionKind.None;
+        public WeaponAttackType LastWeaponAttackType { get; private set; } = WeaponAttackType.Melee;
+        public PlayerProjectile LastFiredProjectile { get; private set; }
+        public int LastHealedAmount { get; private set; }
 
         private InventoryManager ResolveInventory() => _overrideInventory != null ? _overrideInventory : InventoryManager.Instance;
 
@@ -128,11 +152,22 @@ namespace PixelFrontier.Player
             _controller = GetComponent<PlayerController>();
             _statusHandler = GetComponent<StatusEffectHandler>();
 
+            RegisterProjectileVisuals();
+
             if (slashVisual != null)
             {
                 slashVisual.enabled = false;
             }
             EnsureHeldItemRenderer();
+        }
+
+        private void RegisterProjectileVisuals()
+        {
+            if (arrowProjectileSprite != null) PlayerProjectile.RegisterSprite(ProjectileVisualType.Arrow, arrowProjectileSprite);
+            if (arcaneOrbSprite != null) PlayerProjectile.RegisterSprite(ProjectileVisualType.ArcaneOrb, arcaneOrbSprite);
+            if (fireballSprite != null) PlayerProjectile.RegisterSprite(ProjectileVisualType.Fireball, fireballSprite);
+            if (frostShardSprite != null) PlayerProjectile.RegisterSprite(ProjectileVisualType.FrostShard, frostShardSprite);
+            if (healingWaveSprite != null) HealingWaveVfx.RegisterRingSprite(healingWaveSprite);
         }
 
         private void Start()
@@ -145,16 +180,61 @@ namespace PixelFrontier.Player
         private void OnEnable()
         {
             EventBus.Subscribe<InventoryChangedEvent>(HandleInventoryChanged);
+            CoopRuntimeBridge.OnApplyNetworkPlayerProjectile += HandleNetworkPlayerProjectile;
+            CoopRuntimeBridge.OnApplyNetworkHealingWave += HandleNetworkHealingWave;
         }
 
         private void OnDisable()
         {
             EventBus.Unsubscribe<InventoryChangedEvent>(HandleInventoryChanged);
+            CoopRuntimeBridge.OnApplyNetworkPlayerProjectile -= HandleNetworkPlayerProjectile;
+            CoopRuntimeBridge.OnApplyNetworkHealingWave -= HandleNetworkHealingWave;
         }
 
         private void HandleInventoryChanged(InventoryChangedEvent evt)
         {
             RefreshHeldItemVisual();
+        }
+
+        private void HandleNetworkPlayerProjectile(
+            Vector3 origin, Vector2 direction, int projType, float speed, int damage, float knockback, bool inflictsBurn, bool inflictsFreeze, string sceneName)
+        {
+            if (!string.Equals(sceneName, SceneManager.GetActiveScene().name, System.StringComparison.Ordinal)) return;
+            PlayerProjectile.SpawnPooled(
+                origin,
+                direction,
+                speed,
+                damage,
+                knockback,
+                (ProjectileVisualType)projType,
+                targetLayers,
+                null,
+                inflictsBurn,
+                inflictsFreeze,
+                visualOnly: true);
+        }
+
+        private void HandleNetworkHealingWave(Vector3 origin, int healAmount, float radius, string casterName, string sceneName)
+        {
+            if (!string.Equals(sceneName, SceneManager.GetActiveScene().name, System.StringComparison.Ordinal)) return;
+            HealingWaveVfx.Spawn(origin, radius * 0.72f);
+
+            if (_stats == null || !_stats.IsAlive || healAmount <= 0) return;
+            float distSqr = ((Vector2)transform.position - (Vector2)origin).sqrMagnitude;
+            if (distSqr <= radius * radius)
+            {
+                int hpBefore = _stats.CurrentHP;
+                _stats.Heal(healAmount);
+                int healed = _stats.CurrentHP - hpBefore;
+                if (healed > 0)
+                {
+                    AudioManager.Instance?.PlaySFX(SfxId.Pickup, 0.85f);
+                    EventBus.Publish(new FloatingWorldNoticeEvent(
+                        transform.position + new Vector3(0f, 1.65f, 0f),
+                        $"+{healed} HP ({casterName})",
+                        new Color(0.42f, 1f, 0.60f, 1f)));
+                }
+            }
         }
 
         private void EnsureHeldItemRenderer()
@@ -169,8 +249,8 @@ namespace PixelFrontier.Player
 
             var go = new GameObject("HeldItemVisual");
             go.transform.SetParent(transform, false);
-            go.transform.localPosition = new Vector3(0.42f, 0.56f, 0f);
-            go.transform.localScale = new Vector3(0.85f, 0.85f, 1f);
+            go.transform.localPosition = new Vector3(0.36f, 0.62f, 0f);
+            go.transform.localScale = new Vector3(0.92f, 0.92f, 1f);
             heldItemRenderer = go.AddComponent<SpriteRenderer>();
             heldItemRenderer.sortingOrder = 14;
             heldItemRenderer.enabled = false;
@@ -200,25 +280,72 @@ namespace PixelFrontier.Player
             int facing = _controller != null ? _controller.FacingDirection : 1;
             heldItemRenderer.flipX = facing < 0;
 
-            float baseX = facing * 0.42f;
-            float baseY = 0.58f;
-            float zRot = 0f;
+            float baseX = facing * 0.36f;
+            float baseY = 0.62f;
+            float zRot = facing >= 0 ? 10f : -10f;
+            Vector3 scale = new(0.92f, 0.92f, 1f);
 
             if (_swingAnimTimer > 0f && _swingAnimDuration > 0f)
             {
                 float progress = 1f - Mathf.Clamp01(_swingAnimTimer / _swingAnimDuration);
-                float arc = Mathf.Lerp(52f, -88f, progress);
-                zRot = facing >= 0 ? arc : -arc;
-                baseX = facing * (0.48f + Mathf.Sin(progress * Mathf.PI) * 0.24f);
-                baseY = 0.62f + Mathf.Sin(progress * Mathf.PI) * 0.14f;
+
+                switch (_swingStyle)
+                {
+                    case SwingAnimStyle.SwordArc:
+                    {
+                        // Fluid SNES sword arc: -65° (cocked back/high) sweeping smoothly through to +115° follow-through!
+                        float eased = progress < 0.2f
+                            ? Mathf.Lerp(0f, 0.1f, progress / 0.2f)
+                            : Mathf.Lerp(0.1f, 1f, Mathf.Sin(((progress - 0.2f) / 0.8f) * Mathf.PI * 0.5f));
+                        float angle = Mathf.Lerp(65f, -115f, eased);
+                        zRot = facing >= 0 ? angle : -angle;
+                        float rad = (90f - Mathf.Lerp(-65f, 115f, eased)) * Mathf.Deg2Rad;
+                        baseX = facing * (0.28f + Mathf.Cos(rad) * 0.38f);
+                        baseY = 0.64f + Mathf.Sin(rad) * 0.32f;
+                        break;
+                    }
+                    case SwingAnimStyle.ToolChop:
+                    {
+                        // Heavy overhead mining/chopping impact strike
+                        float eased = Mathf.Pow(progress, 0.65f);
+                        float angle = Mathf.Lerp(82f, -72f, eased);
+                        zRot = facing >= 0 ? angle : -angle;
+                        baseX = facing * (0.34f + Mathf.Sin(eased * Mathf.PI) * 0.30f);
+                        baseY = 0.72f + Mathf.Cos(eased * Mathf.PI) * 0.24f;
+                        break;
+                    }
+                    case SwingAnimStyle.BowRecoil:
+                    {
+                        // Draw stretch & snap recoil on release
+                        float kick = Mathf.Sin(progress * Mathf.PI);
+                        baseX = facing * (0.44f - kick * 0.16f);
+                        baseY = 0.68f + kick * 0.04f;
+                        zRot = facing >= 0 ? (kick * 14f) : (-kick * 14f);
+                        scale = new Vector3(0.92f + kick * 0.14f, 0.92f - kick * 0.08f, 1f);
+                        break;
+                    }
+                    case SwingAnimStyle.StaffCast:
+                    {
+                        // Lift staff high with luminous tip surge
+                        float lift = Mathf.Sin(progress * Mathf.PI);
+                        baseX = facing * (0.44f + lift * 0.14f);
+                        baseY = 0.70f + lift * 0.24f;
+                        zRot = facing >= 0 ? Mathf.Lerp(8f, -26f, lift) : Mathf.Lerp(-8f, 26f, lift);
+                        scale = Vector3.one * (0.92f + lift * 0.12f);
+                        break;
+                    }
+                }
             }
             else
             {
-                zRot = facing >= 0 ? 12f : -12f;
+                // Subtle idle hand breathing bob
+                float bob = Mathf.Sin(Time.time * 3.4f) * 0.025f;
+                baseY += bob;
             }
 
             heldItemRenderer.transform.localPosition = new Vector3(baseX, baseY, 0f);
             heldItemRenderer.transform.localRotation = Quaternion.Euler(0f, 0f, zRot);
+            heldItemRenderer.transform.localScale = scale;
         }
 
         private void Update()
@@ -231,9 +358,15 @@ namespace PixelFrontier.Player
             if (_slashTimer > 0f)
             {
                 _slashTimer -= dt;
-                if (_slashTimer <= 0f && slashVisual != null)
+                if (_slashTimer <= 0f)
                 {
-                    slashVisual.enabled = false;
+                    if (slashVisual != null) slashVisual.enabled = false;
+                }
+                else if (slashVisual != null && slashFrames != null && slashFrames.Length > 0)
+                {
+                    float norm = 1f - Mathf.Clamp01(_slashTimer / Mathf.Max(0.01f, slashVisualDuration));
+                    int frameIdx = Mathf.Clamp(Mathf.FloorToInt(norm * slashFrames.Length), 0, slashFrames.Length - 1);
+                    if (slashFrames[frameIdx] != null) slashVisual.sprite = slashFrames[frameIdx];
                 }
             }
 
@@ -256,8 +389,13 @@ namespace PixelFrontier.Player
             }
             else if (IsAutoAttackEnabled)
             {
-                HotbarActionKind kind = ClassifyHotbarItem(GetActivePrimaryHandItem());
-                if ((kind == HotbarActionKind.Weapon || kind == HotbarActionKind.Tool) && HasLivingTargetInRange())
+                ItemDataSO handItem = GetActivePrimaryHandItem();
+                HotbarActionKind kind = ClassifyHotbarItem(handItem);
+                if (kind == HotbarActionKind.Weapon && handItem != null && handItem.weaponAttackType == WeaponAttackType.HealingStaff)
+                {
+                    return; // Never spam healing staff MP automatically
+                }
+                if ((kind == HotbarActionKind.Weapon || kind == HotbarActionKind.Tool) && HasLivingTargetInRange(handItem))
                 {
                     TryPerformAttack();
                 }
@@ -348,22 +486,177 @@ namespace PixelFrontier.Player
                 return false;
             }
 
-            // 4. Weapon or Tool (Pickaxe / Axe) -> Perform swing & hitbox!
+            int facing = _controller != null ? _controller.FacingDirection : 1;
+
+            // 4. Ranged Bow, Magic Staff & Healing Staff (v0.7.2)
+            if (actionKind == HotbarActionKind.Weapon && handItem != null && handItem.weaponAttackType != WeaponAttackType.Melee)
+            {
+                if (handItem.weaponAttackType == WeaponAttackType.HealingStaff)
+                {
+                    return PerformHealingStaffCast(handItem, facing);
+                }
+                return PerformRangedOrMagicAttack(handItem, facing);
+            }
+
+            // 5. Melee Weapon or Tool (Pickaxe / Axe) -> Perform swing & hitbox!
             LastActionKind = actionKind;
+            LastWeaponAttackType = WeaponAttackType.Melee;
             _cooldownTimer = AttackCooldown;
             LastAttackTimestamp = Time.time;
-            _swingAnimDuration = Mathf.Clamp(AttackCooldown * 0.55f, 0.14f, 0.24f);
+            _swingStyle = actionKind == HotbarActionKind.Tool ? SwingAnimStyle.ToolChop : SwingAnimStyle.SwordArc;
+            _swingAnimDuration = Mathf.Clamp(AttackCooldown * 0.58f, 0.16f, 0.25f);
             _swingAnimTimer = _swingAnimDuration;
 
-            int facing = _controller != null ? _controller.FacingDirection : 1;
             ShowSlashVisual(facing, handItem, actionKind);
             ExecuteHitbox(facing, handItem, actionKind);
             return true;
         }
 
-        private bool HasLivingTargetInRange()
+        private bool PerformRangedOrMagicAttack(ItemDataSO handItem, int facing)
+        {
+            bool isMagic = handItem.weaponAttackType == WeaponAttackType.MagicStaff;
+            int mpCost = Mathf.Max(0, handItem.manaCost);
+            if (mpCost > 0 && !_stats.TrySpendMana(mpCost))
+            {
+                if (_emptyFeedbackCooldown <= 0f)
+                {
+                    _emptyFeedbackCooldown = 1.1f;
+                    EventBus.Publish(new FloatingWorldNoticeEvent(
+                        transform.position + new Vector3(0f, 1.6f, 0f),
+                        $"MP insuficiente ({mpCost} MP)",
+                        new Color(0.45f, 0.78f, 1f, 1f)));
+                }
+                return false;
+            }
+
+            LastActionKind = HotbarActionKind.Weapon;
+            LastWeaponAttackType = handItem.weaponAttackType;
+            _cooldownTimer = AttackCooldown;
+            LastAttackTimestamp = Time.time;
+            _swingStyle = isMagic ? SwingAnimStyle.StaffCast : SwingAnimStyle.BowRecoil;
+            _swingAnimDuration = Mathf.Clamp(AttackCooldown * 0.52f, 0.15f, 0.24f);
+            _swingAnimTimer = _swingAnimDuration;
+
+            Vector3 spawnOrigin = transform.position + new Vector3(facing * 0.68f, 0.74f, 0f);
+            Vector2 shootDir = new(facing, isMagic ? 0f : 0.06f);
+            float speed = handItem.projectileSpeed > 0.5f ? handItem.projectileSpeed : (isMagic ? 11.5f : 15.5f);
+            ProjectileVisualType pType = handItem.projectileType != ProjectileVisualType.None
+                ? handItem.projectileType
+                : (isMagic ? ProjectileVisualType.ArcaneOrb : ProjectileVisualType.Arrow);
+            int rawAtk = ComputeHitDamageForTarget(handItem, HotbarActionKind.Weapon, DamageTargetType.Enemy);
+
+            LastFiredProjectile = PlayerProjectile.SpawnPooled(
+                spawnOrigin,
+                shootDir,
+                speed,
+                rawAtk,
+                EffectiveKnockback,
+                pType,
+                targetLayers,
+                gameObject,
+                handItem.inflictsBurn,
+                handItem.inflictsFreeze,
+                visualOnly: false);
+
+            // Muzzle / Staff Tip luminous flash
+            PlayerProjectile.GetBurstColors(pType, out Color c1, out Color c2);
+            PixelBurstVfx.Spawn(spawnOrigin, c1, c2, isMagic ? 8 : 4, isMagic ? 3.2f : 2.2f, 1f, 0.24f, isMagic ? 0.46f : 0.34f);
+            AudioManager.Instance?.PlaySFX(isMagic ? SfxId.ComboSuccess : SfxId.Hit, isMagic ? 0.85f : 0.72f);
+
+            if (CoopRuntimeBridge.IsCoopSessionActive)
+            {
+                CoopRuntimeBridge.OnCoopBroadcastPlayerProjectile?.Invoke(
+                    spawnOrigin,
+                    shootDir,
+                    (int)pType,
+                    speed,
+                    rawAtk,
+                    EffectiveKnockback,
+                    handItem.inflictsBurn,
+                    handItem.inflictsFreeze,
+                    SceneManager.GetActiveScene().name);
+            }
+
+            return true;
+        }
+
+        private bool PerformHealingStaffCast(ItemDataSO handItem, int facing)
+        {
+            int mpCost = Mathf.Max(0, handItem.manaCost);
+            if (mpCost > 0 && !_stats.TrySpendMana(mpCost))
+            {
+                if (_emptyFeedbackCooldown <= 0f)
+                {
+                    _emptyFeedbackCooldown = 1.1f;
+                    EventBus.Publish(new FloatingWorldNoticeEvent(
+                        transform.position + new Vector3(0f, 1.6f, 0f),
+                        $"MP insuficiente ({mpCost} MP)",
+                        new Color(0.45f, 0.78f, 1f, 1f)));
+                }
+                return false;
+            }
+
+            LastActionKind = HotbarActionKind.Weapon;
+            LastWeaponAttackType = WeaponAttackType.HealingStaff;
+            _cooldownTimer = Mathf.Max(0.65f, AttackCooldown);
+            LastAttackTimestamp = Time.time;
+            _swingStyle = SwingAnimStyle.StaffCast;
+            _swingAnimDuration = 0.26f;
+            _swingAnimTimer = _swingAnimDuration;
+
+            int healVal = Mathf.Max(15, handItem.healAmount);
+            int hpBefore = _stats.CurrentHP;
+            _stats.Heal(healVal);
+            LastHealedAmount = _stats.CurrentHP - hpBefore;
+
+            HealingWaveVfx.Spawn(transform.position, HealingStaffCoopRadius * 0.72f);
+            AudioManager.Instance?.PlaySFX(SfxId.ComboSuccess, 0.92f);
+
+            string notice = LastHealedAmount > 0 ? $"+{LastHealedAmount} HP (Aura Curativa)" : "Aura Curativa";
+            EventBus.Publish(new FloatingWorldNoticeEvent(
+                transform.position + new Vector3(0f, 1.65f, 0f),
+                notice,
+                new Color(0.42f, 1f, 0.58f, 1f)));
+
+            if (CoopRuntimeBridge.IsCoopSessionActive)
+            {
+                string casterName = GameManager.Instance?.CurrentSaveData != null && !string.IsNullOrWhiteSpace(GameManager.Instance.CurrentSaveData.heroName)
+                    ? GameManager.Instance.CurrentSaveData.heroName
+                    : "Sanador";
+                CoopRuntimeBridge.OnCoopBroadcastHealingWave?.Invoke(
+                    transform.position,
+                    healVal,
+                    HealingStaffCoopRadius,
+                    casterName,
+                    SceneManager.GetActiveScene().name);
+            }
+
+            return true;
+        }
+
+        private bool HasLivingTargetInRange(ItemDataSO handItem)
         {
             int facing = _controller != null ? _controller.FacingDirection : 1;
+            bool isRanged = handItem != null && handItem.category == ItemCategory.Weapon &&
+                            (handItem.weaponAttackType == WeaponAttackType.RangedBow || handItem.weaponAttackType == WeaponAttackType.MagicStaff);
+            if (isRanged)
+            {
+                Vector2 boxOrigin = (Vector2)transform.position + new Vector2(facing * 4.5f, attackOffsetY);
+                ContactFilter2D filter = default;
+                filter.useLayerMask = targetLayers.value != 0;
+                filter.layerMask = targetLayers;
+                filter.useTriggers = true;
+                int count = Physics2D.OverlapBox(boxOrigin, new Vector2(9.0f, 2.2f), 0f, filter, _hitBuffer);
+                for (int i = 0; i < count; i++)
+                {
+                    Collider2D col = _hitBuffer[i];
+                    if (col == null) continue;
+                    IDamageable d = col.GetComponentInParent<IDamageable>();
+                    if (d != null && d.IsAlive && d.TargetType == DamageTargetType.Enemy) return true;
+                }
+                return false;
+            }
+
             int hitCount = QueryHitbox(facing);
             for (int i = 0; i < hitCount; i++)
             {
@@ -384,7 +677,6 @@ namespace PixelFrontier.Player
 
             if (actionKind == HotbarActionKind.Weapon)
             {
-                // Exact active Hotbar weapon ATK + PlayerStats.Attack (which includes base + Secondary Weapon bonus + cards + rings + pet + Weakness debuff)
                 return Mathf.Max(1, _stats.Attack + Mathf.Max(0, handItem.bonusATK));
             }
 
@@ -394,7 +686,6 @@ namespace PixelFrontier.Player
                 {
                     return Mathf.Max(4, _stats.Attack + Mathf.Max(0, handItem.bonusATK));
                 }
-                // Minimal tool damage against enemies (PSG2 style: tools harvest nodes, weapons fight monsters!)
                 int toolRaw = Mathf.Max(2, Mathf.RoundToInt(Mathf.Max(4, handItem.bonusATK) * 0.5f));
                 return toolRaw;
             }
@@ -451,12 +742,10 @@ namespace PixelFrontier.Player
             {
                 if (handItem != null && handItem.toolType == ToolType.Pickaxe)
                 {
-                    // Metallic yellow-white pickaxe sparks
                     PixelBurstVfx.Spawn(hitPos, new Color(1f, 0.92f, 0.42f, 1f), Color.white, 9, 4.8f, 11f, 0.30f, 0.48f);
                 }
                 else
                 {
-                    // Warm wooden splinter chips
                     PixelBurstVfx.Spawn(hitPos, new Color(0.76f, 0.48f, 0.22f, 1f), new Color(0.54f, 0.32f, 0.14f, 1f), 9, 4.0f, 12f, 0.34f, 0.56f);
                 }
                 return;
@@ -498,12 +787,16 @@ namespace PixelFrontier.Player
 
             Transform slashTransform = slashVisual.transform;
             slashTransform.localPosition = new Vector3(facing * attackRangeOffsetX, attackOffsetY, 0f);
-            float scale = actionKind == HotbarActionKind.Weapon ? 1.18f : 0.82f;
+            float scale = actionKind == HotbarActionKind.Weapon ? 1.28f : 0.88f;
             slashTransform.localScale = new Vector3(scale, scale, 1f);
             slashVisual.color = actionKind == HotbarActionKind.Weapon
                 ? ResolveWeaponSlashColor(handItem)
                 : new Color(0.92f, 0.96f, 1f, 0.65f);
             slashVisual.flipX = facing < 0;
+            if (slashFrames != null && slashFrames.Length > 0 && slashFrames[0] != null)
+            {
+                slashVisual.sprite = slashFrames[0];
+            }
             slashVisual.enabled = true;
             _slashTimer = slashVisualDuration;
         }

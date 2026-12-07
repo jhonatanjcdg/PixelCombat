@@ -62,6 +62,23 @@ namespace PixelFrontier.Combat
         private EnemyVisualAnimator _visualAnimator;
         private bool _isCoopClientPuppet;
         private bool _isDeadProcessed;
+        private float _burnTimer;
+        private float _burnTickTimer;
+        private float _freezeTimer;
+
+        public void ApplyElementalStatus(bool burn, bool freeze, float duration = 3.5f)
+        {
+            if (!IsAlive) return;
+            if (burn)
+            {
+                _burnTimer = Mathf.Max(_burnTimer, duration);
+                if (_burnTickTimer <= 0f) _burnTickTimer = 0.9f;
+            }
+            if (freeze)
+            {
+                _freezeTimer = Mathf.Max(_freezeTimer, duration);
+            }
+        }
 
         public bool IsEnraged => EffectiveMaxHP > 0 && ((float)_currentHP / EffectiveMaxHP) <= enrageHpThreshold;
 
@@ -163,6 +180,23 @@ namespace PixelFrontier.Combat
                 }
             }
 
+            if (_freezeTimer > 0f) _freezeTimer -= dt;
+            if (_burnTimer > 0f && IsAlive)
+            {
+                _burnTimer -= dt;
+                _burnTickTimer -= dt;
+                if (_burnTickTimer <= 0f)
+                {
+                    _burnTickTimer = 1.0f;
+                    int burnDmg = Mathf.Max(6, Mathf.RoundToInt(EffectiveMaxHP * 0.03f));
+                    _currentHP = Mathf.Max(0, _currentHP - burnDmg);
+                    healthBar?.SetHealth(_currentHP, EffectiveMaxHP);
+                    EventBus.Publish(new BossHealthChangedEvent(_currentHP > 0, bossName, _currentHP, EffectiveMaxHP));
+                    EventBus.Publish(new DamageDealtEvent(HitPopupPosition, burnDmg, false, false));
+                    PixelBurstVfx.Spawn(HitPopupPosition, new Color(1f, 0.48f, 0.12f, 1f), new Color(1f, 0.88f, 0.25f, 1f), 6, 2.8f, -1.2f, 0.30f, 0.46f);
+                }
+            }
+
             if (_dashActiveTimer > 0f)
             {
                 _dashActiveTimer -= dt;
@@ -232,7 +266,7 @@ namespace PixelFrontier.Combat
             float absDx = Mathf.Abs(dx);
             if (spriteRenderer != null && absDx > 0.05f) spriteRenderer.flipX = dx < 0f;
 
-            float effSpeed = IsEnraged ? moveSpeed * 1.28f : moveSpeed;
+            float effSpeed = (IsEnraged ? moveSpeed * 1.28f : moveSpeed) * (_freezeTimer > 0f ? 0.55f : 1f);
 
             if (_cooldownTimer <= 0f)
             {

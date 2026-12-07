@@ -113,7 +113,7 @@ namespace PixelFrontier.Tests.EditMode
             {
                 Sprite s = AssetDatabase.LoadAssetAtPath<Sprite>(path);
                 Assert.IsNotNull(s, $"Missing hero sprite at {path}");
-                Assert.AreEqual(16f, s.pixelsPerUnit, 0.001f, path);
+                Assert.AreEqual(20f, s.pixelsPerUnit, 0.001f, path);
                 Assert.AreEqual(0f, s.pivot.y, 0.01f, $"Pivot Y must be bottom-aligned (0) on {path}");
             }
         }

@@ -137,8 +137,9 @@ namespace PixelFrontier.Core
         public bool secretChestOpened;
 
         public List<InventorySlotSaveData> storageVault = new();
-        public int unlockedStorageSlots = 24;
-        public int unlockedBackpackTabs = 2; // v0.7.1: 6 backpack tabs total (2 unlocked initially, 4 unlockable with Gold/Gems)
+        public int unlockedStorageSlots = 50;
+        public int unlockedStorageTabs = 2; // v0.7.2: 6 shared Storage Chest tabs (2 unlocked initially, 4 unlockable with Gold/Gems)
+        public int unlockedBackpackTabs = 2; // Legacy v0.7.1 field kept for seamless save migration into Storage tabs
         public List<SmeltingJobSaveData> smeltingQueue = new();
         public long lastSmeltUtcUnixMs;
         public List<string> discoveredRecipeIds = new();
@@ -177,7 +178,8 @@ namespace PixelFrontier.Core
                 inventory = new List<InventorySlotSaveData>(),
                 hotbar = new List<InventorySlotSaveData>(),
                 storageVault = new List<InventorySlotSaveData>(),
-                unlockedStorageSlots = 24,
+                unlockedStorageSlots = 50,
+                unlockedStorageTabs = 2,
                 unlockedBackpackTabs = 2,
                 equippedItems = new List<EquippedSlotSaveData>(),
                 smeltingQueue = new List<SmeltingJobSaveData>(),

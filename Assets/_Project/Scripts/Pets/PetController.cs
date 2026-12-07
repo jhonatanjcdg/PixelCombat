@@ -7,8 +7,11 @@ using UnityEngine;
 namespace PixelFrontier.Pets
 {
     /// <summary>
-    /// Active companion pet behavior: follows the player, auto-attacks nearby enemies,
-    /// applies passive bonuses, and earns XP to evolve at level 10 (GDD §6.4).
+    /// Active companion pet behavior (v0.7.2):
+    /// - Ground pets (Slime Bebé, Lobo Ártico): follow on the floor with gravity, slime hop/wolf stride,
+    ///   and leap onto elevated platforms to stay with the hero.
+    /// - Flying pets (Murciélago, Elemental Ígneo): glide in the air with wing-flap / ember sparkles.
+    /// - Proportional visualScale applied in both Solo & Co-op.
     /// </summary>
     public sealed class PetController : MonoBehaviour
     {
@@ -17,11 +20,26 @@ namespace PixelFrontier.Pets
         [SerializeField] private PlayerController playerController;
         [SerializeField] private SpriteRenderer spriteRenderer;
         [SerializeField] private LayerMask enemyLayer;
-        [SerializeField] private Vector2 followOffset = new(-1.35f, 0.95f);
+        [SerializeField] private Vector2 flyingFollowOffset = new(-1.25f, 1.18f);
+        [SerializeField] private float groundFollowDistanceX = 1.25f;
+        [SerializeField] private float groundGravity = 26f;
+        [SerializeField] private float groundJumpVelocity = 11.2f;
+        [SerializeField] private float defaultFloorY = 0f;
 
         private PetHatchery _overrideHatchery;
         private float _attackTimer;
+        private float _animTimer;
+        private float _verticalVelocity;
+        private float _hopCooldown;
+        private float _emberTimer;
+        private bool _isGrounded = true;
+        private float _baseScale = 0.65f;
+        private PetMovementMode _currentMode = PetMovementMode.Ground;
         private readonly Collider2D[] _scanBuffer = new Collider2D[12];
+
+        public PetMovementMode CurrentMovementMode => _currentMode;
+        public float CurrentVisualScale => _baseScale;
+        public bool IsGroundedPet => _currentMode == PetMovementMode.Ground;
 
         private PetHatchery ActiveHatchery => _overrideHatchery != null ? _overrideHatchery : PetHatchery.Instance;
 
@@ -48,6 +66,7 @@ namespace PixelFrontier.Pets
         private void Start()
         {
             RefreshVisualAndPassive();
+            SnapNearPlayer();
         }
 
         private void Update()
@@ -66,7 +85,7 @@ namespace PixelFrontier.Pets
 
             if (_attackTimer > 0f) _attackTimer -= dt;
 
-            FollowPlayer(data.followSpeed, dt);
+            StepFollow(data, state, dt);
             TryAutoAttack(data, state);
         }
 
@@ -77,6 +96,17 @@ namespace PixelFrontier.Pets
             playerController = player != null ? player.GetComponent<PlayerController>() : null;
             _overrideHatchery = hatchery;
             RefreshVisualAndPassive();
+            SnapNearPlayer();
+        }
+
+        public void StepFollowForTests(float dt)
+        {
+            PetHatchery hatchery = ActiveHatchery;
+            if (hatchery == null) return;
+            PetDataSO data = hatchery.GetActivePetData();
+            OwnedPetState state = hatchery.GetActivePetState();
+            if (data == null || state == null) return;
+            StepFollow(data, state, dt);
         }
 
         public void RefreshVisualAndPassive()
@@ -92,17 +122,35 @@ namespace PixelFrontier.Pets
                 return;
             }
 
+            _currentMode = data.movementMode;
+            _baseScale = data.GetEffectiveScale(state.Level);
+
             if (spriteRenderer != null)
             {
                 spriteRenderer.enabled = true;
-                Sprite s = data.GetSpriteForLevel(state.Level);
+                Sprite s = data.GetSpriteForLevel(state.Level, false);
                 if (s != null) spriteRenderer.sprite = s;
-                transform.localScale = data.IsEvolved(state.Level)
-                    ? new Vector3(1.25f, 1.25f, 1f)
-                    : Vector3.one;
+                transform.localScale = new Vector3(_baseScale, _baseScale, 1f);
             }
 
             ApplyPassiveBonus(data, state.Level);
+        }
+
+        private void SnapNearPlayer()
+        {
+            if (playerTransform == null) return;
+            int facing = playerController != null ? playerController.FacingDirection : 1;
+            if (_currentMode == PetMovementMode.Flying)
+            {
+                transform.position = playerTransform.position + new Vector3(flyingFollowOffset.x * facing, flyingFollowOffset.y, 0f);
+            }
+            else
+            {
+                float floorY = SampleGroundSurfaceY(playerTransform.position.x - (groundFollowDistanceX * facing), playerTransform.position.y + 0.8f);
+                transform.position = new Vector3(playerTransform.position.x - (groundFollowDistanceX * facing), floorY, 0f);
+                _verticalVelocity = 0f;
+                _isGrounded = true;
+            }
         }
 
         public bool AttackTargetForTests(IDamageable target)
@@ -120,20 +168,155 @@ namespace PixelFrontier.Pets
         private void HandleActivePetChanged(ActivePetChangedEvent evt)
         {
             RefreshVisualAndPassive();
+            SnapNearPlayer();
         }
 
-        private void FollowPlayer(float followSpeed, float dt)
+        private void StepFollow(PetDataSO data, OwnedPetState state, float dt)
         {
             if (playerTransform == null) return;
+            _currentMode = data.movementMode;
+            _baseScale = data.GetEffectiveScale(state.Level);
 
             int facing = playerController != null ? playerController.FacingDirection : 1;
-            Vector3 desired = playerTransform.position + new Vector3(followOffset.x * facing, followOffset.y + Mathf.Sin(Time.time * 3.5f) * 0.1f, 0f);
-            transform.position = Vector3.Lerp(transform.position, desired, Mathf.Clamp01(followSpeed * dt));
+            bool isSlime = !string.IsNullOrEmpty(data.petId) && data.petId.Contains("slime");
+            bool isFire = !string.IsNullOrEmpty(data.petId) && data.petId.Contains("fire");
 
+            if (_currentMode == PetMovementMode.Flying)
+            {
+                // Smooth hovering flight with subtle bob & wing flap
+                float bob = Mathf.Sin(Time.time * (isFire ? 3.2f : 5.4f)) * 0.14f;
+                Vector3 desired = playerTransform.position + new Vector3(flyingFollowOffset.x * facing, flyingFollowOffset.y + bob, 0f);
+                if ((desired - transform.position).sqrMagnitude > 144f)
+                {
+                    transform.position = desired;
+                }
+                else
+                {
+                    transform.position = Vector3.Lerp(transform.position, desired, Mathf.Clamp01(data.followSpeed * dt));
+                }
+
+                _animTimer += dt * (isFire ? 5.5f : 7.5f);
+                bool altFrame = (Mathf.FloorToInt(_animTimer) % 2) == 1;
+                if (spriteRenderer != null)
+                {
+                    Sprite frame = data.GetSpriteForLevel(state.Level, altFrame);
+                    if (frame != null) spriteRenderer.sprite = frame;
+                    spriteRenderer.flipX = facing < 0;
+                }
+                transform.localScale = new Vector3(_baseScale, _baseScale, 1f);
+
+                if (isFire && Application.isPlaying)
+                {
+                    _emberTimer -= dt;
+                    if (_emberTimer <= 0f)
+                    {
+                        _emberTimer = 0.42f;
+                        PixelBurstVfx.Spawn(transform.position + new Vector3(0f, 0.25f, 0f), new Color(1f, 0.50f, 0.12f, 1f), new Color(1f, 0.90f, 0.35f, 1f), 3, 1.4f, -1.8f, 0.34f, 0.30f);
+                    }
+                }
+                return;
+            }
+
+            // GROUND MOVEMENT (Slime Bebé & Lobo Ártico): gravity, floor collision, hop/run & platform jumping!
+            float targetX = playerTransform.position.x - (groundFollowDistanceX * facing);
+            Vector3 pos = transform.position;
+
+            if ((playerTransform.position - pos).sqrMagnitude > 144f)
+            {
+                SnapNearPlayer();
+                pos = transform.position;
+            }
+
+            float dx = targetX - pos.x;
+            float absDx = Mathf.Abs(dx);
+            float moveX = 0f;
+            if (absDx > 0.18f)
+            {
+                float speed = Mathf.Max(3.5f, data.followSpeed) * (absDx > 3.0f ? 1.25f : 1.0f);
+                moveX = Mathf.Sign(dx) * Mathf.Min(absDx, speed * dt);
+                pos.x += moveX;
+            }
+
+            // Check if player climbed onto an elevated platform -> jump up to follow!
+            float dyToPlayer = playerTransform.position.y - pos.y;
+            if (_hopCooldown > 0f) _hopCooldown -= dt;
+
+            if (_isGrounded)
+            {
+                if (dyToPlayer > 0.85f && _hopCooldown <= 0f)
+                {
+                    _verticalVelocity = groundJumpVelocity;
+                    _isGrounded = false;
+                    _hopCooldown = 0.45f;
+                }
+                else if (isSlime && absDx > 0.35f && _hopCooldown <= 0f)
+                {
+                    // Cute rhythmic Slime hop along the ground!
+                    _verticalVelocity = 5.4f;
+                    _isGrounded = false;
+                    _hopCooldown = 0.38f;
+                }
+            }
+
+            // Integrate gravity & clamp cleanly to ground or platform surface
+            _verticalVelocity -= groundGravity * dt;
+            float nextY = pos.y + (_verticalVelocity * dt);
+            float floorY = SampleGroundSurfaceY(pos.x, pos.y + 0.65f);
+
+            if (nextY <= floorY && _verticalVelocity <= 0f)
+            {
+                pos.y = floorY;
+                _verticalVelocity = 0f;
+                _isGrounded = true;
+            }
+            else
+            {
+                pos.y = nextY;
+                if (pos.y < defaultFloorY)
+                {
+                    pos.y = defaultFloorY;
+                    _verticalVelocity = 0f;
+                    _isGrounded = true;
+                }
+            }
+
+            transform.position = pos;
+
+            // Ground animations (Slime squash/stretch vs Wolf stride frames)
+            if (Mathf.Abs(moveX) > 0.002f || !_isGrounded)
+            {
+                _animTimer += dt * (isSlime ? 6.0f : 8.5f);
+            }
+            bool groundAlt = !_isGrounded || (Mathf.Abs(moveX) > 0.002f && (Mathf.FloorToInt(_animTimer) % 2) == 1);
             if (spriteRenderer != null)
             {
-                spriteRenderer.flipX = facing < 0;
+                Sprite frame = data.GetSpriteForLevel(state.Level, groundAlt);
+                if (frame != null) spriteRenderer.sprite = frame;
+                if (Mathf.Abs(dx) > 0.25f) spriteRenderer.flipX = dx < 0f;
+                else spriteRenderer.flipX = facing < 0;
             }
+
+            if (isSlime)
+            {
+                float stretchY = !_isGrounded ? 1.14f : (1f + Mathf.Sin(Time.time * 5.2f) * 0.05f);
+                float squashX = 1f / Mathf.Sqrt(stretchY);
+                transform.localScale = new Vector3(_baseScale * squashX, _baseScale * stretchY, 1f);
+            }
+            else
+            {
+                transform.localScale = new Vector3(_baseScale, _baseScale, 1f);
+            }
+        }
+
+        private float SampleGroundSurfaceY(float x, float rayOriginY)
+        {
+            int groundMask = 1 << 8; // Layer 8 = Ground
+            RaycastHit2D hit = Physics2D.Raycast(new Vector2(x, rayOriginY), Vector2.down, 4.5f, groundMask);
+            if (hit.collider != null && !hit.collider.isTrigger)
+            {
+                return hit.point.y;
+            }
+            return defaultFloorY;
         }
 
         private void TryAutoAttack(PetDataSO data, OwnedPetState state)

@@ -259,7 +259,7 @@ BoxCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0}
-    oldSize: {x: 1.5, y: 1.5}
+    oldSize: {x: 1.6, y: 1.6}
     newSize: {x: 1, y: 1.5}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
@@ -339,8 +339,18 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 3072
   slashVisual: {fileID: 1215971767901737342}
+  slashFrames:
+  - {fileID: 21300000, guid: 761108f236c58974bab764c41d822680, type: 3}
+  - {fileID: 21300000, guid: 8834814fe7533884bba0f68897ecf8e1, type: 3}
+  - {fileID: 21300000, guid: b675811b279b711428c0ad1666cdaae7, type: 3}
+  - {fileID: 21300000, guid: d97584967c936344bbaf673544c9ac0c, type: 3}
   slashVisualDuration: 0.12
   heldItemRenderer: {fileID: 1830636980035531100}
+  arrowProjectileSprite: {fileID: 21300000, guid: 0b18f05d99fe6824f8301948ee015594, type: 3}
+  arcaneOrbSprite: {fileID: 21300000, guid: c30d308d29607de448fbbaf6c29c8d38, type: 3}
+  fireballSprite: {fileID: 21300000, guid: 4b103dda6178948478bef50a052073c1, type: 3}
+  frostShardSprite: {fileID: 21300000, guid: 465d2523ba2e1c944b7b2ffafc8532f8, type: 3}
+  healingWaveSprite: {fileID: 21300000, guid: 9307a4ea174657741bbaecd896b4a4fd, type: 3}
 --- !u!114 &7835048710741827153
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -390,10 +400,37 @@ MonoBehaviour:
   walkFrameA: {fileID: 21300000, guid: 5bf95306a85718e47adc4778137db219, type: 3}
   walkFrameB: {fileID: 21300000, guid: 7caa3018a87dd8a43897d0001c1eaf14, type: 3}
   attackSprite: {fileID: 21300000, guid: 267a256d8cec6884ebb56d6af6cdf96d, type: 3}
+  vanguardIdleFrames:
+  - {fileID: 21300000, guid: a0c38db9fe22d2d478bc3ae4dc5576a0, type: 3}
+  - {fileID: 21300000, guid: 4fc1ecbcd46ea174583e677a85f88e71, type: 3}
+  - {fileID: 21300000, guid: bba813b00b3cb1748a537fb12fd834e1, type: 3}
+  vanguardWalkFrames:
+  - {fileID: 21300000, guid: 5bf95306a85718e47adc4778137db219, type: 3}
+  - {fileID: 21300000, guid: 7caa3018a87dd8a43897d0001c1eaf14, type: 3}
+  - {fileID: 21300000, guid: 5483849040d5b054a8dc6d00f20b5d7d, type: 3}
+  - {fileID: 21300000, guid: e5e4fd4c69bad2446a902442f3f3de01, type: 3}
+  - {fileID: 21300000, guid: 44d71fe80cef3734989404b97d06b900, type: 3}
+  - {fileID: 21300000, guid: f071bb1dcb8fa4d4699f1269c5fdf6cb, type: 3}
+  vanguardJumpSprite: {fileID: 21300000, guid: e73e04a0bddd854479474817629de8a2, type: 3}
+  vanguardFallSprite: {fileID: 21300000, guid: 2bc184fd8fd182f4ba89debfd16b0ba1, type: 3}
   mysticIdleSprite: {fileID: 21300000, guid: fc1b0b2ef0bc1574cbc89bc39fcceaa6, type: 3}
   mysticWalkFrameA: {fileID: 21300000, guid: 4f383abed53b4ad4090363937b55c49f, type: 3}
   mysticWalkFrameB: {fileID: 21300000, guid: 9e926a11c1efacc4099ec3b9b9d37141, type: 3}
   mysticAttackSprite: {fileID: 21300000, guid: e1cc838862bc6e3468fd446efdc24774, type: 3}
+  mysticIdleFrames:
+  - {fileID: 21300000, guid: fc1b0b2ef0bc1574cbc89bc39fcceaa6, type: 3}
+  - {fileID: 21300000, guid: 3d9b5b9c190d91741851e78c7fbbc8e8, type: 3}
+  - {fileID: 21300000, guid: acd30aa13da4e4a4aac4324f69762af4, type: 3}
+  mysticWalkFrames:
+  - {fileID: 21300000, guid: 4f383abed53b4ad4090363937b55c49f, type: 3}
+  - {fileID: 21300000, guid: 9e926a11c1efacc4099ec3b9b9d37141, type: 3}
+  - {fileID: 21300000, guid: 3c5eb607ffdb7464784b3a5631943488, type: 3}
+  - {fileID: 21300000, guid: 9b31cdb28e77c7e43bf746c1e3eb684a, type: 3}
+  - {fileID: 21300000, guid: d250db001afbe904496c96d3124575e5, type: 3}
+  - {fileID: 21300000, guid: 2269a1f3e4ca487468f19f30c720669a, type: 3}
+  mysticJumpSprite: {fileID: 21300000, guid: 2cb4b5e699c1078418c4c539f54611d2, type: 3}
+  mysticFallSprite: {fileID: 21300000, guid: 1ccae624f973de94f956cd4d096f8244, type: 3}
+  idleFrameRate: 3.2
   walkFrameRate: 7
   attackAnimDuration: 0.16
 --- !u!1 &9053941772652725081

@@ -3030,7 +3030,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "v0.7.1  \xB7  3 H\xE9roes \xB7 6 Pesta\xF1as \xB7 Co-op Independiente 4J"
+  m_text: "v0.7.2  \xB7  Arcos y B\xE1culos \xB7 Ba\xFAl 6 Pesta\xF1as \xB7 Pixel Art 16-bit"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
@@ -20223,6 +20223,7 @@ MonoBehaviour:
   cameraTransform: {fileID: 1585530205}
   parallaxFactorX: 0.25
   parallaxFactorY: 0.05
+  lockVerticalToHorizon: 1
 --- !u!212 &1554815618
 SpriteRenderer:
   serializedVersion: 3
@@ -24037,6 +24038,7 @@ MonoBehaviour:
   cameraTransform: {fileID: 1585530205}
   parallaxFactorX: 0.5
   parallaxFactorY: 0.05
+  lockVerticalToHorizon: 1
 --- !u!212 &1727791212
 SpriteRenderer:
   serializedVersion: 3

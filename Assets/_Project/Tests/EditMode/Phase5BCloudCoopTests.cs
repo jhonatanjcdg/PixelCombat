@@ -545,18 +545,18 @@ namespace PixelFrontier.Tests.EditMode
             var petSr = petRoot.AddComponent<SpriteRenderer>();
             sync.ConfigureRemotePetVisualForTests(petRoot, petSr, petDb);
 
-            // Base pet Lv.3
+            // Base pet Lv.3 (proportional scale = visualScale default 0.65f)
             sync.ApplyRemotePetVisual("pet_slime", level: 3, evolved: false, new Vector2(4f, 2f), flipX: true, petDb);
             Assert.IsTrue(petRoot.activeSelf);
             Assert.AreSame(baseSprite, petSr.sprite);
             Assert.IsTrue(petSr.flipX);
-            Assert.AreEqual(1.0f, petRoot.transform.localScale.x, 0.001f);
+            Assert.AreEqual(petData.GetEffectiveScale(3), petRoot.transform.localScale.x, 0.001f);
 
-            // Evolved pet Lv.10 switches sprite and scales to 1.25x
+            // Evolved pet Lv.10 switches sprite and scales proportionally (+16% over base visualScale)
             sync.ApplyRemotePetVisual("pet_slime", level: 10, evolved: true, new Vector2(6f, 2.5f), flipX: false, petDb);
             Assert.AreSame(evoSprite, petSr.sprite);
             Assert.IsFalse(petSr.flipX);
-            Assert.AreEqual(1.25f, petRoot.transform.localScale.x, 0.001f);
+            Assert.AreEqual(petData.GetEffectiveScale(10), petRoot.transform.localScale.x, 0.001f);
 
             // Unequipped pet hides visual cleanly
             sync.ApplyRemotePetVisual(string.Empty, level: 1, evolved: false, Vector2.zero, false, petDb);
@@ -654,8 +654,8 @@ namespace PixelFrontier.Tests.EditMode
             inv.SetSlotDirect(InventoryContainerType.Backpack, 3, ore, 15);
             inv.SetSlotDirect(InventoryContainerType.StorageVault, 2, ore, 10);
 
-            // Reject dropping into locked slot (>= 24)
-            Assert.IsFalse(inv.MoveOrSwapSlot(InventoryContainerType.Backpack, 3, InventoryContainerType.StorageVault, 24));
+            // Reject dropping into locked storage tab 3 (slot >= 50)
+            Assert.IsFalse(inv.MoveOrSwapSlot(InventoryContainerType.Backpack, 3, InventoryContainerType.StorageVault, 50));
             Assert.AreEqual(15, inv.GetSlot(InventoryContainerType.Backpack, 3).quantity);
 
             // Merge same stack into unlocked storage slot 2 (10 + 15 = 25)
@@ -670,7 +670,7 @@ namespace PixelFrontier.Tests.EditMode
         }
 
         [Test]
-        public void InventoryManager_ExpandStorageWithGoldAndGems_UnlocksBlocksOfSixAndPersists()
+        public void InventoryManager_ExpandStorageWithGoldAndGems_UnlocksStorageTabsAndPersists()
         {
             var db = Track(ScriptableObject.CreateInstance<ItemDatabaseSO>());
             db.items = new List<ItemDataSO>();
@@ -684,29 +684,33 @@ namespace PixelFrontier.Tests.EditMode
             save.gold = 250;
             save.gems = 20;
 
-            Assert.AreEqual(24, inv.UnlockedStorageSlots);
-            Assert.IsFalse(inv.IsStorageSlotUnlocked(24));
+            Assert.AreEqual(2, inv.UnlockedStorageTabs);
+            Assert.AreEqual(50, inv.UnlockedStorageSlots);
+            Assert.IsFalse(inv.IsStorageSlotUnlocked(50));
 
-            // Expand +6 with Gold (200 Gold -> 30 slots)
-            Assert.IsTrue(inv.TryExpandStorageWithGold(save, out _));
-            Assert.AreEqual(30, inv.UnlockedStorageSlots);
-            Assert.AreEqual(50, save.gold);
-            Assert.IsTrue(inv.IsStorageSlotUnlocked(29));
-            Assert.IsFalse(inv.IsStorageSlotUnlocked(30));
+            // Unlock Storage Tab 3 with Gold (150 Gold -> 3 tabs = 75 slots)
+            Assert.IsTrue(inv.TryUnlockNextStorageTabWithGold(save, out _));
+            Assert.AreEqual(3, inv.UnlockedStorageTabs);
+            Assert.AreEqual(75, inv.UnlockedStorageSlots);
+            Assert.AreEqual(100, save.gold);
+            Assert.IsTrue(inv.IsStorageSlotUnlocked(74));
+            Assert.IsFalse(inv.IsStorageSlotUnlocked(75));
 
-            // Expand +6 with Gems (15 Gems -> 36 slots)
-            Assert.IsTrue(inv.TryExpandStorageWithGems(save, out _));
-            Assert.AreEqual(36, inv.UnlockedStorageSlots);
-            Assert.AreEqual(5, save.gems);
-            Assert.AreEqual(36, save.unlockedStorageSlots);
+            // Unlock Storage Tab 4 with Gems (10 Gems -> 4 tabs = 100 slots)
+            Assert.IsTrue(inv.TryUnlockNextStorageTabWithGems(save, out _));
+            Assert.AreEqual(4, inv.UnlockedStorageTabs);
+            Assert.AreEqual(100, inv.UnlockedStorageSlots);
+            Assert.AreEqual(10, save.gems);
+            Assert.AreEqual(4, save.unlockedStorageTabs);
 
-            // Verify reload preserves expanded slot count
+            // Verify reload preserves expanded storage tab count
             inv.InitializeForTests(db);
-            Assert.AreEqual(24, inv.UnlockedStorageSlots);
+            Assert.AreEqual(2, inv.UnlockedStorageTabs);
             inv.LoadFromPlayerData(save);
-            Assert.AreEqual(36, inv.UnlockedStorageSlots);
-            Assert.IsTrue(inv.IsStorageSlotUnlocked(35));
-            Assert.IsFalse(inv.IsStorageSlotUnlocked(36));
+            Assert.AreEqual(4, inv.UnlockedStorageTabs);
+            Assert.AreEqual(100, inv.UnlockedStorageSlots);
+            Assert.IsTrue(inv.IsStorageSlotUnlocked(99));
+            Assert.IsFalse(inv.IsStorageSlotUnlocked(100));
         }
 
         [Test]
@@ -1053,15 +1057,16 @@ namespace PixelFrontier.Tests.EditMode
             Assert.AreEqual(10, inv.GetSlot(InventoryContainerType.Backpack, 1).quantity);
             Assert.AreEqual(4, inv.GetSlot(InventoryContainerType.Backpack, 2).quantity);
 
-            // Also verify PSG2 +1 single-slot storage unlock progression
+            // Verify fixed 25-slot backpack & shared 6-tab storage chest unlock progression
             PlayerSaveData save = PlayerSaveData.CreateDefault();
-            save.gold = 100;
-            Assert.IsTrue(inv.GetNextSingleStorageSlotCost(out int goldCost1, out int gemCost1));
-            Assert.AreEqual(40, goldCost1);
-            Assert.AreEqual(2, gemCost1);
-            Assert.IsTrue(inv.TryUnlockSingleStorageSlotWithGold(save, out _));
-            Assert.AreEqual(25, inv.UnlockedStorageSlots);
-            Assert.AreEqual(60, save.gold);
+            save.gold = 200;
+            Assert.AreEqual(25, InventoryManager.BackpackSize);
+            Assert.IsTrue(inv.GetNextStorageTabUnlockCost(out int goldCost1, out int gemCost1));
+            Assert.AreEqual(150, goldCost1);
+            Assert.AreEqual(6, gemCost1);
+            Assert.IsTrue(inv.TryUnlockNextStorageTabWithGold(save, out _));
+            Assert.AreEqual(3, inv.UnlockedStorageTabs);
+            Assert.AreEqual(50, save.gold);
         }
 
         [Test]
@@ -1239,7 +1244,7 @@ namespace PixelFrontier.Tests.EditMode
         }
 
         [Test]
-        public void InventoryManager_SixTabBackpack_StartsWithTwoTabs_UnlocksUpToSixAndMovesItemsBetweenTabs()
+        public void InventoryManager_SixTabStorage_StartsWithTwoTabs_UnlocksUpToSixAndMovesItemsBetweenTabs()
         {
             var gemOre = Track(ScriptableObject.CreateInstance<ItemDataSO>());
             gemOre.itemId = "silver_ore"; gemOre.displayName = "Mineral de Plata"; gemOre.category = ItemCategory.Material; gemOre.maxStack = 99;
@@ -1248,51 +1253,52 @@ namespace PixelFrontier.Tests.EditMode
             db.items = new List<ItemDataSO> { gemOre };
             db.RebuildLookup();
 
-            var invGo = Track(new GameObject("InvSixTabs"));
+            var invGo = Track(new GameObject("InvSixTabsStorage"));
             var inv = invGo.AddComponent<InventoryManager>();
             inv.InitializeForTests(db);
 
-            // Starts with 2 unlocked tabs (50 slots); Tab 2 (index 50) is locked!
-            Assert.AreEqual(2, inv.UnlockedBackpackTabs);
-            Assert.AreEqual(50, inv.UnlockedBackpackSlotCount);
-            Assert.IsTrue(inv.IsBackpackTabUnlocked(0));
-            Assert.IsTrue(inv.IsBackpackTabUnlocked(1));
-            Assert.IsFalse(inv.IsBackpackTabUnlocked(2));
+            // Backpack is fixed at 25 slots; Storage starts with 2 unlocked tabs (50 slots); Tab 3 (index 50) is locked!
+            Assert.AreEqual(25, InventoryManager.BackpackSize);
+            Assert.AreEqual(2, inv.UnlockedStorageTabs);
+            Assert.AreEqual(50, inv.UnlockedStorageSlots);
+            Assert.IsTrue(inv.IsStorageTabUnlocked(0));
+            Assert.IsTrue(inv.IsStorageTabUnlocked(1));
+            Assert.IsFalse(inv.IsStorageTabUnlocked(2));
 
             inv.AddItem(gemOre, 12);
-            Assert.IsFalse(inv.MoveOrSwapSlot(InventoryContainerType.Backpack, 0, InventoryContainerType.Backpack, 50),
-                "Locked backpack tab 3 must reject items.");
+            Assert.IsFalse(inv.MoveOrSwapSlot(InventoryContainerType.Backpack, 0, InventoryContainerType.StorageVault, 50),
+                "Locked storage tab 3 must reject items.");
 
-            // Unlock Tab 3 with Gold (150g) and Tab 4 with Gems (10)
+            // Unlock Storage Tab 3 with Gold (150g) and Tab 4 with Gems (10)
             PlayerSaveData save = PlayerSaveData.CreateDefault();
             save.gold = 200;
             save.gems = 15;
-            Assert.IsTrue(inv.GetNextBackpackTabUnlockCost(out int gCost, out int mCost));
+            Assert.IsTrue(inv.GetNextStorageTabUnlockCost(out int gCost, out int mCost));
             Assert.AreEqual(150, gCost);
             Assert.AreEqual(6, mCost);
 
-            Assert.IsTrue(inv.TryUnlockNextBackpackTabWithGold(save, out _));
-            Assert.AreEqual(3, inv.UnlockedBackpackTabs);
+            Assert.IsTrue(inv.TryUnlockNextStorageTabWithGold(save, out _));
+            Assert.AreEqual(3, inv.UnlockedStorageTabs);
             Assert.AreEqual(50, save.gold);
 
-            Assert.IsTrue(inv.TryUnlockNextBackpackTabWithGems(save, out _));
-            Assert.AreEqual(4, inv.UnlockedBackpackTabs);
+            Assert.IsTrue(inv.TryUnlockNextStorageTabWithGems(save, out _));
+            Assert.AreEqual(4, inv.UnlockedStorageTabs);
             Assert.AreEqual(5, save.gems);
 
-            // Drag/Move item directly from Tab 0 into newly unlocked Tab 3 (index 2 -> slots 50..74)
-            Assert.IsTrue(inv.TryMoveSlotToBackpackTab(InventoryContainerType.Backpack, 0, 2));
+            // Drag/Move item directly from Backpack[0] into newly unlocked Storage Tab 3 (index 2 -> slots 50..74)
+            Assert.IsTrue(inv.TryMoveSlotToStorageTab(InventoryContainerType.Backpack, 0, 2));
             Assert.IsTrue(inv.GetSlot(InventoryContainerType.Backpack, 0).IsEmpty);
-            Assert.AreEqual(12, inv.GetSlot(InventoryContainerType.Backpack, 50).quantity);
+            Assert.AreEqual(12, inv.GetSlot(InventoryContainerType.StorageVault, 50).quantity);
 
-            // Verify save/load persists unlocked tabs & slot 50 intact
+            // Verify save/load persists unlocked storage tabs & slot 50 intact
             inv.SaveToPlayerData(save);
-            Assert.AreEqual(4, save.unlockedBackpackTabs);
-            var inv2Go = Track(new GameObject("InvSixTabsReload"));
+            Assert.AreEqual(4, save.unlockedStorageTabs);
+            var inv2Go = Track(new GameObject("InvSixTabsStorageReload"));
             var inv2 = inv2Go.AddComponent<InventoryManager>();
             inv2.InitializeForTests(db);
             inv2.LoadFromPlayerData(save);
-            Assert.AreEqual(4, inv2.UnlockedBackpackTabs);
-            Assert.AreEqual(12, inv2.GetSlot(InventoryContainerType.Backpack, 50).quantity);
+            Assert.AreEqual(4, inv2.UnlockedStorageTabs);
+            Assert.AreEqual(12, inv2.GetSlot(InventoryContainerType.StorageVault, 50).quantity);
         }
 
         [Test]
@@ -1319,6 +1325,286 @@ namespace PixelFrontier.Tests.EditMode
             // Both players in 03_Exploration -> VISIBLE!
             sync.ApplySceneFilterForTests(visRoot, petRoot, "03_Exploration", "03_Exploration");
             Assert.IsTrue(visRoot.activeSelf, "Remote player in the SAME scene must be visible.");
+        }
+
+        // ==================== v0.7.2 RANGED/HEALING WEAPONS, GROUND/FLYING PETS, PICKUPS, PARALLAX & CLEAN UI ====================
+
+        [Test]
+        public void PlayerCombat_RangedBowAndMagicStaff_FirePooledProjectiles_SpendMpAndApplyElementalFlags()
+        {
+            var bow = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+            bow.itemId = "bow_wood"; bow.displayName = "Arco de Madera"; bow.category = ItemCategory.Weapon;
+            bow.maxStack = 1; bow.bonusATK = 10; bow.weaponAttackType = WeaponAttackType.RangedBow;
+            bow.projectileType = ProjectileVisualType.Arrow; bow.projectileSpeed = 16f; bow.manaCost = 0;
+
+            var fireStaff = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+            fireStaff.itemId = "staff_fire"; fireStaff.displayName = "Báculo de Fuego"; fireStaff.category = ItemCategory.Weapon;
+            fireStaff.maxStack = 1; fireStaff.bonusATK = 24; fireStaff.weaponAttackType = WeaponAttackType.MagicStaff;
+            fireStaff.projectileType = ProjectileVisualType.Fireball; fireStaff.projectileSpeed = 13f;
+            fireStaff.manaCost = 9; fireStaff.inflictsBurn = true;
+
+            var db = Track(ScriptableObject.CreateInstance<ItemDatabaseSO>());
+            db.items = new List<ItemDataSO> { bow, fireStaff };
+            db.RebuildLookup();
+
+            var invGo = Track(new GameObject("InvRanged"));
+            var inv = invGo.AddComponent<InventoryManager>();
+            inv.InitializeForTests(db);
+            inv.SetSlotDirect(InventoryContainerType.Backpack, 0, bow, 1);
+            inv.SetSlotDirect(InventoryContainerType.Backpack, 1, fireStaff, 1);
+
+            var poolGo = Track(new GameObject("PoolRanged"));
+            poolGo.AddComponent<ObjectPool>();
+
+            // 1) Bow fires Arrow without consuming MP
+            var p1Go = Track(new GameObject("PlayerBow"));
+            p1Go.AddComponent<Rigidbody2D>();
+            var stats1 = p1Go.AddComponent<PlayerStats>();
+            stats1.InitializeVitals();
+            p1Go.AddComponent<PlayerController>();
+            var combat1 = p1Go.AddComponent<PlayerCombat>();
+            combat1.InitializeForTests(inv);
+
+            inv.SelectHotbarSlot(0);
+            int mpBeforeBow = stats1.CurrentMP;
+            Assert.IsTrue(combat1.TryPerformAttack());
+            Assert.AreEqual(WeaponAttackType.RangedBow, combat1.LastWeaponAttackType);
+            Assert.AreEqual(mpBeforeBow, stats1.CurrentMP, "Bow must not spend MP.");
+            Assert.IsNotNull(combat1.LastFiredProjectile);
+            Assert.AreEqual(ProjectileVisualType.Arrow, combat1.LastFiredProjectile.VisualType);
+            Assert.Greater(combat1.LastFiredProjectile.Velocity.x, 10f);
+
+            // 2) Fire Staff spends 9 MP & fires Fireball with Burn flag
+            var p2Go = Track(new GameObject("PlayerFireStaff"));
+            p2Go.AddComponent<Rigidbody2D>();
+            var stats2 = p2Go.AddComponent<PlayerStats>();
+            stats2.InitializeVitals();
+            p2Go.AddComponent<PlayerController>();
+            var combat2 = p2Go.AddComponent<PlayerCombat>();
+            combat2.InitializeForTests(inv);
+
+            inv.SelectHotbarSlot(1);
+            int mpBeforeFire = stats2.CurrentMP;
+            Assert.IsTrue(combat2.TryPerformAttack());
+            Assert.AreEqual(WeaponAttackType.MagicStaff, combat2.LastWeaponAttackType);
+            Assert.AreEqual(mpBeforeFire - 9, stats2.CurrentMP, "Fire Staff must consume 9 MP.");
+            Assert.IsNotNull(combat2.LastFiredProjectile);
+            Assert.AreEqual(ProjectileVisualType.Fireball, combat2.LastFiredProjectile.VisualType);
+            Assert.IsTrue(combat2.LastFiredProjectile.InflictsBurn);
+
+            // 3) Insufficient MP cleanly blocks Magic Staff cast!
+            stats2.TrySpendMana(stats2.CurrentMP); // empty MP to 0
+            var p3Go = Track(new GameObject("PlayerNoMp"));
+            p3Go.AddComponent<Rigidbody2D>();
+            var stats3 = p3Go.AddComponent<PlayerStats>();
+            stats3.InitializeVitals();
+            stats3.TrySpendMana(stats3.CurrentMP);
+            p3Go.AddComponent<PlayerController>();
+            var combat3 = p3Go.AddComponent<PlayerCombat>();
+            combat3.InitializeForTests(inv);
+            Assert.IsFalse(combat3.TryPerformAttack(), "Magic Staff must not cast when MP < manaCost.");
+
+            PlayerProjectile.DespawnAllActive();
+        }
+
+        [Test]
+        public void PlayerCombat_HealingStaff_ConsumesMp_HealsSelfAndBroadcastsCoopAllyWave()
+        {
+            var healStaff = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+            healStaff.itemId = "staff_heal_minor"; healStaff.displayName = "Báculo de Curación Menor";
+            healStaff.category = ItemCategory.Weapon; healStaff.maxStack = 1;
+            healStaff.weaponAttackType = WeaponAttackType.HealingStaff;
+            healStaff.manaCost = 12; healStaff.healAmount = 35;
+
+            var db = Track(ScriptableObject.CreateInstance<ItemDatabaseSO>());
+            db.items = new List<ItemDataSO> { healStaff };
+            db.RebuildLookup();
+
+            var invGo = Track(new GameObject("InvHealStaff"));
+            var inv = invGo.AddComponent<InventoryManager>();
+            inv.InitializeForTests(db);
+            inv.SetSlotDirect(InventoryContainerType.Backpack, 0, healStaff, 1);
+            inv.SelectHotbarSlot(0);
+
+            var playerGo = Track(new GameObject("PlayerHealer"));
+            playerGo.AddComponent<Rigidbody2D>();
+            var stats = playerGo.AddComponent<PlayerStats>();
+            stats.InitializeVitals();
+            stats.ApplyDirectDamage(50, false);
+            playerGo.AddComponent<PlayerController>();
+            var combat = playerGo.AddComponent<PlayerCombat>();
+            combat.InitializeForTests(inv);
+
+            int hpBefore = stats.CurrentHP;
+            int mpBefore = stats.CurrentMP;
+
+            int broadcastedHeal = 0;
+            CoopRuntimeBridge.SetSessionState(true, true, 2);
+            CoopRuntimeBridge.OnCoopBroadcastHealingWave = (pos, amount, radius, caster, scene) => broadcastedHeal = amount;
+
+            Assert.IsTrue(combat.TryPerformAttack());
+            Assert.AreEqual(WeaponAttackType.HealingStaff, combat.LastWeaponAttackType);
+            Assert.AreEqual(mpBefore - 12, stats.CurrentMP, "Healing Staff must consume 12 MP.");
+            Assert.AreEqual(hpBefore + 35, stats.CurrentHP, "Healing Staff must restore +35 HP.");
+            Assert.AreEqual(35, combat.LastHealedAmount);
+            Assert.AreEqual(35, broadcastedHeal, "Healing Staff must broadcast Co-op AoE heal wave to nearby allies.");
+        }
+
+        [Test]
+        public void PetController_GroundVsFlyingMovement_AndProportionalScales()
+        {
+            var slimeData = Track(ScriptableObject.CreateInstance<PetDataSO>());
+            slimeData.petId = "pet_slime"; slimeData.displayName = "Slime Bebé";
+            slimeData.movementMode = PetMovementMode.Ground; slimeData.visualScale = 0.58f; slimeData.followSpeed = 6.5f;
+
+            var batData = Track(ScriptableObject.CreateInstance<PetDataSO>());
+            batData.petId = "pet_bat"; batData.displayName = "Murciélago";
+            batData.movementMode = PetMovementMode.Flying; batData.visualScale = 0.60f; batData.followSpeed = 6.5f;
+
+            var petDb = Track(ScriptableObject.CreateInstance<PetDatabaseSO>());
+            petDb.pets = new List<PetDataSO> { slimeData, batData };
+
+            var hatcheryGo = Track(new GameObject("PetHatcheryMoveTest"));
+            var hatchery = hatcheryGo.AddComponent<PetHatchery>();
+            hatchery.InitializeForTests(petDb);
+            PlayerSaveData petSave = PlayerSaveData.CreateDefault();
+            petSave.ownedPets.Add(new PetSaveData { petId = "pet_slime", level = 1, xp = 0 });
+            petSave.ownedPets.Add(new PetSaveData { petId = "pet_bat", level = 1, xp = 0 });
+            petSave.activePetId = "pet_slime";
+            hatchery.LoadFromPlayerData(petSave);
+
+            var playerGo = Track(new GameObject("PlayerForPet"));
+            playerGo.transform.position = new Vector3(0f, 0f, 0f);
+            playerGo.AddComponent<Rigidbody2D>();
+            var stats = playerGo.AddComponent<PlayerStats>();
+            stats.InitializeVitals();
+            playerGo.AddComponent<PlayerController>();
+
+            var petGo = Track(new GameObject("PetTestObj"));
+            petGo.AddComponent<SpriteRenderer>();
+            var petCtrl = petGo.AddComponent<PetController>();
+
+            // 1) Ground Pet (Slime): smaller scale (~0.58x) and stays grounded at floor y ≈ 0
+            hatchery.SetActivePet("pet_slime");
+            petCtrl.InitializeForTests(playerGo.transform, stats, hatchery);
+            for (int i = 0; i < 10; i++) petCtrl.StepFollowForTests(0.05f);
+            Assert.AreEqual(PetMovementMode.Ground, petCtrl.CurrentMovementMode);
+            Assert.LessOrEqual(petCtrl.CurrentVisualScale, 0.65f, "Slime pet must be smaller than hero (~0.55x-0.65x).");
+            Assert.Less(petGo.transform.position.y, 0.25f, "Grounded Slime pet must stay on the floor when player is on the ground.");
+
+            // 2) Flying Pet (Bat): proportional scale (~0.60x) and hovers smoothly in the air (y > 0.7)
+            hatchery.SetActivePet("pet_bat");
+            petCtrl.RefreshVisualAndPassive();
+            for (int i = 0; i < 15; i++) petCtrl.StepFollowForTests(0.05f);
+            Assert.AreEqual(PetMovementMode.Flying, petCtrl.CurrentMovementMode);
+            Assert.LessOrEqual(petCtrl.CurrentVisualScale, 0.65f, "Bat pet must have proportional scale (~0.55x-0.65x).");
+            Assert.Greater(petGo.transform.position.y, 0.7f, "Flying Bat pet must hover in the air above ground.");
+        }
+
+        [Test]
+        public void PickupItem_SmallerVisualScale_AndReducedMagnetRadius()
+        {
+            var wood = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+            wood.itemId = "wood"; wood.displayName = "Madera"; wood.category = ItemCategory.Material;
+
+            PickupItem drop = PickupItem.SpawnDynamicDrop(wood, 2, Vector3.zero, Vector2.zero, isLocalDropper: false);
+            Assert.IsNotNull(drop);
+            Track(drop.gameObject);
+
+            Assert.LessOrEqual(drop.VisualScale, 0.70f, "Pickups must be scaled down (~0.65x) proportionally to the hero.");
+            Assert.LessOrEqual(drop.transform.localScale.x, 0.70f);
+            Assert.LessOrEqual(drop.MagnetRadius, 1.30f, "Pickup magnet radius must be tightened (~1.1-1.25 units).");
+            Assert.GreaterOrEqual(drop.MagnetRadius, 0.90f);
+            PickupItem.DespawnAllActive();
+        }
+
+        [Test]
+        public void ParallaxBackground2D_VerticalJump_NeverLiftsHorizonLayer()
+        {
+            var bgGo = Track(new GameObject("ParallaxHorizonTest"));
+            var parallax = bgGo.AddComponent<ParallaxBackground2D>();
+            Assert.IsTrue(parallax.LockVerticalToHorizon);
+            Assert.LessOrEqual(parallax.ParallaxFactorY, 0.05f);
+
+            Vector3 startPos = new(0f, -0.05f, 0f);
+            Vector3 camStart = new(0f, 1.5f, -10f);
+            Vector3 camAfterJump = new(4f, 7.5f, -10f); // Player jumped +6 units high!
+
+            Vector3 result = parallax.ComputeParallaxPosition(startPos, camStart, camAfterJump);
+            Assert.AreEqual(startPos.y, result.y, 0.0001f, "Horizon parallax must NEVER lift vertically when jumping.");
+        }
+
+        [Test]
+        public void InventoryUI_NoMoveToRow1Button_And_StorageUI_SixTabsExpandAndPersist()
+        {
+            var gelatin = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+            gelatin.itemId = "gelatin"; gelatin.displayName = "Gelatina"; gelatin.category = ItemCategory.Material; gelatin.maxStack = 99;
+
+            var potion = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+            potion.itemId = "minor_health_potion"; potion.displayName = "Poción Menor"; potion.category = ItemCategory.Consumable;
+            potion.maxStack = 20; potion.healAmount = 35;
+
+            var db = Track(ScriptableObject.CreateInstance<ItemDatabaseSO>());
+            db.items = new List<ItemDataSO> { gelatin, potion };
+            db.RebuildLookup();
+
+            var invGo = Track(new GameObject("InvNoRow1Btn"));
+            var inv = invGo.AddComponent<InventoryManager>();
+            inv.InitializeForTests(db);
+            inv.SetSlotDirect(InventoryContainerType.Backpack, 6, gelatin, 10); // Row 2 material
+            inv.SetSlotDirect(InventoryContainerType.Backpack, 7, potion, 3);   // Row 2 potion
+
+            var uiGo = Track(new GameObject("InvUiTest"));
+            var invUi = uiGo.AddComponent<InventoryUI>();
+            var btnGo = Track(new GameObject("PrimaryBtn", typeof(Image), typeof(Button)));
+            var lblGo = Track(new GameObject("PrimaryLbl", typeof(TextMeshProUGUI)));
+            var primaryBtn = btnGo.GetComponent<Button>();
+            var primaryLbl = lblGo.GetComponent<TextMeshProUGUI>();
+            invUi.InitializeForTests(null, null, null, null, null, inv, null, primaryBtn, primaryLbl);
+
+            // Selecting a Material in Row 2 MUST hide the primary action button (ZERO "A FILA 1" button!)
+            invUi.SelectBackpackSlot(6);
+            Assert.IsFalse(primaryBtn.gameObject.activeSelf, "Material selection must NOT show any 'A FILA 1' button.");
+
+            // Selecting a Consumable shows the real "USAR" action cleanly
+            invUi.SelectBackpackSlot(7);
+            Assert.IsTrue(primaryBtn.gameObject.activeSelf);
+            Assert.AreEqual("USAR", primaryLbl.text);
+
+            // StorageUI manages 6 tabs (2 unlocked initially, Tabs 3-6 unlockable with Gold/Gems)
+            var stGo = Track(new GameObject("StorageUiTest"));
+            var storageUi = stGo.AddComponent<StorageUI>();
+            var tabBtns = new Button[6];
+            var tabBgs = new Image[6];
+            var tabLocks = new Image[6];
+            for (int t = 0; t < 6; t++)
+            {
+                var tGo = Track(new GameObject($"Tab_{t}", typeof(Image), typeof(Button)));
+                tabBtns[t] = tGo.GetComponent<Button>();
+                tabBgs[t] = tGo.GetComponent<Image>();
+                var lkGo = Track(new GameObject($"Lock_{t}", typeof(Image)));
+                tabLocks[t] = lkGo.GetComponent<Image>();
+            }
+            storageUi.InitializeForTests(inv, tabBtns, tabBgs, tabLocks);
+            storageUi.Refresh();
+
+            Assert.AreEqual(6, storageUi.StorageTabButtons.Length);
+            Assert.IsFalse(tabLocks[0].enabled);
+            Assert.IsFalse(tabLocks[1].enabled);
+            Assert.IsTrue(tabLocks[2].enabled, "Tab 3 must start locked in StorageUI.");
+
+            storageUi.SelectStorageTab(1);
+            Assert.AreEqual(1, storageUi.ActiveStorageTab);
+            Assert.AreEqual(25, storageUi.ToGlobalStorageIndex(0));
+
+            PlayerSaveData save = PlayerSaveData.CreateDefault();
+            save.gold = 200;
+            Assert.IsTrue(inv.TryUnlockNextStorageTabWithGold(save, out _));
+            storageUi.Refresh();
+            Assert.IsFalse(tabLocks[2].enabled, "Tab 3 lock icon must clear once unlocked.");
+            storageUi.SelectStorageTab(2);
+            Assert.AreEqual(2, storageUi.ActiveStorageTab);
+            Assert.AreEqual(50, storageUi.ToGlobalStorageIndex(0));
         }
     }
 }

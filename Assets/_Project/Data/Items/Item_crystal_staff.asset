@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Inventory.ItemDataSO
   itemId: crystal_staff
   displayName: "B\xE1culo de Cristal Helado"
-  description: "Amplifica poder m\xE1gico y ataque en biomas altos."
+  description: Consume 8 MP y dispara fragmentos de cristal helado.
   icon: {fileID: 21300000, guid: da45f92ea9400af4ca290ed52f198eeb, type: 3}
   category: 1
   rarity: 3
@@ -36,3 +36,9 @@ MonoBehaviour:
   cardBonusDEF: 0
   toolType: 0
   toolTier: 0
+  weaponAttackType: 2
+  manaCost: 8
+  projectileSpeed: 13
+  projectileType: 4
+  inflictsBurn: 0
+  inflictsFreeze: 1

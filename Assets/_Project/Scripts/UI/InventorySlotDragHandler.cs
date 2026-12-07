@@ -22,9 +22,9 @@ namespace PixelFrontier.UI
 
         private int ResolveGlobalSlotIndex()
         {
-            if (slotKind == DragSlotKind.Backpack && inventoryUI != null)
+            if (slotKind == DragSlotKind.StorageVault && storageUI != null)
             {
-                return inventoryUI.ToGlobalBackpackIndex(slotIndex);
+                return storageUI.ToGlobalStorageIndex(slotIndex);
             }
             return slotIndex;
         }

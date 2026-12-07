@@ -18,9 +18,13 @@ MonoBehaviour:
   rarity: 3
   eggItemId: egg_elemental
   baseSprite: {fileID: 21300000, guid: 654f582dea107a84eb205978be7dc0bf, type: 3}
+  baseSpriteFrameB: {fileID: 21300000, guid: 807fcfa68bcf3fc4881cb6e763ec14f4, type: 3}
   evolvedSprite: {fileID: 21300000, guid: 405bac6abd1160740aeb57fb0de9a0f2, type: 3}
+  evolvedSpriteFrameB: {fileID: 21300000, guid: 13b5cac1248cc364c80e63c864fc5fed, type: 3}
+  visualScale: 0.7
   evolveLevel: 10
   incubationSeconds: 120
+  movementMode: 1
   baseAttackDamage: 12
   attackInterval: 1.5
   attackRange: 3.5

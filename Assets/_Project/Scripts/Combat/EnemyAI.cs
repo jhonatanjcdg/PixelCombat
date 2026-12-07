@@ -67,6 +67,12 @@ namespace PixelFrontier.Combat
         private EnemyVisualAnimator _visualAnimator;
         private bool _isCoopClientPuppet;
         private bool _isDeadProcessed;
+        private float _burnTimer;
+        private float _burnTickTimer;
+        private float _freezeTimer;
+
+        public bool IsBurning => _burnTimer > 0f;
+        public bool IsFrozen => _freezeTimer > 0f;
 
         public Func<int, float, float, float, bool> DirectNetworkDamageHandler { get; set; }
         public Action<int, bool, bool> OnHostAuthoritativeHitApplied { get; set; }
@@ -148,9 +154,23 @@ namespace PixelFrontier.Combat
             ResolvePlayerReference();
         }
 
-        private float EffectiveChaseSpeed => chaseSpeed * (1f + Mathf.Max(0, difficultyTier - 1) * 0.08f);
+        private float EffectiveChaseSpeed => chaseSpeed * (1f + Mathf.Max(0, difficultyTier - 1) * 0.08f) * (_freezeTimer > 0f ? 0.45f : 1f);
         private float EffectiveAttackCooldown => Mathf.Max(0.45f, attackCooldown * (1f - Mathf.Max(0, difficultyTier - 1) * 0.06f));
         private float EffectiveDetectRange => detectRange + Mathf.Max(0, difficultyTier - 1) * 0.65f;
+
+        public void ApplyElementalStatus(bool burn, bool freeze, float duration = 4f)
+        {
+            if (!IsAlive) return;
+            if (burn)
+            {
+                _burnTimer = Mathf.Max(_burnTimer, duration);
+                if (_burnTickTimer <= 0f) _burnTickTimer = 0.85f;
+            }
+            if (freeze)
+            {
+                _freezeTimer = Mathf.Max(_freezeTimer, duration);
+            }
+        }
 
         private void Update()
         {
@@ -182,9 +202,49 @@ namespace PixelFrontier.Combat
                 if (_flashTimer <= 0f && spriteRenderer != null)
                 {
                     if (_originalMaterial != null) spriteRenderer.sharedMaterial = _originalMaterial;
-                    spriteRenderer.color = _originalColor;
+                    spriteRenderer.color = ResolveElementalTint();
                 }
             }
+            else if (spriteRenderer != null && (_burnTimer > 0f || _freezeTimer > 0f))
+            {
+                spriteRenderer.color = ResolveElementalTint();
+            }
+
+            if (_freezeTimer > 0f)
+            {
+                _freezeTimer -= dt;
+                if (_freezeTimer <= 0f && _flashTimer <= 0f && spriteRenderer != null)
+                {
+                    spriteRenderer.color = ResolveElementalTint();
+                }
+            }
+
+            if (_burnTimer > 0f && IsAlive)
+            {
+                _burnTimer -= dt;
+                _burnTickTimer -= dt;
+                if (_burnTickTimer <= 0f)
+                {
+                    _burnTickTimer = 1.0f;
+                    int burnDmg = Mathf.Max(4, Mathf.RoundToInt(EffectiveMaxHP * 0.06f));
+                    _currentHP = Mathf.Max(0, _currentHP - burnDmg);
+                    healthBar?.SetHealth(_currentHP, EffectiveMaxHP);
+                    EventBus.Publish(new DamageDealtEvent(HitPopupPosition, burnDmg, false, false));
+                    PixelBurstVfx.Spawn(HitPopupPosition, new Color(1f, 0.48f, 0.12f, 1f), new Color(1f, 0.88f, 0.25f, 1f), 5, 2.4f, -1.2f, 0.28f, 0.42f);
+                    if (_currentHP <= 0) Die();
+                }
+                if (_burnTimer <= 0f && _flashTimer <= 0f && spriteRenderer != null)
+                {
+                    spriteRenderer.color = ResolveElementalTint();
+                }
+            }
+        }
+
+        private Color ResolveElementalTint()
+        {
+            if (_freezeTimer > 0f) return new Color(0.55f, 0.88f, 1f, 1f);
+            if (_burnTimer > 0f) return new Color(1f, 0.64f, 0.42f, 1f);
+            return _originalColor;
         }
 
         private void FixedUpdate()

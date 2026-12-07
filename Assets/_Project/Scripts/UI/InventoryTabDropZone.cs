@@ -6,18 +6,18 @@ using UnityEngine.EventSystems;
 namespace PixelFrontier.UI
 {
     /// <summary>
-    /// Drop zone attached to each of the 6 Backpack Tab buttons so players can drag any item
-    /// directly onto a Backpack Tab to move/stack it seamlessly into that tab.
+    /// Drop zone attached to each of the 6 Storage Vault Tab buttons in StorageUI so players can drag
+    /// any item from Backpack or another Storage tab directly onto a Storage Tab to move/stack it seamlessly.
     /// </summary>
     public sealed class InventoryTabDropZone : MonoBehaviour, IDropHandler
     {
         [SerializeField] private int tabIndex;
-        [SerializeField] private InventoryUI inventoryUI;
+        [SerializeField] private StorageUI storageUI;
 
-        public void Configure(int index, InventoryUI invUI)
+        public void Configure(int index, StorageUI stUI)
         {
             tabIndex = index;
-            inventoryUI = invUI;
+            storageUI = stUI;
         }
 
         public void OnDrop(PointerEventData eventData)
@@ -28,9 +28,9 @@ namespace PixelFrontier.UI
             InventoryManager inv = InventoryManager.Instance;
             if (inv == null) return;
 
-            if (!inv.IsBackpackTabUnlocked(tabIndex))
+            if (!inv.IsStorageTabUnlocked(tabIndex))
             {
-                inventoryUI?.ShowStatusMessage($"Pestaña {tabIndex + 1} bloqueada. Tócala para desbloquear.");
+                storageUI?.ShowStatusMessage($"Pestaña {tabIndex + 1} bloqueada. Desbloquéala con Oro o Gemas.");
                 drag.MarkDropHandled();
                 return;
             }
@@ -41,11 +41,11 @@ namespace PixelFrontier.UI
                     ? InventoryContainerType.Backpack
                     : InventoryContainerType.StorageVault;
 
-                if (inv.TryMoveSlotToBackpackTab(srcType, drag.SourceIndex, tabIndex))
+                if (inv.TryMoveSlotToStorageTab(srcType, drag.SourceIndex, tabIndex))
                 {
                     AudioManager.Instance?.PlaySFX(SfxId.Pickup, 0.8f);
-                    inventoryUI?.ShowStatusMessage($"Movido a Pestaña {tabIndex + 1}.");
-                    inventoryUI?.RefreshAll();
+                    storageUI?.ShowStatusMessage($"Guardado en Pestaña {tabIndex + 1} del Baúl.");
+                    storageUI?.Refresh();
                 }
             }
 

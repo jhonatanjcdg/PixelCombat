@@ -17,11 +17,12 @@ namespace PixelFrontier.World
         [SerializeField] private string displayName = "Madera";
         [SerializeField] private int amount = 1;
 
-        [Header("Magnet & Collection")]
+        [Header("Magnet & Collection (v0.7.2: Smaller Visual & Tighter Magnet)")]
         [SerializeField] private float pickupDelay = 0.25f;
-        [SerializeField] private float magnetRadius = 3.2f;
-        [SerializeField] private float collectRadius = 0.55f;
+        [SerializeField] private float magnetRadius = 1.15f;
+        [SerializeField] private float collectRadius = 0.50f;
         [SerializeField] private float magnetSpeed = 10f;
+        [SerializeField] private float visualScale = 0.65f;
 
         private static readonly Dictionary<string, int> SessionCounts = new();
         private static readonly Dictionary<int, PickupItem> ActiveNetworkDrops = new();
@@ -43,6 +44,8 @@ namespace PixelFrontier.World
         public int Amount => amount;
         public float RemainingPickupDelay => Mathf.Max(0f, _delayTimer);
         public int NetworkDropId => _networkDropId;
+        public float MagnetRadius => magnetRadius;
+        public float VisualScale => visualScale;
         public static int GatherBonusPercent { get; set; }
 
         private static bool _sceneCleanupHooked;
@@ -128,6 +131,7 @@ namespace PixelFrontier.World
 
             var go = new GameObject($"Drop_{item.itemId}_{quantity}");
             go.transform.position = worldPosition;
+            go.transform.localScale = new Vector3(0.65f, 0.65f, 1f);
 
             var sr = go.AddComponent<SpriteRenderer>();
             sr.sprite = item.icon;
@@ -185,6 +189,8 @@ namespace PixelFrontier.World
             _rb.interpolation = RigidbodyInterpolation2D.Interpolate;
             _rb.freezeRotation = true;
             _defaultGravityScale = _rb.gravityScale > 0f ? _rb.gravityScale : 2.0f;
+            float sc = Mathf.Clamp(visualScale, 0.45f, 1.0f);
+            transform.localScale = new Vector3(sc, sc, 1f);
         }
 
         private void OnEnable()
@@ -223,6 +229,8 @@ namespace PixelFrontier.World
             _isDynamicInstance = false;
             _networkDropId = 0;
             _delayTimer = pickupDelay;
+            float sc = Mathf.Clamp(visualScale, 0.45f, 1.0f);
+            transform.localScale = new Vector3(sc, sc, 1f);
             if (_rb != null)
             {
                 _rb.gravityScale = _defaultGravityScale;
