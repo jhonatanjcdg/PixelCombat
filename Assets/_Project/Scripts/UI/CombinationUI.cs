@@ -19,9 +19,12 @@ namespace PixelFrontier.UI
         [SerializeField] private UnityEngine.UI.Image[] ingredientIcons;
         [SerializeField] private UnityEngine.UI.Button scrollButton;
         [SerializeField] private UnityEngine.UI.Image scrollIcon;
+        [SerializeField] private Sprite scrollEmptySilhouette;
 
         [Header("Preview & Action")]
         [SerializeField] private UnityEngine.UI.Image resultIcon;
+        [SerializeField] private UnityEngine.UI.Image resultBorderImage;
+        [SerializeField] private UnityEngine.UI.Image successRateFillImage;
         [SerializeField] private TextMeshProUGUI previewNameText;
         [SerializeField] private TextMeshProUGUI successRateText;
         [SerializeField] private TextMeshProUGUI bookStatusText;
@@ -244,6 +247,7 @@ namespace PixelFrontier.UI
                         bool has = _ingredients[i] != null;
                         ingredientIcons[i].enabled = has && _ingredients[i].icon != null;
                         ingredientIcons[i].sprite = has ? _ingredients[i].icon : null;
+                        ingredientIcons[i].preserveAspect = true;
                     }
                 }
             }
@@ -251,8 +255,20 @@ namespace PixelFrontier.UI
             if (scrollIcon != null)
             {
                 bool hasScroll = _scrollItem != null;
-                scrollIcon.enabled = hasScroll && _scrollItem.icon != null;
-                scrollIcon.sprite = hasScroll ? _scrollItem.icon : null;
+                if (hasScroll && _scrollItem.icon != null)
+                {
+                    scrollIcon.enabled = true;
+                    scrollIcon.sprite = _scrollItem.icon;
+                    scrollIcon.color = Color.white;
+                    scrollIcon.preserveAspect = true;
+                }
+                else
+                {
+                    scrollIcon.enabled = scrollEmptySilhouette != null;
+                    scrollIcon.sprite = scrollEmptySilhouette;
+                    scrollIcon.color = UIStylePalette.SilhouetteTint;
+                    scrollIcon.preserveAspect = true;
+                }
             }
         }
 
@@ -273,6 +289,11 @@ namespace PixelFrontier.UI
             if (!preview.IsKnown)
             {
                 if (resultIcon != null) resultIcon.enabled = false;
+                if (resultBorderImage != null) resultBorderImage.color = UIStylePalette.EmptySlotBorder;
+                if (successRateFillImage != null)
+                {
+                    successRateFillImage.fillAmount = 0f;
+                }
                 if (previewNameText != null) previewNameText.text = "Desconocido";
                 if (successRateText != null) successRateText.text = "Éxito: --%";
                 return;
@@ -282,14 +303,30 @@ namespace PixelFrontier.UI
             {
                 resultIcon.enabled = preview.ResultItem.icon != null;
                 resultIcon.sprite = preview.ResultItem.icon;
+                resultIcon.preserveAspect = true;
+            }
+            if (resultBorderImage != null)
+            {
+                resultBorderImage.color = UIStylePalette.GetRarityColor(preview.ResultItem.rarity);
+            }
+            if (successRateFillImage != null)
+            {
+                float ratio = Mathf.Clamp01(preview.TotalSuccessRate / 100f);
+                successRateFillImage.fillAmount = ratio;
+                successRateFillImage.color = preview.TotalSuccessRate >= 80
+                    ? new Color(0.24f, 0.84f, 0.44f, 1f)
+                    : (preview.TotalSuccessRate >= 50
+                        ? new Color(0.96f, 0.74f, 0.22f, 1f)
+                        : new Color(0.90f, 0.30f, 0.30f, 1f));
             }
             if (previewNameText != null)
             {
-                previewNameText.text = $"{preview.ResultQuantity}x {preview.ResultItem.displayName}";
+                string hex = UIStylePalette.GetRarityHex(preview.ResultItem.rarity);
+                previewNameText.text = $"<b><color=#{hex}>{preview.ResultQuantity}x {preview.ResultItem.displayName}</color></b>";
             }
             if (successRateText != null)
             {
-                string req = preview.MissingRequiredBook ? " (Requiere Libro I)" : string.Empty;
+                string req = preview.MissingRequiredBook ? " (Req. Libro I)" : string.Empty;
                 successRateText.text = $"Éxito: {preview.TotalSuccessRate}%{req}";
             }
         }

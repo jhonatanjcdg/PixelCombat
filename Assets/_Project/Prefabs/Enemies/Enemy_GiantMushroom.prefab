@@ -58,11 +58,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4558708289717139925, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
       propertyPath: maxHP
-      value: 74
+      value: 58
       objectReference: {fileID: 0}
     - target: {fileID: 4558708289717139925, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
       propertyPath: defense
-      value: 4
+      value: 3
       objectReference: {fileID: 0}
     - target: {fileID: 4558708289717139925, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
       propertyPath: enemyId
@@ -70,11 +70,19 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4558708289717139925, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
       propertyPath: chaseSpeed
-      value: 2
+      value: 2.5
       objectReference: {fileID: 0}
     - target: {fileID: 4558708289717139925, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
       propertyPath: attackDamage
-      value: 18
+      value: 16
+      objectReference: {fileID: 0}
+    - target: {fileID: 4558708289717139925, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+      propertyPath: attackCooldown
+      value: 1.05
+      objectReference: {fileID: 0}
+    - target: {fileID: 4558708289717139925, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+      propertyPath: difficultyTier
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 4558708289717139925, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
       propertyPath: inflictsStatus

@@ -92,6 +92,7 @@ namespace PixelFrontier.Core
         public List<InventorySlotSaveData> inventory = new();
         public List<InventorySlotSaveData> hotbar = new();
         public List<InventorySlotSaveData> storageVault = new();
+        public int unlockedStorageSlots = 24;
         public List<EquippedSlotSaveData> equippedItems = new();
         public List<SmeltingJobSaveData> smeltingQueue = new();
         public long lastSmeltUtcUnixMs;
@@ -129,6 +130,7 @@ namespace PixelFrontier.Core
                 inventory = new List<InventorySlotSaveData>(),
                 hotbar = new List<InventorySlotSaveData>(),
                 storageVault = new List<InventorySlotSaveData>(),
+                unlockedStorageSlots = 24,
                 equippedItems = new List<EquippedSlotSaveData>(),
                 smeltingQueue = new List<SmeltingJobSaveData>(),
                 lastSmeltUtcUnixMs = 0,

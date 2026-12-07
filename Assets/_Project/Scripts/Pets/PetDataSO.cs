@@ -77,7 +77,7 @@ namespace PixelFrontier.Pets
         public string GetFullCapabilitySummary(int level, int xp, int xpToNext)
         {
             int atk = GetAttackForLevel(level);
-            string evoTag = IsEvolved(level) ? $"Evolucionada (Nv.{evolveLevel}+) ★" : $"Evoluciona en Nv.{evolveLevel}";
+            string evoTag = IsEvolved(level) ? $"Evolucionada (Nv.{evolveLevel}+) [EVO]" : $"Evoluciona en Nv.{evolveLevel}";
             return $"{GetNameForLevel(level)} · Nv.{level} ({xp}/{xpToNext} XP)\n" +
                    $"Estado: {evoTag}\n" +
                    $"Ataque a enemigos: {atk} DMG cada {attackInterval:0.#}s\n" +

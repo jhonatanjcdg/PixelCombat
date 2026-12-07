@@ -14,13 +14,25 @@ namespace PixelFrontier.UI
         [Header("Player References")]
         [SerializeField] private PlayerCombat playerCombat;
 
-        [Header("Vital Bars")]
+        [Header("Vital Bars & Hero Portrait (v0.6.3)")]
+        [SerializeField] private UnityEngine.UI.Image heroPortraitImage;
+        [SerializeField] private Sprite vanguardPortraitSprite;
+        [SerializeField] private Sprite mysticPortraitSprite;
+        [SerializeField] private UnityEngine.UI.Image hpTrailFillImage;
         [SerializeField] private UnityEngine.UI.Image hpFillImage;
         [SerializeField] private TextMeshProUGUI hpValueText;
         [SerializeField] private UnityEngine.UI.Image mpFillImage;
         [SerializeField] private TextMeshProUGUI mpValueText;
         [SerializeField] private UnityEngine.UI.Image spFillImage;
         [SerializeField] private TextMeshProUGUI spValueText;
+
+        [Header("Currency Strip (Icons + Numbers)")]
+        [SerializeField] private TextMeshProUGUI goldCountText;
+        [SerializeField] private TextMeshProUGUI tokenCountText;
+        [SerializeField] private TextMeshProUGUI gemCountText;
+
+        private float _targetHpFill = 1f;
+        private float _hpTrailHoldTimer;
 
         [Header("Auto-Attack Toggle")]
         [SerializeField] private UnityEngine.UI.Button autoAttackButton;
@@ -102,12 +114,15 @@ namespace PixelFrontier.UI
             EventBus.Subscribe<AutoAttackToggledEvent>(HandleAutoAttackToggled);
             EventBus.Subscribe<PickupCollectedEvent>(HandlePickupCollected);
             EventBus.Subscribe<InventoryChangedEvent>(HandleInventoryChanged);
+            EventBus.Subscribe<EconomyChangedEvent>(HandleEconomyChanged);
             EventBus.Subscribe<InteractPromptChangedEvent>(HandleInteractPromptChanged);
             EventBus.Subscribe<ArenaTimerChangedEvent>(HandleArenaTimerChanged);
             EventBus.Subscribe<BossHealthChangedEvent>(HandleBossHealthChanged);
             EventBus.Subscribe<DayNightChangedEvent>(HandleDayNightChanged);
 
             RefreshInitialCounters();
+            RefreshHeroPortrait();
+            RefreshCurrencyCounters();
         }
 
         private void OnDisable()
@@ -117,6 +132,7 @@ namespace PixelFrontier.UI
             EventBus.Unsubscribe<AutoAttackToggledEvent>(HandleAutoAttackToggled);
             EventBus.Unsubscribe<PickupCollectedEvent>(HandlePickupCollected);
             EventBus.Unsubscribe<InventoryChangedEvent>(HandleInventoryChanged);
+            EventBus.Unsubscribe<EconomyChangedEvent>(HandleEconomyChanged);
             EventBus.Unsubscribe<InteractPromptChangedEvent>(HandleInteractPromptChanged);
             EventBus.Unsubscribe<ArenaTimerChangedEvent>(HandleArenaTimerChanged);
             EventBus.Unsubscribe<BossHealthChangedEvent>(HandleBossHealthChanged);
@@ -128,6 +144,22 @@ namespace PixelFrontier.UI
             if (_backAction != null && _backAction.WasPressedThisFrame())
             {
                 HandleBackInput();
+            }
+
+            if (hpTrailFillImage != null)
+            {
+                if (_hpTrailHoldTimer > 0f)
+                {
+                    _hpTrailHoldTimer -= Time.unscaledDeltaTime;
+                }
+                else if (hpTrailFillImage.fillAmount > _targetHpFill)
+                {
+                    hpTrailFillImage.fillAmount = Mathf.MoveTowards(hpTrailFillImage.fillAmount, _targetHpFill, 0.55f * Time.unscaledDeltaTime);
+                }
+                else if (hpTrailFillImage.fillAmount < _targetHpFill)
+                {
+                    hpTrailFillImage.fillAmount = _targetHpFill;
+                }
             }
         }
 
@@ -218,9 +250,20 @@ namespace PixelFrontier.UI
 
         private void HandleVitalsChanged(PlayerVitalsChangedEvent evt)
         {
+            float hpRatio = evt.MaxHP > 0 ? Mathf.Clamp01((float)evt.CurrentHP / evt.MaxHP) : 0f;
+            if (hpRatio < _targetHpFill - 0.001f)
+            {
+                _hpTrailHoldTimer = 0.28f;
+            }
+            else if (hpTrailFillImage != null && hpRatio > hpTrailFillImage.fillAmount)
+            {
+                hpTrailFillImage.fillAmount = hpRatio;
+            }
+            _targetHpFill = hpRatio;
+
             if (hpFillImage != null)
             {
-                hpFillImage.fillAmount = evt.MaxHP > 0 ? Mathf.Clamp01((float)evt.CurrentHP / evt.MaxHP) : 0f;
+                hpFillImage.fillAmount = hpRatio;
             }
             if (hpValueText != null)
             {
@@ -244,6 +287,34 @@ namespace PixelFrontier.UI
             {
                 spValueText.text = $"{Mathf.FloorToInt(evt.CurrentSP)}/{Mathf.RoundToInt(evt.MaxSP)}";
             }
+        }
+
+        private void HandleEconomyChanged(EconomyChangedEvent evt)
+        {
+            RefreshCurrencyCounters();
+        }
+
+        private void RefreshHeroPortrait()
+        {
+            if (heroPortraitImage == null) return;
+            string arch = GameManager.Instance?.CurrentSaveData?.heroArchetype ?? "Vanguard";
+            Sprite sp = arch == "Mystic" && mysticPortraitSprite != null
+                ? mysticPortraitSprite
+                : vanguardPortraitSprite;
+            if (sp != null)
+            {
+                heroPortraitImage.sprite = sp;
+                heroPortraitImage.preserveAspect = true;
+                heroPortraitImage.enabled = true;
+            }
+        }
+
+        private void RefreshCurrencyCounters()
+        {
+            PlayerSaveData save = GameManager.Instance?.CurrentSaveData;
+            if (goldCountText != null) goldCountText.text = (save != null ? save.gold : 0).ToString();
+            if (tokenCountText != null) tokenCountText.text = (save != null ? save.survivalTokens : 0).ToString();
+            if (gemCountText != null) gemCountText.text = (save != null ? save.gems : 0).ToString();
         }
 
         private void HandleAutoAttackToggled(AutoAttackToggledEvent evt)
@@ -270,6 +341,7 @@ namespace PixelFrontier.UI
         private void HandleInventoryChanged(InventoryChangedEvent evt)
         {
             RefreshInitialCounters();
+            RefreshCurrencyCounters();
         }
 
         private void HandleInteractPromptChanged(InteractPromptChangedEvent evt)
@@ -327,7 +399,8 @@ namespace PixelFrontier.UI
             int min = totalSec / 60;
             int sec = totalSec % 60;
             string phase = evt.IsNight ? "NOCHE" : "DÍA";
-            modeClockText.text = $"Día {evt.DayNumber} · {phase} {min:00}:{sec:00} | Tokens: {evt.SurvivalTokens}";
+            modeClockText.text = $"Día {evt.DayNumber} · {phase} {min:00}:{sec:00}";
+            RefreshCurrencyCounters();
         }
 
         private void ToggleInventoryPanel()

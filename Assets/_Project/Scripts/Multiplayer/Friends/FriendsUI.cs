@@ -374,7 +374,7 @@ namespace PixelFrontier.Multiplayer
             tmp.alignment = align;
             tmp.color = Color.white;
             tmp.textWrappingMode = TextWrappingModes.NoWrap;
-            tmp.overflowMode = TextOverflowModes.Ellipsis;
+            tmp.overflowMode = TextOverflowModes.Truncate;
             var le = go.GetComponent<LayoutElement>();
             le.flexibleWidth = flexibleWidth;
             le.preferredHeight = 46f;

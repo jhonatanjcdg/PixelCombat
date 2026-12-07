@@ -12,7 +12,10 @@ using PixelFrontier.Pets;
 using PixelFrontier.Player;
 using PixelFrontier.UI;
 using PixelFrontier.World;
+using TMPro;
 using UnityEngine;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
 
 namespace PixelFrontier.Tests.EditMode
 {
@@ -576,6 +579,285 @@ namespace PixelFrontier.Tests.EditMode
             Assert.AreEqual(1, mgr.OutgoingRequests.Count);
             Assert.AreEqual("ugs_teammate_77", mgr.OutgoingRequests[0].MemberId);
             Assert.IsTrue(mgr.IsAlreadyFriendOrPending("ugs_teammate_77", "AllyRanger#7777"));
+        }
+
+        // ==================== v0.6.3 TESTS ====================
+
+        [Test]
+        public void InventoryManager_Row1Backpack_LinksDirectlyToHotbarAndConsumesOnUse()
+        {
+            var potion = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+            potion.itemId = "minor_hp_potion";
+            potion.displayName = "Poción Salud";
+            potion.category = ItemCategory.Consumable;
+            potion.maxStack = 99;
+            potion.healAmount = 30;
+
+            var wood = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+            wood.itemId = "wood";
+            wood.displayName = "Madera";
+            wood.category = ItemCategory.Material;
+            wood.maxStack = 99;
+
+            var db = Track(ScriptableObject.CreateInstance<ItemDatabaseSO>());
+            db.items = new List<ItemDataSO> { potion, wood };
+            db.RebuildLookup();
+
+            var invGo = Track(new GameObject("InvRow1"));
+            var inv = invGo.AddComponent<InventoryManager>();
+            inv.InitializeForTests(db);
+
+            // Place wood in slot 0 and potion in Row 2 (index 6)
+            inv.SetSlotDirect(InventoryContainerType.Backpack, 0, wood, 10);
+            inv.SetSlotDirect(InventoryContainerType.Backpack, 6, potion, 3);
+
+            // Row 1 slot 0 reflects wood automatically in Linked Hotbar
+            Assert.AreSame(wood, inv.GetLinkedHotbarSlot(0).item);
+            Assert.IsTrue(inv.GetLinkedHotbarSlot(2).IsEmpty);
+
+            // Drag/Move potion from Row 2 (6) to Row 1 (2) -> immediately appears in Hotbar slot 3 (index 2)!
+            Assert.IsTrue(inv.MoveOrSwapSlot(InventoryContainerType.Backpack, 6, InventoryContainerType.Backpack, 2));
+            Assert.AreSame(potion, inv.GetLinkedHotbarSlot(2).item);
+            Assert.AreEqual(3, inv.GetLinkedHotbarSlot(2).quantity);
+
+            // Using Hotbar slot 2 heals injured player and consumes 1 potion directly from Backpack[2]
+            var playerGo = Track(new GameObject("HeroRow1"));
+            var stats = playerGo.AddComponent<PlayerStats>();
+            stats.InitializeVitals();
+            var dmg = new DamageInfo(45, 1f, 1f, 0f, null);
+            stats.TakeDamage(in dmg);
+            int hpBefore = stats.CurrentHP;
+
+            Assert.IsTrue(inv.UseHotbarSlot(2, stats, out _));
+            Assert.Greater(stats.CurrentHP, hpBefore);
+            Assert.AreEqual(2, inv.GetSlot(InventoryContainerType.Backpack, 2).quantity);
+            Assert.AreEqual(2, inv.GetLinkedHotbarSlot(2).quantity);
+        }
+
+        [Test]
+        public void InventoryManager_DragDropBackpackToStorage_MergesSwapsAndRejectsLockedSlot()
+        {
+            var ore = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+            ore.itemId = "iron_ore";
+            ore.displayName = "Mena Hierro";
+            ore.category = ItemCategory.Material;
+            ore.maxStack = 99;
+
+            var db = Track(ScriptableObject.CreateInstance<ItemDatabaseSO>());
+            db.items = new List<ItemDataSO> { ore };
+            db.RebuildLookup();
+
+            var invGo = Track(new GameObject("InvStorageDrag"));
+            var inv = invGo.AddComponent<InventoryManager>();
+            inv.InitializeForTests(db);
+
+            inv.SetSlotDirect(InventoryContainerType.Backpack, 3, ore, 15);
+            inv.SetSlotDirect(InventoryContainerType.StorageVault, 2, ore, 10);
+
+            // Reject dropping into locked slot (>= 24)
+            Assert.IsFalse(inv.MoveOrSwapSlot(InventoryContainerType.Backpack, 3, InventoryContainerType.StorageVault, 24));
+            Assert.AreEqual(15, inv.GetSlot(InventoryContainerType.Backpack, 3).quantity);
+
+            // Merge same stack into unlocked storage slot 2 (10 + 15 = 25)
+            Assert.IsTrue(inv.MoveOrSwapSlot(InventoryContainerType.Backpack, 3, InventoryContainerType.StorageVault, 2));
+            Assert.IsTrue(inv.GetSlot(InventoryContainerType.Backpack, 3).IsEmpty);
+            Assert.AreEqual(25, inv.GetSlot(InventoryContainerType.StorageVault, 2).quantity);
+
+            // Move back from Storage[2] to Backpack Row 1[1]
+            Assert.IsTrue(inv.MoveOrSwapSlot(InventoryContainerType.StorageVault, 2, InventoryContainerType.Backpack, 1));
+            Assert.IsTrue(inv.GetSlot(InventoryContainerType.StorageVault, 2).IsEmpty);
+            Assert.AreEqual(25, inv.GetLinkedHotbarSlot(1).quantity);
+        }
+
+        [Test]
+        public void InventoryManager_ExpandStorageWithGoldAndGems_UnlocksBlocksOfSixAndPersists()
+        {
+            var db = Track(ScriptableObject.CreateInstance<ItemDatabaseSO>());
+            db.items = new List<ItemDataSO>();
+            db.RebuildLookup();
+
+            var invGo = Track(new GameObject("InvExpand"));
+            var inv = invGo.AddComponent<InventoryManager>();
+            inv.InitializeForTests(db);
+
+            var save = PlayerSaveData.CreateDefault();
+            save.gold = 250;
+            save.gems = 20;
+
+            Assert.AreEqual(24, inv.UnlockedStorageSlots);
+            Assert.IsFalse(inv.IsStorageSlotUnlocked(24));
+
+            // Expand +6 with Gold (200 Gold -> 30 slots)
+            Assert.IsTrue(inv.TryExpandStorageWithGold(save, out _));
+            Assert.AreEqual(30, inv.UnlockedStorageSlots);
+            Assert.AreEqual(50, save.gold);
+            Assert.IsTrue(inv.IsStorageSlotUnlocked(29));
+            Assert.IsFalse(inv.IsStorageSlotUnlocked(30));
+
+            // Expand +6 with Gems (15 Gems -> 36 slots)
+            Assert.IsTrue(inv.TryExpandStorageWithGems(save, out _));
+            Assert.AreEqual(36, inv.UnlockedStorageSlots);
+            Assert.AreEqual(5, save.gems);
+            Assert.AreEqual(36, save.unlockedStorageSlots);
+
+            // Verify reload preserves expanded slot count
+            inv.InitializeForTests(db);
+            Assert.AreEqual(24, inv.UnlockedStorageSlots);
+            inv.LoadFromPlayerData(save);
+            Assert.AreEqual(36, inv.UnlockedStorageSlots);
+            Assert.IsTrue(inv.IsStorageSlotUnlocked(35));
+            Assert.IsFalse(inv.IsStorageSlotUnlocked(36));
+        }
+
+        [Test]
+        public void InventoryManager_TrashQuickSell_AwardsHalfSellPriceWithMinOneGold()
+        {
+            var gemOre = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+            gemOre.itemId = "sell_test_ore";
+            gemOre.displayName = "Mineral Valioso";
+            gemOre.category = ItemCategory.Material;
+            gemOre.maxStack = 99;
+            gemOre.sellPrice = 20; // 50% = 10 gold each
+
+            var cheapItem = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+            cheapItem.itemId = "cheap_twig";
+            cheapItem.displayName = "Ramita";
+            cheapItem.category = ItemCategory.Material;
+            cheapItem.maxStack = 99;
+            cheapItem.sellPrice = 1; // 50% -> min 1 gold each
+
+            var db = Track(ScriptableObject.CreateInstance<ItemDatabaseSO>());
+            db.items = new List<ItemDataSO> { gemOre, cheapItem };
+            db.RebuildLookup();
+
+            var invGo = Track(new GameObject("InvTrash"));
+            var inv = invGo.AddComponent<InventoryManager>();
+            inv.InitializeForTests(db);
+
+            var save = PlayerSaveData.CreateDefault();
+            save.gold = 100;
+
+            inv.SetSlotDirect(InventoryContainerType.Backpack, 0, gemOre, 4);
+            inv.SetSlotDirect(InventoryContainerType.Backpack, 1, cheapItem, 3);
+
+            Assert.IsTrue(inv.TryTrashOrQuickSellSlot(InventoryContainerType.Backpack, 0, save, out int earned1, out _, out int qty1));
+            Assert.AreEqual(4, qty1);
+            Assert.AreEqual(40, earned1);
+            Assert.AreEqual(140, save.gold);
+            Assert.IsTrue(inv.GetSlot(InventoryContainerType.Backpack, 0).IsEmpty);
+
+            Assert.IsTrue(inv.TryTrashOrQuickSellSlot(InventoryContainerType.Backpack, 1, save, out int earned2, out _, out _));
+            Assert.AreEqual(3, earned2); // min 1 Gold per unit
+            Assert.AreEqual(143, save.gold);
+        }
+
+        [Test]
+        public void PetQuickSwitcherUI_SelectPetById_SwitchesActivePetWithoutHatcheryUI()
+        {
+            var petA = Track(ScriptableObject.CreateInstance<PetDataSO>());
+            petA.petId = "pet_slime";
+            petA.displayName = "Slime";
+            petA.incubationSeconds = 1f;
+
+            var petB = Track(ScriptableObject.CreateInstance<PetDataSO>());
+            petB.petId = "pet_bat";
+            petB.displayName = "Murciélago";
+            petB.incubationSeconds = 1f;
+
+            var petDb = Track(ScriptableObject.CreateInstance<PetDatabaseSO>());
+            petDb.pets = new List<PetDataSO> { petA, petB };
+
+            var hatchGo = Track(new GameObject("TestHatcherySwitch"));
+            var hatchery = hatchGo.AddComponent<PetHatchery>();
+            hatchery.InitializeForTests(petDb);
+
+            var save = PlayerSaveData.CreateDefault();
+            save.ownedPets.Add(new PetSaveData { petId = "pet_slime", level = 2, xp = 10 });
+            save.ownedPets.Add(new PetSaveData { petId = "pet_bat", level = 4, xp = 25 });
+            save.activePetId = "pet_slime";
+            hatchery.LoadFromPlayerData(save);
+
+            Assert.AreEqual("pet_slime", hatchery.ActivePetId);
+
+            var swGo = Track(new GameObject("PetQuickSwitcher"));
+            var switcher = swGo.AddComponent<PetQuickSwitcherUI>();
+            switcher.InitializeForTests(hatchery);
+            Assert.IsTrue(switcher.SelectPetById("pet_bat"));
+            Assert.AreEqual("pet_bat", hatchery.ActivePetId);
+        }
+
+        [Test]
+        public void CardSocketing_InventoryUIRefresh_UsesPixelStarIconAndEmitsZeroWarnings()
+        {
+            var sword = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+            sword.itemId = "iron_sword";
+            sword.displayName = "Espada de Hierro";
+            sword.category = ItemCategory.Weapon;
+            sword.maxStack = 1;
+            sword.bonusATK = 14;
+
+            var card = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+            card.itemId = "card_atk_1";
+            card.displayName = "Carta de Ataque";
+            card.category = ItemCategory.Card;
+            card.maxStack = 99;
+            card.cardBonusATK = 5;
+
+            var db = Track(ScriptableObject.CreateInstance<ItemDatabaseSO>());
+            db.items = new List<ItemDataSO> { sword, card };
+            db.RebuildLookup();
+
+            var invGo = Track(new GameObject("InvCardWarn"));
+            var inv = invGo.AddComponent<InventoryManager>();
+            inv.InitializeForTests(db);
+
+            var eqGo = Track(new GameObject("EqCardWarn"));
+            var eq = eqGo.AddComponent<EquipmentManager>();
+
+            inv.AddItem(sword, 1);
+            inv.AddItem(card, 1);
+            Assert.IsTrue(eq.EquipFromInventory(inv, InventoryContainerType.Backpack, 0));
+
+            // Create minimal InventoryUI with real star Image + TMP label to verify ZERO \u2605 Unicode warnings
+            var uiGo = Track(new GameObject("InvUICardTest"));
+            var invUi = uiGo.AddComponent<InventoryUI>();
+
+            var eqBtns = new Button[7];
+            var eqIcons = new Image[7];
+            var eqBorders = new Image[7];
+            var eqLabels = new TextMeshProUGUI[7];
+            var eqStars = new Image[7];
+
+            for (int i = 0; i < 7; i++)
+            {
+                var slotGo = Track(new GameObject($"Slot_{i}"));
+                slotGo.transform.SetParent(uiGo.transform, false);
+                eqBtns[i] = slotGo.AddComponent<Button>();
+                eqBorders[i] = slotGo.AddComponent<Image>();
+
+                var icGo = Track(new GameObject("Ic"));
+                icGo.transform.SetParent(slotGo.transform, false);
+                eqIcons[i] = icGo.AddComponent<Image>();
+
+                var stGo = Track(new GameObject("Star"));
+                stGo.transform.SetParent(slotGo.transform, false);
+                eqStars[i] = stGo.AddComponent<Image>();
+
+                var lblGo = Track(new GameObject("Lbl"));
+                lblGo.transform.SetParent(slotGo.transform, false);
+                eqLabels[i] = lblGo.AddComponent<TextMeshProUGUI>();
+            }
+
+            invUi.InitializeForTests(eqStars, eqLabels, eqIcons, eqBorders, eqBtns, inv, eq);
+
+            Assert.IsTrue(eq.TrySocketCard(inv, 1, EquipmentSlot.Weapon));
+            invUi.RefreshAll();
+
+            // Weapon slot (0) displays pixel star Image + clean ASCII "1" (never U+2605!)
+            Assert.IsTrue(eqStars[0].enabled);
+            Assert.AreEqual("1", eqLabels[0].text);
+            Assert.IsFalse(eqLabels[0].text.Contains("\u2605"));
+            LogAssert.NoUnexpectedReceived();
         }
     }
 }

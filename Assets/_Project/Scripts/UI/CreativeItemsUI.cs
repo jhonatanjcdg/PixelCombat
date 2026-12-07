@@ -32,6 +32,9 @@ namespace PixelFrontier.UI
         [SerializeField] private Button currencyBoostButton;
         [SerializeField] private TextMeshProUGUI statusText;
         [SerializeField] private TextMeshProUGUI currencySummaryText;
+        [SerializeField] private TextMeshProUGUI goldCountText;
+        [SerializeField] private TextMeshProUGUI tokenCountText;
+        [SerializeField] private TextMeshProUGUI gemCountText;
 
         [Header("Category Tabs (7)")]
         [SerializeField] private Button[] categoryButtons;
@@ -213,12 +216,18 @@ namespace PixelFrontier.UI
 
         private void RefreshCurrencyText()
         {
-            if (currencySummaryText == null) return;
-            PlayerSaveData save = GameManager.Instance?.CurrentSaveData;
+            PlayerSaveData save = ResolveGameManager()?.CurrentSaveData;
             int gold = save != null ? save.gold : 0;
             int tokens = save != null ? save.survivalTokens : 0;
             int gems = save != null ? save.gems : 0;
-            currencySummaryText.text = $"Oro: {gold}   |   Tokens: {tokens}   |   Gemas: {gems}";
+
+            if (goldCountText != null) goldCountText.text = gold.ToString();
+            if (tokenCountText != null) tokenCountText.text = tokens.ToString();
+            if (gemCountText != null) gemCountText.text = gems.ToString();
+            if (currencySummaryText != null)
+            {
+                currencySummaryText.text = $"Oro: {gold}   |   Tokens: {tokens}   |   Gemas: {gems}";
+            }
         }
 
         private void UpdateTabVisuals()
@@ -309,7 +318,7 @@ namespace PixelFrontier.UI
             tmp.fontSize = 18f;
             tmp.alignment = TextAlignmentOptions.MidlineLeft;
             tmp.color = Color.white;
-            tmp.overflowMode = TextOverflowModes.Ellipsis;
+            tmp.overflowMode = TextOverflowModes.Truncate;
             var txtLe = txtGo.GetComponent<LayoutElement>();
             txtLe.flexibleWidth = 1f;
             txtLe.preferredHeight = 50f;

@@ -18,6 +18,9 @@ namespace PixelFrontier.UI
         [Header("Main Buttons")]
         [SerializeField] private UnityEngine.UI.Button continueButton;
         [SerializeField] private TextMeshProUGUI continueInfoText;
+        [SerializeField] private GameObject continueCurrencyStrip;
+        [SerializeField] private TextMeshProUGUI continueGoldText;
+        [SerializeField] private TextMeshProUGUI continueTokenText;
         [SerializeField] private UnityEngine.UI.Button newGameButton;
         [SerializeField] private UnityEngine.UI.Button coopButton;
         [SerializeField] private UnityEngine.UI.Button friendsButton;
@@ -117,11 +120,22 @@ namespace PixelFrontier.UI
                 {
                     PlayerSaveData d = GameManager.Instance.CurrentSaveData;
                     string arch = d.heroArchetype == "Mystic" ? "Mística" : "Vanguardia";
-                    continueInfoText.text = $"Partida guardada: {arch} · Oro: {d.gold} · Tokens: {d.survivalTokens}";
+                    if (continueGoldText != null || continueTokenText != null)
+                    {
+                        continueInfoText.text = $"Partida: {arch} (Nv.{Mathf.Max(1, d.level)})";
+                        if (continueCurrencyStrip != null) continueCurrencyStrip.SetActive(true);
+                        if (continueGoldText != null) continueGoldText.text = d.gold.ToString();
+                        if (continueTokenText != null) continueTokenText.text = d.survivalTokens.ToString();
+                    }
+                    else
+                    {
+                        continueInfoText.text = $"Partida guardada: {arch} (Nv.{Mathf.Max(1, d.level)})";
+                    }
                 }
                 else
                 {
-                    continueInfoText.text = "No hay partida guardada todavía.";
+                    continueInfoText.text = "Sin partida guardada";
+                    if (continueCurrencyStrip != null) continueCurrencyStrip.SetActive(false);
                 }
             }
         }

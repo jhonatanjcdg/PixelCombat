@@ -183,18 +183,22 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 00347527457c4b244bef288b435090e1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Combat.EnemyAI
-  maxHP: 28
-  defense: 2
-  attackDamage: 11
+  maxHP: 74
+  defense: 4
+  attackDamage: 18
   knockbackForce: 4
   knockbackResist: 0.1
   patrolSpeed: 1.5
-  chaseSpeed: 2.8
+  chaseSpeed: 3.2
   patrolRange: 3.5
   detectRange: 5.5
   attackRange: 1.1
-  attackCooldown: 1.15
+  attackCooldown: 0.98
   hurtStunDuration: 0.22
+  difficultyTier: 3
+  canLungeOnAggro: 1
+  lungeSpeedMultiplier: 1.65
+  lungeCooldown: 4
   enemyId: slime
   spriteRenderer: {fileID: 7158335080911120981}
   whiteFlashMaterial: {fileID: 2100000, guid: 5d6636b73eff06c449fb35d016083afa, type: 2}

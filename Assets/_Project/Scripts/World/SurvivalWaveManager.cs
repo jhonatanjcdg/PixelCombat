@@ -7,7 +7,8 @@ namespace PixelFrontier.World
     public sealed class SurvivalWaveManager : MonoBehaviour
     {
         [SerializeField] private DayNightCycle dayNightCycle;
-        [SerializeField] private float nightSpawnInterval = 3.5f;
+        [SerializeField] private float nightSpawnInterval = 3.4f;
+        [SerializeField] private int maxActiveNightEnemies = 14;
         [SerializeField] private float spawnEdgeOffsetX = 20f;
         [SerializeField] private int tokensPerNight = 5;
         [SerializeField] private GameObject[] nightEnemyPrefabs;
@@ -51,8 +52,9 @@ namespace PixelFrontier.World
             _spawnTimer -= Time.deltaTime;
             if (_spawnTimer <= 0f)
             {
-                _spawnTimer = nightSpawnInterval;
-                SpawnNightPair();
+                int dayNum = Mathf.Max(1, dayNightCycle.DayNumber);
+                _spawnTimer = ComputeNightSpawnInterval(dayNum);
+                SpawnNightWave(dayNum);
             }
         }
 
@@ -133,24 +135,42 @@ namespace PixelFrontier.World
             }
         }
 
-        private void SpawnNightPair()
+        public float ComputeNightSpawnInterval(int dayNumber)
+        {
+            return Mathf.Max(1.8f, nightSpawnInterval - Mathf.Max(0, dayNumber - 1) * 0.22f);
+        }
+
+        public int ComputeEnemiesPerNightWave(int dayNumber)
+        {
+            return Mathf.Clamp(2 + Mathf.Max(0, dayNumber - 1) / 2, 2, 6);
+        }
+
+        private void SpawnNightWave(int dayNumber)
         {
             if (CoopRuntimeBridge.IsCoopClient) return;
             if (nightEnemyPrefabs == null || nightEnemyPrefabs.Length == 0) return;
-            GameObject prefab = nightEnemyPrefabs[Random.Range(0, nightEnemyPrefabs.Length)];
-            if (prefab == null) return;
 
-            Vector3 leftPos = new(-spawnEdgeOffsetX, 0.05f, 0f);
-            Vector3 rightPos = new(spawnEdgeOffsetX, 0.05f, 0f);
-            if (CoopRuntimeBridge.IsCoopHost && CoopRuntimeBridge.OnHostSpawnNetworkEnemy != null)
+            int activeNow = FindObjectsByType<EnemyAI>().Length;
+            int budget = Mathf.Max(0, maxActiveNightEnemies - activeNow);
+            int spawnCount = Mathf.Min(budget, ComputeEnemiesPerNightWave(dayNumber));
+            if (spawnCount <= 0) return;
+
+            for (int i = 0; i < spawnCount; i++)
             {
-                CoopRuntimeBridge.OnHostSpawnNetworkEnemy(prefab, leftPos, Quaternion.identity);
-                CoopRuntimeBridge.OnHostSpawnNetworkEnemy(prefab, rightPos, Quaternion.identity);
-            }
-            else
-            {
-                Instantiate(prefab, leftPos, Quaternion.identity);
-                Instantiate(prefab, rightPos, Quaternion.identity);
+                GameObject prefab = nightEnemyPrefabs[Random.Range(0, nightEnemyPrefabs.Length)];
+                if (prefab == null) continue;
+
+                float side = (i % 2 == 0) ? -1f : 1f;
+                float jitter = Random.Range(-1.2f, 1.2f);
+                Vector3 pos = new(side * spawnEdgeOffsetX + jitter, 0.05f, 0f);
+                if (CoopRuntimeBridge.IsCoopHost && CoopRuntimeBridge.OnHostSpawnNetworkEnemy != null)
+                {
+                    CoopRuntimeBridge.OnHostSpawnNetworkEnemy(prefab, pos, Quaternion.identity);
+                }
+                else
+                {
+                    Instantiate(prefab, pos, Quaternion.identity);
+                }
             }
         }
 

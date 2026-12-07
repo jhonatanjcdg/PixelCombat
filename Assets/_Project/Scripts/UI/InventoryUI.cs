@@ -14,35 +14,58 @@ namespace PixelFrontier.UI
         [Header("References")]
         [SerializeField] private PlayerStats playerStats;
         [SerializeField] private PlayerCombat playerCombat;
-        [SerializeField] private UnityEngine.UI.Button closeButton;
+        [SerializeField] private Button closeButton;
 
-        [Header("Backpack (24)")]
-        [SerializeField] private UnityEngine.UI.Button[] backpackButtons;
-        [SerializeField] private UnityEngine.UI.Image[] backpackIcons;
-        [SerializeField] private UnityEngine.UI.Image[] backpackBorders;
+        [Header("Backpack (25 = 5x5; Row 1 = Hotbar 1-5)")]
+        [SerializeField] private Button[] backpackButtons;
+        [SerializeField] private Image[] backpackIcons;
+        [SerializeField] private Image[] backpackBorders;
         [SerializeField] private TextMeshProUGUI[] backpackCounts;
+        [SerializeField] private TextMeshProUGUI[] hotbarIndexBadges;
 
         [Header("Equipment (7)")]
-        [SerializeField] private UnityEngine.UI.Button[] equipButtons;
-        [SerializeField] private UnityEngine.UI.Image[] equipIcons;
-        [SerializeField] private UnityEngine.UI.Image[] equipBorders;
+        [SerializeField] private Button[] equipButtons;
+        [SerializeField] private Image[] equipIcons;
+        [SerializeField] private Image[] equipBorders;
         [SerializeField] private TextMeshProUGUI[] equipLabels;
+        [SerializeField] private Image[] equipCardStarIcons;
         [SerializeField] private Sprite[] equipEmptySilhouettes;
 
         [Header("Details & Actions")]
-        [SerializeField] private UnityEngine.UI.Image selectedItemIcon;
-        [SerializeField] private UnityEngine.UI.Image selectedItemBorder;
+        [SerializeField] private Image selectedItemIcon;
+        [SerializeField] private Image selectedItemBorder;
         [SerializeField] private TextMeshProUGUI selectedItemText;
         [SerializeField] private TextMeshProUGUI totalStatsText;
-        [SerializeField] private UnityEngine.UI.Button actionEquipOrUseButton;
+        [SerializeField] private Button actionEquipOrUseButton;
         [SerializeField] private TextMeshProUGUI actionEquipOrUseLabel;
-        [SerializeField] private UnityEngine.UI.Button moveToHotbarButton;
 
-        [Header("Active Pet Summary (v0.6.2)")]
-        [SerializeField] private UnityEngine.UI.Image activePetIcon;
+        [Header("Trash / Quick-Sell (50% Gold)")]
+        [SerializeField] private Button trashSellButton;
+        [SerializeField] private TextMeshProUGUI trashSellLabel;
+        [SerializeField] private TextMeshProUGUI feedbackBannerText;
+
+        [Header("Currency Strip (Icons + Numbers)")]
+        [SerializeField] private TextMeshProUGUI goldCountText;
+        [SerializeField] private TextMeshProUGUI tokenCountText;
+        [SerializeField] private TextMeshProUGUI gemCountText;
+
+        [Header("Active Pet Summary & Quick Switcher")]
+        [SerializeField] private Button activePetButton;
+        [SerializeField] private Image activePetIcon;
+        [SerializeField] private Image activePetEvoStarIcon;
         [SerializeField] private TextMeshProUGUI activePetSummaryText;
+        [SerializeField] private PetQuickSwitcherUI petQuickSwitcher;
 
         private int _selectedBackpackIndex = -1;
+        private string _statusMessage = string.Empty;
+        private float _statusTimer;
+        private InventoryManager _overrideInventory;
+        private EquipmentManager _overrideEquipment;
+
+        private InventoryManager ResolveInventory() => _overrideInventory != null ? _overrideInventory : InventoryManager.Instance;
+        private EquipmentManager ResolveEquipment() => _overrideEquipment != null ? _overrideEquipment : EquipmentManager.Instance;
+
+        private static readonly Color HotbarRowEmptyBorder = new(0.84f, 0.66f, 0.22f, 0.88f);
 
         private void Awake()
         {
@@ -54,9 +77,13 @@ namespace PixelFrontier.UI
             {
                 actionEquipOrUseButton.onClick.AddListener(HandlePrimaryAction);
             }
-            if (moveToHotbarButton != null)
+            if (trashSellButton != null)
             {
-                moveToHotbarButton.onClick.AddListener(HandleMoveToHotbar);
+                trashSellButton.onClick.AddListener(HandleTrashSellClicked);
+            }
+            if (activePetButton != null)
+            {
+                activePetButton.onClick.AddListener(HandleActivePetClicked);
             }
 
             if (backpackButtons != null)
@@ -66,7 +93,13 @@ namespace PixelFrontier.UI
                     int idx = i;
                     if (backpackButtons[i] != null)
                     {
-                        backpackButtons[i].onClick.AddListener(() => SelectBackpackSlot(idx));
+                        backpackButtons[i].onClick.AddListener(() =>
+                        {
+                            if (!InventoryDragController.ShouldSuppressClick)
+                            {
+                                SelectBackpackSlot(idx);
+                            }
+                        });
                     }
                 }
             }
@@ -78,7 +111,13 @@ namespace PixelFrontier.UI
                     int idx = i;
                     if (equipButtons[i] != null)
                     {
-                        equipButtons[i].onClick.AddListener(() => UnequipSlot((EquipmentSlot)idx));
+                        equipButtons[i].onClick.AddListener(() =>
+                        {
+                            if (!InventoryDragController.ShouldSuppressClick)
+                            {
+                                UnequipSlot((EquipmentSlot)idx);
+                            }
+                        });
                     }
                 }
             }
@@ -103,13 +142,84 @@ namespace PixelFrontier.UI
             EventBus.Unsubscribe<HatcheryUpdatedEvent>(OnHatcheryChanged);
         }
 
+        private void Update()
+        {
+            if (_statusTimer > 0f)
+            {
+                _statusTimer -= Time.unscaledDeltaTime;
+                if (_statusTimer <= 0f)
+                {
+                    _statusMessage = string.Empty;
+                    if (feedbackBannerText != null) feedbackBannerText.text = string.Empty;
+                }
+            }
+        }
+
+        public void InitializeForTests(
+            Image[] eqCardStars,
+            TextMeshProUGUI[] eqLabels,
+            Image[] eqIcons,
+            Image[] eqBorders,
+            Button[] eqBtns,
+            InventoryManager invOverride = null,
+            EquipmentManager eqOverride = null)
+        {
+            equipCardStarIcons = eqCardStars;
+            equipLabels = eqLabels;
+            equipIcons = eqIcons;
+            equipBorders = eqBorders;
+            equipButtons = eqBtns;
+            _overrideInventory = invOverride;
+            _overrideEquipment = eqOverride;
+        }
+
+        public void ShowStatusMessage(string msg)
+        {
+            _statusMessage = msg ?? string.Empty;
+            _statusTimer = 2.8f;
+            if (feedbackBannerText != null)
+            {
+                feedbackBannerText.text = _statusMessage;
+            }
+        }
+
         public void RefreshAll()
         {
             RefreshBackpack();
             RefreshEquipment();
             RefreshTotalStats();
+            RefreshCurrencyStrip();
             RefreshActivePetSummary();
             RefreshSelectionPanel();
+        }
+
+        public bool QuickSellSlot(DragSlotKind kind, int slotIndex)
+        {
+            InventoryManager inv = InventoryManager.Instance;
+            if (inv == null || kind == DragSlotKind.Equipment) return false;
+
+            InventoryContainerType cType = kind == DragSlotKind.StorageVault
+                ? InventoryContainerType.StorageVault
+                : InventoryContainerType.Backpack;
+
+            PlayerSaveData save = GameManager.Instance != null ? GameManager.Instance.CurrentSaveData : null;
+            if (!inv.TryTrashOrQuickSellSlot(cType, slotIndex, save, out int goldEarned, out ItemDataSO soldItem, out int qty))
+            {
+                return false;
+            }
+
+            if (cType == InventoryContainerType.Backpack && _selectedBackpackIndex == slotIndex)
+            {
+                _selectedBackpackIndex = -1;
+            }
+
+            AudioManager.Instance?.PlaySFX(SfxId.Pickup, 0.95f);
+            string msg = goldEarned > 0
+                ? $"Vendido {qty}x {soldItem.displayName} (+{goldEarned} Oro)"
+                : $"Descartado {qty}x {soldItem.displayName}";
+            ShowStatusMessage(msg);
+            RefreshAll();
+            return true;
         }
 
         private void OnInventoryChanged(InventoryChangedEvent evt) => RefreshAll();
@@ -117,6 +227,14 @@ namespace PixelFrontier.UI
         private void OnVitalsChanged(PlayerVitalsChangedEvent evt) => RefreshTotalStats();
         private void OnActivePetChanged(ActivePetChangedEvent evt) => RefreshActivePetSummary();
         private void OnHatcheryChanged(HatcheryUpdatedEvent evt) => RefreshActivePetSummary();
+
+        private void RefreshCurrencyStrip()
+        {
+            PlayerSaveData save = GameManager.Instance != null ? GameManager.Instance.CurrentSaveData : null;
+            if (goldCountText != null) goldCountText.text = (save != null ? save.gold : 0).ToString();
+            if (tokenCountText != null) tokenCountText.text = (save != null ? save.survivalTokens : 0).ToString();
+            if (gemCountText != null) gemCountText.text = (save != null ? save.gems : 0).ToString();
+        }
 
         private void RefreshBackpack()
         {
@@ -127,6 +245,7 @@ namespace PixelFrontier.UI
             {
                 InventorySlot slot = inv != null ? inv.GetSlot(InventoryContainerType.Backpack, i) : default;
                 bool hasItem = !slot.IsEmpty;
+                bool isHotbarRow = i < InventoryManager.HotbarSize;
 
                 if (backpackIcons != null && i < backpackIcons.Length && backpackIcons[i] != null)
                 {
@@ -141,10 +260,17 @@ namespace PixelFrontier.UI
                     {
                         backpackBorders[i].color = UIStylePalette.SelectedSlotBorder;
                     }
+                    else if (hasItem)
+                    {
+                        Color rarityColor = UIStylePalette.GetRarityColor(slot.item.rarity);
+                        backpackBorders[i].color = isHotbarRow
+                            ? Color.Lerp(rarityColor, HotbarRowEmptyBorder, 0.35f)
+                            : rarityColor;
+                    }
                     else
                     {
-                        backpackBorders[i].color = hasItem
-                            ? UIStylePalette.GetRarityColor(slot.item.rarity)
+                        backpackBorders[i].color = isHotbarRow
+                            ? HotbarRowEmptyBorder
                             : UIStylePalette.EmptySlotBorder;
                     }
                 }
@@ -153,12 +279,17 @@ namespace PixelFrontier.UI
                 {
                     backpackCounts[i].text = hasItem && slot.quantity > 1 ? slot.quantity.ToString() : string.Empty;
                 }
+
+                if (hotbarIndexBadges != null && i < hotbarIndexBadges.Length && hotbarIndexBadges[i] != null)
+                {
+                    hotbarIndexBadges[i].text = isHotbarRow ? (i + 1).ToString() : string.Empty;
+                }
             }
         }
 
         private void RefreshEquipment()
         {
-            EquipmentManager eq = EquipmentManager.Instance;
+            EquipmentManager eq = ResolveEquipment();
             int count = equipButtons != null ? equipButtons.Length : 0;
 
             for (int i = 0; i < count; i++)
@@ -194,18 +325,18 @@ namespace PixelFrontier.UI
                         : UIStylePalette.EmptySlotBorder;
                 }
 
+                int cardsCount = hasItem && eq != null ? eq.GetSocketedCards((EquipmentSlot)i).Count : 0;
+
+                if (equipCardStarIcons != null && i < equipCardStarIcons.Length && equipCardStarIcons[i] != null)
+                {
+                    equipCardStarIcons[i].enabled = cardsCount > 0;
+                    equipCardStarIcons[i].preserveAspect = true;
+                }
+
                 if (equipLabels != null && i < equipLabels.Length && equipLabels[i] != null)
                 {
-                    if (hasItem)
-                    {
-                        int cardsCount = eq != null ? eq.GetSocketedCards((EquipmentSlot)i).Count : 0;
-                        equipLabels[i].text = cardsCount > 0 ? $"{cardsCount}★" : string.Empty;
-                    }
-                    else
-                    {
-                        // Empty equipment slots display clean pixel silhouettes only — no text labels!
-                        equipLabels[i].text = string.Empty;
-                    }
+                    // Clean ASCII digit paired with pixel-art Icon_StarGold Image — zero TMP Unicode warnings!
+                    equipLabels[i].text = cardsCount > 0 ? cardsCount.ToString() : string.Empty;
                 }
             }
         }
@@ -217,9 +348,11 @@ namespace PixelFrontier.UI
             PetHatchery h = PetHatchery.Instance;
             PetDataSO data = h != null ? h.GetActivePetData() : null;
             OwnedPetState st = h != null ? h.GetActivePetState() : null;
+            int ownedCount = h != null ? h.OwnedPets.Count : 0;
 
             if (data != null && st != null)
             {
+                bool evolved = data.IsEvolved(st.Level);
                 if (activePetIcon != null)
                 {
                     Sprite sp = data.GetSpriteForLevel(st.Level);
@@ -227,17 +360,30 @@ namespace PixelFrontier.UI
                     activePetIcon.sprite = sp;
                     activePetIcon.preserveAspect = true;
                 }
+                if (activePetEvoStarIcon != null)
+                {
+                    activePetEvoStarIcon.enabled = evolved;
+                    activePetEvoStarIcon.preserveAspect = true;
+                }
                 if (activePetSummaryText != null)
                 {
-                    string evo = data.IsEvolved(st.Level) ? " ★" : "";
-                    activePetSummaryText.text = $"<b>{data.GetNameForLevel(st.Level)}{evo}</b> Nv.{st.Level} ({st.XP}/{st.XpToNextLevel} XP)\n" +
-                                                $"<color=#9BE7FF>ATK {data.GetAttackForLevel(st.Level)} · {data.GetPassiveSummaryForLevel(st.Level)}</color>";
+                    string evoTag = evolved ? " [EVO]" : string.Empty;
+                    string switchHint = ownedCount > 1 ? " <color=#FFD84D>[Cambiar]</color>" : string.Empty;
+                    activePetSummaryText.text =
+                        $"<b>{data.GetNameForLevel(st.Level)}{evoTag}</b> Nv.{st.Level} ({st.XP}/{st.XpToNextLevel} XP){switchHint}\n" +
+                        $"<color=#9BE7FF>ATK {data.GetAttackForLevel(st.Level)} · {data.GetPassiveSummaryForLevel(st.Level)}</color>";
                 }
             }
             else
             {
                 if (activePetIcon != null) activePetIcon.enabled = false;
-                if (activePetSummaryText != null) activePetSummaryText.text = "Sin mascota activa (Incuba un huevo en el Pueblo).";
+                if (activePetEvoStarIcon != null) activePetEvoStarIcon.enabled = false;
+                if (activePetSummaryText != null)
+                {
+                    activePetSummaryText.text = ownedCount > 0
+                        ? "Sin mascota activa — Toca aquí para elegir una."
+                        : "Sin mascota activa (Incuba un huevo en el Pueblo).";
+                }
             }
         }
 
@@ -273,8 +419,11 @@ namespace PixelFrontier.UI
             {
                 if (selectedItemIcon != null) { selectedItemIcon.enabled = false; selectedItemIcon.sprite = null; }
                 if (selectedItemBorder != null) selectedItemBorder.color = UIStylePalette.EmptySlotBorder;
-                if (selectedItemText != null) selectedItemText.text = "Toca un ítem de la mochila para ver detalles, comparar stats o equipar.";
-                if (actionEquipOrUseLabel != null) actionEquipOrUseLabel.text = "EQUIPAR / USAR";
+                if (selectedItemText != null) selectedItemText.text = "Arrastra cualquier ítem para ordenar o equipar. La Fila 1 (1-5) es tu Hotbar.";
+                if (actionEquipOrUseButton != null) actionEquipOrUseButton.interactable = false;
+                if (actionEquipOrUseLabel != null) actionEquipOrUseLabel.text = "SELECCIONA";
+                if (trashSellButton != null) trashSellButton.interactable = false;
+                if (trashSellLabel != null) trashSellLabel.text = "VENDER\n(Arrastra)";
                 return;
             }
 
@@ -298,16 +447,33 @@ namespace PixelFrontier.UI
                 selectedItemText.text = $"<b><color=#{hex}>{slot.item.displayName}</color></b> (x{slot.quantity}) · {UIStylePalette.GetRarityName(slot.item.rarity)}{deltaPreview}\n<size=14>{slot.item.description}</size>";
             }
 
-            if (moveToHotbarButton != null)
+            bool inHotbarRow = _selectedBackpackIndex < InventoryManager.HotbarSize;
+            bool hasDirectAction = slot.item.IsEquippable ||
+                                   slot.item.category == ItemCategory.Consumable ||
+                                   slot.item.category == ItemCategory.Card ||
+                                   slot.item.category == ItemCategory.Book ||
+                                   !inHotbarRow;
+
+            if (actionEquipOrUseButton != null)
             {
-                moveToHotbarButton.interactable = !slot.IsEmpty;
+                actionEquipOrUseButton.interactable = hasDirectAction;
             }
 
             if (actionEquipOrUseLabel != null)
             {
-                actionEquipOrUseLabel.text = slot.item.IsEquippable ? "EQUIPAR" :
-                    (slot.item.category == ItemCategory.Consumable ? "USAR" :
-                    (slot.item.category == ItemCategory.Card ? "INSERTAR CARTA" : "A HOTBAR"));
+                if (slot.item.IsEquippable) actionEquipOrUseLabel.text = "EQUIPAR";
+                else if (slot.item.category == ItemCategory.Consumable) actionEquipOrUseLabel.text = "USAR";
+                else if (slot.item.category == ItemCategory.Card) actionEquipOrUseLabel.text = "INSERTAR CARTA";
+                else if (slot.item.category == ItemCategory.Book) actionEquipOrUseLabel.text = "ACTIVAR LIBRO";
+                else if (!inHotbarRow) actionEquipOrUseLabel.text = "SUBIR A FILA 1";
+                else actionEquipOrUseLabel.text = "EN HOTBAR";
+            }
+
+            int quickGold = InventoryManager.CalculateQuickSellPayout(slot.item, slot.quantity);
+            if (trashSellButton != null) trashSellButton.interactable = true;
+            if (trashSellLabel != null)
+            {
+                trashSellLabel.text = quickGold > 0 ? $"VENDER\n+{quickGold} Oro" : "DESCARTAR";
             }
         }
 
@@ -364,6 +530,7 @@ namespace PixelFrontier.UI
             if (slot.item.IsEquippable && EquipmentManager.Instance != null)
             {
                 EquipmentManager.Instance.EquipFromInventory(inv, InventoryContainerType.Backpack, _selectedBackpackIndex);
+                AudioManager.Instance?.PlaySFX(SfxId.Pickup, 1.0f);
                 RefreshAll();
                 return;
             }
@@ -372,16 +539,22 @@ namespace PixelFrontier.UI
             {
                 if (EquipmentManager.Instance.TrySocketCardAuto(inv, _selectedBackpackIndex, out EquipmentSlot socketedSlot))
                 {
-                    if (selectedItemText != null)
-                    {
-                        selectedItemText.text = $"Carta insertada en {GetSlotShortName(socketedSlot)}.";
-                    }
+                    AudioManager.Instance?.PlaySFX(SfxId.ComboSuccess, 0.9f);
+                    ShowStatusMessage($"Carta insertada en {GetSlotShortName(socketedSlot)}.");
                     RefreshAll();
                 }
-                else if (selectedItemText != null)
+                else
                 {
-                    selectedItemText.text = "Equipa primero un Arma o Armadura (máx 2 cartas por ranura).";
+                    ShowStatusMessage("Equipa primero un Arma o Armadura (máx 2 cartas por ranura).");
                 }
+                return;
+            }
+
+            if (slot.item.category == ItemCategory.Book && !string.IsNullOrEmpty(slot.item.unlockedBookId))
+            {
+                inv.SetActiveCombinationBook(slot.item.unlockedBookId);
+                AudioManager.Instance?.PlaySFX(SfxId.Pickup, 1.0f);
+                ShowStatusMessage($"Libro activo: {slot.item.displayName} (+50% éxito)");
                 return;
             }
 
@@ -399,19 +572,32 @@ namespace PixelFrontier.UI
                     if (healed) playerStats.Heal(slot.item.healAmount);
                     if (restoredSp) playerStats.RestoreStamina(slot.item.restoreStaminaAmount);
                     inv.RemoveFromSlot(InventoryContainerType.Backpack, _selectedBackpackIndex, 1);
+                    AudioManager.Instance?.PlaySFX(SfxId.Pickup, 1.0f);
                     RefreshAll();
                 }
                 return;
             }
 
-            inv.MoveBackpackToFirstHotbarSlot(_selectedBackpackIndex);
+            if (_selectedBackpackIndex >= InventoryManager.HotbarSize)
+            {
+                inv.MoveBackpackToFirstHotbarSlot(_selectedBackpackIndex);
+                AudioManager.Instance?.PlaySFX(SfxId.Pickup, 0.95f);
+                ShowStatusMessage("Movido a la Fila 1 (Hotbar).");
+            }
         }
 
-        private void HandleMoveToHotbar()
+        private void HandleTrashSellClicked()
         {
-            InventoryManager inv = InventoryManager.Instance;
-            if (inv == null || _selectedBackpackIndex < 0) return;
-            inv.MoveBackpackToFirstHotbarSlot(_selectedBackpackIndex);
+            if (_selectedBackpackIndex < 0) return;
+            QuickSellSlot(DragSlotKind.Backpack, _selectedBackpackIndex);
+        }
+
+        private void HandleActivePetClicked()
+        {
+            if (petQuickSwitcher != null)
+            {
+                petQuickSwitcher.Open();
+            }
         }
 
         private void UnequipSlot(EquipmentSlot slot)
@@ -419,6 +605,7 @@ namespace PixelFrontier.UI
             if (EquipmentManager.Instance != null && InventoryManager.Instance != null)
             {
                 EquipmentManager.Instance.UnequipToInventory(InventoryManager.Instance, slot);
+                AudioManager.Instance?.PlaySFX(SfxId.Pickup, 0.9f);
             }
         }
 

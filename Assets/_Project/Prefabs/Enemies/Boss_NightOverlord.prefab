@@ -54,7 +54,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
       propertyPath: maxHP
-      value: 360
+      value: 520
       objectReference: {fileID: 0}
     - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
       propertyPath: defense
@@ -73,17 +73,41 @@ PrefabInstance:
       value: 10
       objectReference: {fileID: 0}
     - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: moveSpeed
+      value: 3.25
+      objectReference: {fileID: 0}
+    - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
       propertyPath: goldReward
       value: 200
       objectReference: {fileID: 0}
     - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: volleyCount
+      value: 4
+      objectReference: {fileID: 0}
+    - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
       propertyPath: attackDamage
-      value: 26
+      value: 28
+      objectReference: {fileID: 0}
+    - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: attackCooldown
+      value: 1.85
+      objectReference: {fileID: 0}
+    - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: dashLungeSpeed
+      value: 11.8
       objectReference: {fileID: 0}
     - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
       propertyPath: rareDropPrefab
       value: 
       objectReference: {fileID: 7549456017061800734, guid: 68c26f1104918c048adedb2f861ea431, type: 3}
+    - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: projectileSpeed
+      value: 7
+      objectReference: {fileID: 0}
+    - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: projectilePrefab
+      value: 
+      objectReference: {fileID: 6096842964405063526, guid: 27cad7c732dfac14cb13b095b9612c27, type: 3}
     - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
       propertyPath: whiteFlashMaterial
       value: 

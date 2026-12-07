@@ -12,6 +12,9 @@ namespace PixelFrontier.UI
         [SerializeField] private UnityEngine.UI.Button closeButton;
         [SerializeField] private TextMeshProUGUI titleText;
         [SerializeField] private TextMeshProUGUI currencyBalanceText;
+        [SerializeField] private TextMeshProUGUI goldCountText;
+        [SerializeField] private TextMeshProUGUI tokenCountText;
+        [SerializeField] private TextMeshProUGUI gemCountText;
         [SerializeField] private TextMeshProUGUI feedbackText;
 
         [Header("Buy Offers (up to 9 Visual Cards)")]
@@ -82,11 +85,19 @@ namespace PixelFrontier.UI
 
         private void RefreshBalance()
         {
-            if (currencyBalanceText == null) return;
             PlayerSaveData save = GameManager.Instance != null ? GameManager.Instance.CurrentSaveData : null;
             int gold = save != null ? save.gold : 0;
             int tokens = save != null ? save.survivalTokens : 0;
-            currencyBalanceText.text = $"Oro: {gold}  |  Tokens Supervivencia: {tokens}";
+            int gems = save != null ? save.gems : 0;
+
+            if (goldCountText != null) goldCountText.text = gold.ToString();
+            if (tokenCountText != null) tokenCountText.text = tokens.ToString();
+            if (gemCountText != null) gemCountText.text = gems.ToString();
+
+            if (currencyBalanceText != null)
+            {
+                currencyBalanceText.text = $"Oro: {gold}  |  Tokens: {tokens}";
+            }
         }
 
         private void RefreshOffers()

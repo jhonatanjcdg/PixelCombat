@@ -72,19 +72,20 @@ namespace PixelFrontier.UI
 
             for (int i = 0; i < count; i++)
             {
-                InventorySlot slot = inv != null ? inv.GetSlot(InventoryContainerType.Hotbar, i) : default;
+                InventorySlot slot = inv != null ? inv.GetLinkedHotbarSlot(i) : default;
                 bool hasItem = !slot.IsEmpty;
 
                 if (slotIcons != null && i < slotIcons.Length && slotIcons[i] != null)
                 {
                     slotIcons[i].enabled = hasItem && slot.item.icon != null;
                     slotIcons[i].sprite = hasItem ? slot.item.icon : null;
+                    slotIcons[i].preserveAspect = true;
                 }
 
                 if (slotQuantities != null && i < slotQuantities.Length && slotQuantities[i] != null)
                 {
-                    slotQuantities[i].enabled = hasItem;
-                    slotQuantities[i].text = hasItem ? slot.quantity.ToString() : string.Empty;
+                    slotQuantities[i].enabled = hasItem && slot.quantity > 1;
+                    slotQuantities[i].text = hasItem && slot.quantity > 1 ? slot.quantity.ToString() : string.Empty;
                 }
 
                 if (slotBackgrounds != null && i < slotBackgrounds.Length && slotBackgrounds[i] != null)
@@ -107,7 +108,7 @@ namespace PixelFrontier.UI
             InventoryManager inv = InventoryManager.Instance;
             if (inv == null) return;
 
-            InventorySlot slot = inv.GetSlot(InventoryContainerType.Hotbar, index);
+            InventorySlot slot = inv.GetLinkedHotbarSlot(index);
             bool isBook = !slot.IsEmpty && slot.item.category == ItemCategory.Book;
 
             inv.UseHotbarSlot(index, playerStats, out string msg);

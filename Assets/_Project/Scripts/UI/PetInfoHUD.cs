@@ -28,10 +28,11 @@ namespace PixelFrontier.UI
         [SerializeField] private Image cardXpFill;
         [SerializeField] private TextMeshProUGUI cardXpText;
         [SerializeField] private TextMeshProUGUI cardDetailsText;
+        [SerializeField] private PetQuickSwitcherUI petQuickSwitcher;
 
         private void Awake()
         {
-            if (badgeButton != null) badgeButton.onClick.AddListener(ToggleInfoCard);
+            if (badgeButton != null) badgeButton.onClick.AddListener(HandleBadgeClicked);
             if (closeCardButton != null) closeCardButton.onClick.AddListener(CloseInfoCard);
             if (infoCardRoot != null) infoCardRoot.SetActive(false);
         }
@@ -52,6 +53,17 @@ namespace PixelFrontier.UI
         private void Start()
         {
             Refresh();
+        }
+
+        private void HandleBadgeClicked()
+        {
+            if (petQuickSwitcher != null)
+            {
+                if (infoCardRoot != null) infoCardRoot.SetActive(false);
+                petQuickSwitcher.Toggle();
+                return;
+            }
+            ToggleInfoCard();
         }
 
         public void ToggleInfoCard()
@@ -89,7 +101,7 @@ namespace PixelFrontier.UI
             }
 
             Sprite sp = data.GetSpriteForLevel(st.Level);
-            string evoStar = data.IsEvolved(st.Level) ? " ★" : string.Empty;
+            string evoStar = data.IsEvolved(st.Level) ? " [EVO]" : string.Empty;
             string petName = data.GetNameForLevel(st.Level);
             float xpRatio = st.XpToNextLevel > 0 ? Mathf.Clamp01((float)st.XP / st.XpToNextLevel) : 0f;
 
@@ -129,7 +141,7 @@ namespace PixelFrontier.UI
             if (cardDetailsText != null)
             {
                 string evoLine = data.IsEvolved(st.Level)
-                    ? $"<color=#FFD84D>★ Evolucionada (Nv.{data.evolveLevel}+)</color>"
+                    ? $"<color=#FFD84D>[EVO] Evolucionada (Nv.{data.evolveLevel}+)</color>"
                     : $"<color=#A8B8D0>Evoluciona en Nv.{data.evolveLevel}</color>";
                 cardDetailsText.text =
                     $"{evoLine}\n" +

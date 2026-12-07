@@ -185,18 +185,25 @@ MonoBehaviour:
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Combat.BossAI
   enemyId: boss_slime_king
   bossName: Rey Slime de Praderas
-  maxHP: 220
+  maxHP: 280
   defense: 4
-  attackDamage: 18
-  moveSpeed: 2.6
+  attackDamage: 20
+  moveSpeed: 2.95
   attackRange: 2
   telegraphDuration: 0.6
-  attackCooldown: 2.2
+  attackCooldown: 2
   knockbackForce: 6
   knockbackResist: 0.65
   goldReward: 100
   gemReward: 5
   rareDropPrefab: {fileID: 4993512720091260731, guid: 70388df463d60a141b0a0199fe4e1c3b, type: 3}
+  projectilePrefab: {fileID: 6346221460122535230, guid: c383de8db8ad844428e7e28fb2c9ff7e, type: 3}
+  rangedAttackRange: 9.5
+  dashLungeSpeed: 10.6
+  dashLungeDuration: 0.34
+  volleyCount: 3
+  projectileSpeed: 6.2
+  enrageHpThreshold: 0.5
   spriteRenderer: {fileID: 7168929392059489708}
   whiteFlashMaterial: {fileID: 2100000, guid: 5d6636b73eff06c449fb35d016083afa, type: 2}
   healthBar: {fileID: 0}

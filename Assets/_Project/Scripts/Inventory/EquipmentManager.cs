@@ -175,6 +175,22 @@ namespace PixelFrontier.Inventory
                 return false;
             }
 
+            return EquipFromInventoryToSpecificSlot(inventory, container, slotIndex, targetSlot);
+        }
+
+        public bool EquipFromInventoryToSpecificSlot(
+            InventoryManager inventory,
+            InventoryContainerType container,
+            int slotIndex,
+            EquipmentSlot targetSlot)
+        {
+            if (inventory == null) return false;
+            InventorySlot invSlot = inventory.GetSlot(container, slotIndex);
+            if (invSlot.IsEmpty || !CanEquipInSlot(invSlot.item, targetSlot))
+            {
+                return false;
+            }
+
             ItemDataSO newItem = invSlot.item;
             ItemDataSO previous = _equipped[(int)targetSlot];
 
@@ -186,7 +202,14 @@ namespace PixelFrontier.Inventory
             _equipped[(int)targetSlot] = newItem;
             if (previous != null)
             {
-                inventory.AddItem(previous, 1);
+                if (inventory.GetSlot(container, slotIndex).IsEmpty)
+                {
+                    inventory.SetSlotDirect(container, slotIndex, previous, 1);
+                }
+                else
+                {
+                    inventory.AddItem(previous, 1);
+                }
                 ReturnCardsToInventory(inventory, targetSlot);
             }
 
@@ -194,6 +217,45 @@ namespace PixelFrontier.Inventory
             ApplyToBoundPlayer();
             EventBus.Publish(new EquipmentChangedEvent());
             return true;
+        }
+
+        public bool UnequipToSpecificSlot(
+            InventoryManager inventory,
+            EquipmentSlot slot,
+            InventoryContainerType targetContainer,
+            int targetIndex)
+        {
+            int idx = (int)slot;
+            if (inventory == null || idx < 0 || idx >= SlotCount || _equipped[idx] == null)
+            {
+                return false;
+            }
+
+            if (targetContainer == InventoryContainerType.StorageVault && !inventory.IsStorageSlotUnlocked(targetIndex))
+            {
+                return false;
+            }
+
+            InventorySlot dest = inventory.GetSlot(targetContainer, targetIndex);
+            if (dest.IsEmpty)
+            {
+                ItemDataSO item = _equipped[idx];
+                _equipped[idx] = null;
+                inventory.SetSlotDirect(targetContainer, targetIndex, item, 1);
+                ReturnCardsToInventory(inventory, slot);
+                SyncToSaveData();
+                ApplyToBoundPlayer();
+                EventBus.Publish(new EquipmentChangedEvent());
+                return true;
+            }
+
+            // If dragging an equipped item onto another compatible equippable item in the backpack, swap them!
+            if (CanEquipInSlot(dest.item, slot) && dest.quantity == 1)
+            {
+                return EquipFromInventoryToSpecificSlot(inventory, targetContainer, targetIndex, slot);
+            }
+
+            return UnequipToInventory(inventory, slot);
         }
 
         public bool TrySocketCard(InventoryManager inventory, int backpackIndex, EquipmentSlot targetSlot)

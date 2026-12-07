@@ -7,7 +7,8 @@ namespace PixelFrontier.World
     public sealed class ArenaWaveManager : MonoBehaviour
     {
         [SerializeField] private float arenaDurationSeconds = 180f;
-        [SerializeField] private float waveSpawnInterval = 4.5f;
+        [SerializeField] private float waveSpawnInterval = 4.2f;
+        [SerializeField] private int maxActiveWaveEnemies = 12;
         [SerializeField] private float spawnOffsetX = 9.5f;
         [SerializeField] private GameObject[] waveEnemyPrefabs;
         [SerializeField] private GameObject bossPrefab;
@@ -77,8 +78,8 @@ namespace PixelFrontier.World
                 _spawnTimer -= dt;
                 if (_spawnTimer <= 0f && !_bossSpawned)
                 {
-                    _spawnTimer = waveSpawnInterval;
-                    SpawnWaveEnemy();
+                    _spawnTimer = ComputeCurrentSpawnInterval();
+                    SpawnWaveBatch();
                 }
             }
         }
@@ -127,22 +128,47 @@ namespace PixelFrontier.World
             }
         }
 
-        private void SpawnWaveEnemy()
+        public float ComputeCurrentSpawnInterval()
+        {
+            float elapsed = Mathf.Max(0f, arenaDurationSeconds - _remainingTime);
+            int minuteTier = Mathf.FloorToInt(elapsed / 60f);
+            return Mathf.Max(2.5f, waveSpawnInterval - minuteTier * 0.65f);
+        }
+
+        public int ComputeCurrentWaveSpawnCount()
+        {
+            float elapsed = Mathf.Max(0f, arenaDurationSeconds - _remainingTime);
+            if (elapsed >= 120f) return 3;
+            if (elapsed >= 60f) return 2;
+            return 1;
+        }
+
+        private void SpawnWaveBatch()
         {
             if (CoopRuntimeBridge.IsCoopClient) return;
             if (waveEnemyPrefabs == null || waveEnemyPrefabs.Length == 0) return;
-            GameObject prefab = waveEnemyPrefabs[Random.Range(0, waveEnemyPrefabs.Length)];
-            if (prefab == null) return;
 
-            float side = Random.value < 0.5f ? -1f : 1f;
-            Vector3 pos = new(side * spawnOffsetX, 0.05f, 0f);
-            if (CoopRuntimeBridge.IsCoopHost && CoopRuntimeBridge.OnHostSpawnNetworkEnemy != null)
+            int activeNow = FindObjectsByType<EnemyAI>().Length;
+            int budget = Mathf.Max(0, maxActiveWaveEnemies - activeNow);
+            int spawnCount = Mathf.Min(budget, ComputeCurrentWaveSpawnCount());
+            if (spawnCount <= 0) return;
+
+            for (int i = 0; i < spawnCount; i++)
             {
-                CoopRuntimeBridge.OnHostSpawnNetworkEnemy(prefab, pos, Quaternion.identity);
-            }
-            else
-            {
-                Instantiate(prefab, pos, Quaternion.identity);
+                GameObject prefab = waveEnemyPrefabs[Random.Range(0, waveEnemyPrefabs.Length)];
+                if (prefab == null) continue;
+
+                float side = (i % 2 == 0) ? (Random.value < 0.5f ? -1f : 1f) : -1f;
+                float jitter = Random.Range(-0.9f, 0.9f);
+                Vector3 pos = new(side * spawnOffsetX + jitter, 0.05f, 0f);
+                if (CoopRuntimeBridge.IsCoopHost && CoopRuntimeBridge.OnHostSpawnNetworkEnemy != null)
+                {
+                    CoopRuntimeBridge.OnHostSpawnNetworkEnemy(prefab, pos, Quaternion.identity);
+                }
+                else
+                {
+                    Instantiate(prefab, pos, Quaternion.identity);
+                }
             }
         }
 

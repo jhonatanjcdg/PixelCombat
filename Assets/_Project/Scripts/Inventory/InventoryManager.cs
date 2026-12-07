@@ -31,9 +31,14 @@ namespace PixelFrontier.Inventory
 
     public sealed class InventoryManager : MonoBehaviour
     {
-        public const int BackpackSize = 24;
+        public const int BackpackSize = 25;
         public const int HotbarSize = 5;
-        public const int StorageSize = 24;
+        public const int StorageSize = 48;
+        public const int InitialUnlockedStorageSlots = 24;
+        public const int StorageExpansionStep = 6;
+
+        private static readonly int[] StorageExpansionGoldCosts = { 200, 350, 500, 700 };
+        private static readonly int[] StorageExpansionGemCosts = { 10, 15, 20, 25 };
 
         public static InventoryManager Instance { get; private set; }
 
@@ -45,6 +50,8 @@ namespace PixelFrontier.Inventory
 
         public ItemDatabaseSO ItemDatabase => itemDatabase;
         public string ActiveCombinationBookId { get; private set; } = string.Empty;
+        public int UnlockedStorageSlots { get; private set; } = InitialUnlockedStorageSlots;
+        public bool CanExpandStorage => UnlockedStorageSlots < StorageSize;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
@@ -72,6 +79,7 @@ namespace PixelFrontier.Inventory
             if (GameManager.Instance != null && GameManager.Instance.CurrentSaveData != null)
             {
                 LoadFromPlayerData(GameManager.Instance.CurrentSaveData);
+                MigrateLegacyHotbarIntoBackpack();
             }
         }
 
@@ -86,6 +94,7 @@ namespace PixelFrontier.Inventory
         public void InitializeForTests(ItemDatabaseSO database)
         {
             itemDatabase = database;
+            UnlockedStorageSlots = InitialUnlockedStorageSlots;
             ClearAllContainers();
         }
 
@@ -96,6 +105,76 @@ namespace PixelFrontier.Inventory
             for (int i = 0; i < _storage.Length; i++) _storage[i].Clear();
             ActiveCombinationBookId = string.Empty;
             EventBus.Publish(new InventoryChangedEvent());
+        }
+
+        public bool IsStorageSlotUnlocked(int storageIndex)
+        {
+            return storageIndex >= 0 && storageIndex < UnlockedStorageSlots && storageIndex < _storage.Length;
+        }
+
+        public bool GetNextStorageExpansionCost(out int goldCost, out int gemCost)
+        {
+            if (!CanExpandStorage)
+            {
+                goldCost = 0;
+                gemCost = 0;
+                return false;
+            }
+
+            int tier = Mathf.Clamp((UnlockedStorageSlots - InitialUnlockedStorageSlots) / StorageExpansionStep, 0, StorageExpansionGoldCosts.Length - 1);
+            goldCost = StorageExpansionGoldCosts[tier];
+            gemCost = StorageExpansionGemCosts[tier];
+            return true;
+        }
+
+        public bool TryExpandStorageWithGold(PlayerSaveData save, out string statusMessage)
+        {
+            statusMessage = string.Empty;
+            if (!GetNextStorageExpansionCost(out int goldCost, out _))
+            {
+                statusMessage = "El Baúl ya está al máximo (48 ranuras).";
+                return false;
+            }
+
+            if (save == null || save.gold < goldCost)
+            {
+                statusMessage = $"Necesitas {goldCost} de Oro para +6 ranuras.";
+                return false;
+            }
+
+            save.gold -= goldCost;
+            UnlockedStorageSlots = Mathf.Min(StorageSize, UnlockedStorageSlots + StorageExpansionStep);
+            save.unlockedStorageSlots = UnlockedStorageSlots;
+            SyncAndPersist(save);
+            AudioManager.Instance?.PlaySFX(SfxId.ChestOpen, 0.85f);
+            EventBus.Publish(new InventoryChangedEvent());
+            statusMessage = $"Baúl ampliado a {UnlockedStorageSlots}/{StorageSize} ranuras.";
+            return true;
+        }
+
+        public bool TryExpandStorageWithGems(PlayerSaveData save, out string statusMessage)
+        {
+            statusMessage = string.Empty;
+            if (!GetNextStorageExpansionCost(out _, out int gemCost))
+            {
+                statusMessage = "El Baúl ya está al máximo (48 ranuras).";
+                return false;
+            }
+
+            if (save == null || save.gems < gemCost)
+            {
+                statusMessage = $"Necesitas {gemCost} Gemas para +6 ranuras.";
+                return false;
+            }
+
+            save.gems -= gemCost;
+            UnlockedStorageSlots = Mathf.Min(StorageSize, UnlockedStorageSlots + StorageExpansionStep);
+            save.unlockedStorageSlots = UnlockedStorageSlots;
+            SyncAndPersist(save);
+            AudioManager.Instance?.PlaySFX(SfxId.ChestOpen, 0.85f);
+            EventBus.Publish(new InventoryChangedEvent());
+            statusMessage = $"Baúl ampliado a {UnlockedStorageSlots}/{StorageSize} ranuras.";
+            return true;
         }
 
         public InventorySlot[] GetContainer(InventoryContainerType type)
@@ -116,6 +195,52 @@ namespace PixelFrontier.Inventory
             return arr[index];
         }
 
+        /// <summary>
+        /// v0.6.3: Row 1 of Backpack (indices 0..4) is automatically linked to the HUD Hotbar (1..5).
+        /// Falls back to legacy _hotbar[i] only if Backpack[i] is empty and legacy _hotbar[i] has an item.
+        /// </summary>
+        public InventorySlot GetLinkedHotbarSlot(int hotbarIndex)
+        {
+            if (hotbarIndex < 0 || hotbarIndex >= HotbarSize) return default;
+            if (!_backpack[hotbarIndex].IsEmpty) return _backpack[hotbarIndex];
+            return _hotbar[hotbarIndex];
+        }
+
+        /// <summary>
+        /// Migrates legacy v0.6.2 saves that stored items in save.hotbar directly into Backpack so nothing is lost.
+        /// </summary>
+        public void MigrateLegacyHotbarIntoBackpack()
+        {
+            bool changed = false;
+            for (int i = 0; i < _hotbar.Length; i++)
+            {
+                if (_hotbar[i].IsEmpty) continue;
+                InventorySlot legacy = _hotbar[i];
+                _hotbar[i].Clear();
+
+                if (_backpack[i].IsEmpty)
+                {
+                    _backpack[i] = legacy;
+                }
+                else
+                {
+                    int rem = StackIntoContainer(_backpack, legacy.item, legacy.quantity, Mathf.Max(1, legacy.item.maxStack), _backpack.Length);
+                    rem = FillEmptySlots(_backpack, legacy.item, rem, Mathf.Max(1, legacy.item.maxStack), _backpack.Length);
+                    if (rem > 0)
+                    {
+                        _hotbar[i] = new InventorySlot { item = legacy.item, quantity = rem };
+                    }
+                }
+                changed = true;
+            }
+
+            if (changed)
+            {
+                SyncToSaveData();
+                EventBus.Publish(new InventoryChangedEvent());
+            }
+        }
+
         public int AddItem(ItemDataSO item, int quantity)
         {
             if (item == null || quantity <= 0) return quantity;
@@ -123,13 +248,12 @@ namespace PixelFrontier.Inventory
             int remaining = quantity;
             int maxStack = Mathf.Max(1, item.maxStack);
 
-            // 1. Stack into existing matching slots in Hotbar then Backpack.
-            remaining = StackIntoContainer(_hotbar, item, remaining, maxStack);
-            remaining = StackIntoContainer(_backpack, item, remaining, maxStack);
+            // 1. Stack into existing matching slots in Backpack (Row 1 = Hotbar included), then legacy Hotbar.
+            remaining = StackIntoContainer(_backpack, item, remaining, maxStack, _backpack.Length);
+            remaining = StackIntoContainer(_hotbar, item, remaining, maxStack, _hotbar.Length);
 
-            // 2. Place into empty slots in Backpack then Hotbar.
-            remaining = FillEmptySlots(_backpack, item, remaining, maxStack);
-            remaining = FillEmptySlots(_hotbar, item, remaining, maxStack);
+            // 2. Place into empty slots in Backpack (filling Row 1 first).
+            remaining = FillEmptySlots(_backpack, item, remaining, maxStack, _backpack.Length);
 
             if (remaining != quantity)
             {
@@ -174,6 +298,26 @@ namespace PixelFrontier.Inventory
             return true;
         }
 
+        public bool SetSlotDirect(InventoryContainerType type, int index, ItemDataSO item, int quantity)
+        {
+            InventorySlot[] arr = GetContainer(type);
+            if (index < 0 || index >= arr.Length) return false;
+            if (type == InventoryContainerType.StorageVault && !IsStorageSlotUnlocked(index)) return false;
+
+            if (item == null || quantity <= 0)
+            {
+                arr[index].Clear();
+            }
+            else
+            {
+                arr[index] = new InventorySlot { item = item, quantity = quantity };
+            }
+
+            SyncToSaveData();
+            EventBus.Publish(new InventoryChangedEvent());
+            return true;
+        }
+
         public int GetItemCount(ItemDataSO item)
         {
             if (item == null) return 0;
@@ -192,6 +336,16 @@ namespace PixelFrontier.Inventory
             InventorySlot[] toArr = GetContainer(toType);
 
             if (fromIndex < 0 || fromIndex >= fromArr.Length || toIndex < 0 || toIndex >= toArr.Length)
+            {
+                return false;
+            }
+
+            if (fromType == InventoryContainerType.StorageVault && !IsStorageSlotUnlocked(fromIndex))
+            {
+                return false;
+            }
+
+            if (toType == InventoryContainerType.StorageVault && !IsStorageSlotUnlocked(toIndex))
             {
                 return false;
             }
@@ -242,9 +396,10 @@ namespace PixelFrontier.Inventory
             InventorySlot source = fromArr[fromIndex];
             int leftover = source.quantity;
             int maxStack = Mathf.Max(1, source.item.maxStack);
+            int unlockedLimit = Mathf.Clamp(UnlockedStorageSlots, 0, _storage.Length);
 
-            leftover = StackIntoContainer(_storage, source.item, leftover, maxStack);
-            leftover = FillEmptySlots(_storage, source.item, leftover, maxStack);
+            leftover = StackIntoContainer(_storage, source.item, leftover, maxStack, unlockedLimit);
+            leftover = FillEmptySlots(_storage, source.item, leftover, maxStack, unlockedLimit);
 
             if (leftover == source.quantity) return false;
 
@@ -264,7 +419,7 @@ namespace PixelFrontier.Inventory
 
         public bool TransferFromStorage(int storageIndex)
         {
-            if (storageIndex < 0 || storageIndex >= _storage.Length || _storage[storageIndex].IsEmpty) return false;
+            if (!IsStorageSlotUnlocked(storageIndex) || _storage[storageIndex].IsEmpty) return false;
 
             InventorySlot source = _storage[storageIndex];
             int leftover = AddItem(source.item, source.quantity);
@@ -284,27 +439,79 @@ namespace PixelFrontier.Inventory
             return true;
         }
 
+        public static int CalculateQuickSellPayout(ItemDataSO item, int quantity)
+        {
+            if (item == null || quantity <= 0 || item.sellPrice <= 0) return 0;
+            int unitPayout = Mathf.Max(1, Mathf.FloorToInt(item.sellPrice * 0.5f));
+            return unitPayout * quantity;
+        }
+
+        public bool TryTrashOrQuickSellSlot(
+            InventoryContainerType container,
+            int index,
+            PlayerSaveData save,
+            out int goldEarned,
+            out ItemDataSO soldItem,
+            out int soldQuantity)
+        {
+            goldEarned = 0;
+            soldItem = null;
+            soldQuantity = 0;
+
+            InventorySlot[] arr = GetContainer(container);
+            if (index < 0 || index >= arr.Length || arr[index].IsEmpty)
+            {
+                return false;
+            }
+
+            if (container == InventoryContainerType.StorageVault && !IsStorageSlotUnlocked(index))
+            {
+                return false;
+            }
+
+            soldItem = arr[index].item;
+            soldQuantity = arr[index].quantity;
+            goldEarned = CalculateQuickSellPayout(soldItem, soldQuantity);
+
+            arr[index].Clear();
+            if (save != null && goldEarned > 0)
+            {
+                save.gold += goldEarned;
+            }
+
+            SyncAndPersist(save);
+            EventBus.Publish(new InventoryChangedEvent());
+            return true;
+        }
+
         public bool MoveBackpackToFirstHotbarSlot(int backpackIndex)
         {
             if (backpackIndex < 0 || backpackIndex >= _backpack.Length || _backpack[backpackIndex].IsEmpty) return false;
+            if (backpackIndex < HotbarSize) return true; // Already in Row 1 (Hotbar)!
 
-            for (int i = 0; i < _hotbar.Length; i++)
+            for (int i = 0; i < HotbarSize; i++)
             {
-                if (_hotbar[i].IsEmpty)
+                if (_backpack[i].IsEmpty)
                 {
-                    return MoveOrSwapSlot(InventoryContainerType.Backpack, backpackIndex, InventoryContainerType.Hotbar, i);
+                    return MoveOrSwapSlot(InventoryContainerType.Backpack, backpackIndex, InventoryContainerType.Backpack, i);
                 }
             }
 
-            return MoveOrSwapSlot(InventoryContainerType.Backpack, backpackIndex, InventoryContainerType.Hotbar, 0);
+            return MoveOrSwapSlot(InventoryContainerType.Backpack, backpackIndex, InventoryContainerType.Backpack, 0);
         }
 
         public bool UseHotbarSlot(int hotbarIndex, PlayerStats playerStats, out string statusMessage)
         {
             statusMessage = string.Empty;
-            if (hotbarIndex < 0 || hotbarIndex >= _hotbar.Length) return false;
+            if (hotbarIndex < 0 || hotbarIndex >= HotbarSize) return false;
 
-            InventorySlot slot = _hotbar[hotbarIndex];
+            InventoryContainerType sourceContainer = !_backpack[hotbarIndex].IsEmpty
+                ? InventoryContainerType.Backpack
+                : InventoryContainerType.Hotbar;
+            InventorySlot slot = sourceContainer == InventoryContainerType.Backpack
+                ? _backpack[hotbarIndex]
+                : _hotbar[hotbarIndex];
+
             if (slot.IsEmpty) return false;
 
             if (slot.item.category == ItemCategory.Consumable &&
@@ -332,7 +539,7 @@ namespace PixelFrontier.Inventory
                 if (healed) playerStats.Heal(slot.item.healAmount);
                 if (staminaRestored) playerStats.RestoreStamina(slot.item.restoreStaminaAmount);
 
-                RemoveFromSlot(InventoryContainerType.Hotbar, hotbarIndex, 1);
+                RemoveFromSlot(sourceContainer, hotbarIndex, 1);
                 statusMessage = curedCount > 0
                     ? $"Curado estado ({slot.item.displayName})"
                     : $"Usado: {slot.item.displayName}";
@@ -351,7 +558,7 @@ namespace PixelFrontier.Inventory
                 PlayerController pc = playerStats != null ? playerStats.GetComponent<PlayerController>() : null;
                 if (PixelFrontier.World.TrapPlacer.Instance.TryPlaceFromHotbar(slot.item, pc))
                 {
-                    RemoveFromSlot(InventoryContainerType.Hotbar, hotbarIndex, 1);
+                    RemoveFromSlot(sourceContainer, hotbarIndex, 1);
                     statusMessage = $"Colocado: {slot.item.displayName}";
                     return true;
                 }
@@ -374,11 +581,16 @@ namespace PixelFrontier.Inventory
             SaveContainerToList(_backpack, save.inventory);
             SaveContainerToList(_hotbar, save.hotbar);
             SaveContainerToList(_storage, save.storageVault);
+            save.unlockedStorageSlots = UnlockedStorageSlots;
         }
 
         public void LoadFromPlayerData(PlayerSaveData save)
         {
             if (save == null || itemDatabase == null) return;
+
+            UnlockedStorageSlots = save.unlockedStorageSlots >= InitialUnlockedStorageSlots
+                ? Mathf.Clamp(save.unlockedStorageSlots, InitialUnlockedStorageSlots, StorageSize)
+                : InitialUnlockedStorageSlots;
 
             LoadListToContainer(save.inventory, _backpack);
             LoadListToContainer(save.hotbar, _hotbar);
@@ -394,9 +606,26 @@ namespace PixelFrontier.Inventory
             }
         }
 
-        private static int StackIntoContainer(InventorySlot[] container, ItemDataSO item, int remaining, int maxStack)
+        private void SyncAndPersist(PlayerSaveData save)
         {
-            for (int i = 0; i < container.Length && remaining > 0; i++)
+            if (save != null)
+            {
+                SaveToPlayerData(save);
+                if (GameManager.Instance != null && GameManager.Instance.CurrentSaveData == save)
+                {
+                    GameManager.Instance.SaveGame();
+                }
+            }
+            else
+            {
+                SyncToSaveData();
+            }
+        }
+
+        private static int StackIntoContainer(InventorySlot[] container, ItemDataSO item, int remaining, int maxStack, int limit)
+        {
+            int count = Mathf.Min(limit, container.Length);
+            for (int i = 0; i < count && remaining > 0; i++)
             {
                 if (container[i].item == item && container[i].quantity < maxStack)
                 {
@@ -408,9 +637,10 @@ namespace PixelFrontier.Inventory
             return remaining;
         }
 
-        private static int FillEmptySlots(InventorySlot[] container, ItemDataSO item, int remaining, int maxStack)
+        private static int FillEmptySlots(InventorySlot[] container, ItemDataSO item, int remaining, int maxStack, int limit)
         {
-            for (int i = 0; i < container.Length && remaining > 0; i++)
+            int count = Mathf.Min(limit, container.Length);
+            for (int i = 0; i < count && remaining > 0; i++)
             {
                 if (container[i].IsEmpty)
                 {

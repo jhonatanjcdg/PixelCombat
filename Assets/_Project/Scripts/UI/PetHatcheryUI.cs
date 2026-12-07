@@ -191,7 +191,7 @@ namespace PixelFrontier.UI
                     PetDataSO data = h.PetDatabase != null ? h.PetDatabase.GetPetById(st.PetId) : null;
                     string name = data != null ? data.GetNameForLevel(st.Level) : st.PetId;
                     string tag = h.ActivePetId == st.PetId ? " <color=#6CF28B>[ACTIVA]</color>" : string.Empty;
-                    string evo = data != null && data.IsEvolved(st.Level) ? " ★" : string.Empty;
+                    string evo = data != null && data.IsEvolved(st.Level) ? " [EVO]" : string.Empty;
                     string detail = data != null
                         ? $"\n<size=13><color=#A4DCFF>ATK {data.GetAttackForLevel(st.Level)} · {data.GetPassiveSummaryForLevel(st.Level)}</color></size>"
                         : string.Empty;

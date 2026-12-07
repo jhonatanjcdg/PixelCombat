@@ -25,6 +25,12 @@ namespace PixelFrontier.Combat
         [SerializeField] private float attackCooldown = 1.15f;
         [SerializeField] private float hurtStunDuration = 0.22f;
 
+        [Header("Difficulty & Aggression (v0.6.3)")]
+        [SerializeField] [Range(1, 6)] private int difficultyTier = 1;
+        [SerializeField] private bool canLungeOnAggro;
+        [SerializeField] private float lungeSpeedMultiplier = 1.65f;
+        [SerializeField] private float lungeCooldown = 4.0f;
+
         [Header("Visuals & Drops")]
         [SerializeField] private string enemyId = "slime";
         [SerializeField] private SpriteRenderer spriteRenderer;
@@ -52,6 +58,9 @@ namespace PixelFrontier.Combat
         private float _attackTimer;
         private float _hurtTimer;
         private float _flashTimer;
+        private float _lungeActiveTimer;
+        private float _lungeCooldownTimer;
+        private float _lungeDirection = 1f;
         private float _resolveRetryTimer;
         private Color _originalColor = Color.white;
         private Material _originalMaterial;
@@ -139,6 +148,10 @@ namespace PixelFrontier.Combat
             ResolvePlayerReference();
         }
 
+        private float EffectiveChaseSpeed => chaseSpeed * (1f + Mathf.Max(0, difficultyTier - 1) * 0.08f);
+        private float EffectiveAttackCooldown => Mathf.Max(0.45f, attackCooldown * (1f - Mathf.Max(0, difficultyTier - 1) * 0.06f));
+        private float EffectiveDetectRange => detectRange + Mathf.Max(0, difficultyTier - 1) * 0.65f;
+
         private void Update()
         {
             float dt = Time.deltaTime;
@@ -151,6 +164,16 @@ namespace PixelFrontier.Combat
             if (_hurtTimer > 0f)
             {
                 _hurtTimer -= dt;
+            }
+
+            if (_lungeActiveTimer > 0f)
+            {
+                _lungeActiveTimer -= dt;
+            }
+
+            if (_lungeCooldownTimer > 0f)
+            {
+                _lungeCooldownTimer -= dt;
             }
 
             if (_flashTimer > 0f)
@@ -211,16 +234,34 @@ namespace PixelFrontier.Combat
 
                 if (absDx <= attackRange && dy <= 1.25f)
                 {
+                    _lungeActiveTimer = 0f;
                     _rb.linearVelocity = new Vector2(0f, _rb.linearVelocity.y);
                     UpdateFacing(dx);
                     TryAttackTarget(dx, activeTargetTransform, activeTargetDamageable);
                     return;
                 }
 
-                if (absDx <= detectRange && dy <= 3.0f)
+                if (_lungeActiveTimer > 0f)
+                {
+                    _rb.linearVelocity = new Vector2(_lungeDirection * EffectiveChaseSpeed * lungeSpeedMultiplier, _rb.linearVelocity.y);
+                    UpdateFacing(_lungeDirection);
+                    return;
+                }
+
+                if (absDx <= EffectiveDetectRange && dy <= 3.2f)
                 {
                     float chaseDir = Mathf.Sign(dx);
-                    _rb.linearVelocity = new Vector2(chaseDir * chaseSpeed, _rb.linearVelocity.y);
+                    if (canLungeOnAggro && _lungeCooldownTimer <= 0f && absDx > attackRange * 1.45f && absDx <= EffectiveDetectRange * 0.72f)
+                    {
+                        _lungeDirection = chaseDir;
+                        _lungeActiveTimer = 0.28f;
+                        _lungeCooldownTimer = Mathf.Max(1.8f, lungeCooldown - (difficultyTier - 1) * 0.25f);
+                        _rb.linearVelocity = new Vector2(chaseDir * EffectiveChaseSpeed * lungeSpeedMultiplier, Mathf.Max(_rb.linearVelocity.y, 2.2f));
+                        UpdateFacing(chaseDir);
+                        return;
+                    }
+
+                    _rb.linearVelocity = new Vector2(chaseDir * EffectiveChaseSpeed, _rb.linearVelocity.y);
                     UpdateFacing(chaseDir);
                     return;
                 }
@@ -377,7 +418,7 @@ namespace PixelFrontier.Combat
                 return;
             }
 
-            _attackTimer = attackCooldown;
+            _attackTimer = EffectiveAttackCooldown;
             float hitDir = Mathf.Abs(dx) > 0.01f ? Mathf.Sign(dx) : _patrolDirection;
             var info = new DamageInfo(attackDamage, 1f, hitDir, knockbackForce, gameObject);
             targetDamageable.TakeDamage(in info);

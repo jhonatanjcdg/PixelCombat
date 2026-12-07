@@ -26,10 +26,21 @@ namespace PixelFrontier.Combat
         [SerializeField] private int gemReward = 5;
         [SerializeField] private GameObject rareDropPrefab;
 
+        [Header("Attack Patterns & Enrage (v0.6.3)")]
+        [SerializeField] private GameObject projectilePrefab;
+        [SerializeField] private float rangedAttackRange = 9.0f;
+        [SerializeField] private float dashLungeSpeed = 10.5f;
+        [SerializeField] private float dashLungeDuration = 0.34f;
+        [SerializeField] private int volleyCount = 3;
+        [SerializeField] private float projectileSpeed = 6.2f;
+        [SerializeField] private float enrageHpThreshold = 0.5f;
+
         [Header("Visuals")]
         [SerializeField] private SpriteRenderer spriteRenderer;
         [SerializeField] private Material whiteFlashMaterial;
         [SerializeField] private WorldHealthBar healthBar;
+
+        private enum BossPattern { HeavyDashSlam, ProjectileVolley }
 
         private Rigidbody2D _rb;
         private Transform _playerTransform;
@@ -40,12 +51,19 @@ namespace PixelFrontier.Combat
         private float _cooldownTimer;
         private float _telegraphTimer;
         private bool _isTelegraphing;
+        private BossPattern _pendingPattern = BossPattern.HeavyDashSlam;
+        private float _dashActiveTimer;
+        private float _dashDir = 1f;
+        private bool _dashHitApplied;
+        private int _attackCycleCounter;
         private float _flashTimer;
         private Color _baseColor = Color.white;
         private Material _originalMaterial;
         private EnemyVisualAnimator _visualAnimator;
         private bool _isCoopClientPuppet;
         private bool _isDeadProcessed;
+
+        public bool IsEnraged => EffectiveMaxHP > 0 && ((float)_currentHP / EffectiveMaxHP) <= enrageHpThreshold;
 
         public event Action OnBossDefeated;
         public Func<int, float, float, float, bool> DirectNetworkDamageHandler { get; set; }
@@ -145,17 +163,29 @@ namespace PixelFrontier.Combat
                 }
             }
 
+            if (_dashActiveTimer > 0f)
+            {
+                _dashActiveTimer -= dt;
+            }
+
             if (_isTelegraphing)
             {
                 _telegraphTimer -= dt;
                 if (_telegraphTimer <= 0f)
                 {
                     _isTelegraphing = false;
-                    if (spriteRenderer != null) spriteRenderer.color = _baseColor;
+                    if (spriteRenderer != null) spriteRenderer.color = GetIdleTint();
                     ExecuteTelegraphedAttack();
                 }
             }
+            else if (_flashTimer <= 0f && spriteRenderer != null && IsEnraged)
+            {
+                float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 7f);
+                spriteRenderer.color = Color.Lerp(_baseColor, new Color(1f, 0.52f, 0.45f, 1f), pulse * 0.45f);
+            }
         }
+
+        private Color GetIdleTint() => IsEnraged ? Color.Lerp(_baseColor, new Color(1f, 0.62f, 0.55f, 1f), 0.35f) : _baseColor;
 
         private void FixedUpdate()
         {
@@ -185,21 +215,50 @@ namespace PixelFrontier.Combat
                 return;
             }
 
+            if (_dashActiveTimer > 0f)
+            {
+                float enragedDash = IsEnraged ? dashLungeSpeed * 1.18f : dashLungeSpeed;
+                _rb.linearVelocity = new Vector2(_dashDir * enragedDash, _rb.linearVelocity.y);
+                if (!_dashHitApplied && Mathf.Abs(activeTarget.position.x - transform.position.x) <= attackRange + 0.55f)
+                {
+                    _dashHitApplied = true;
+                    var info = new DamageInfo(attackDamage, IsEnraged ? 1.45f : 1.3f, _dashDir, knockbackForce * 1.15f, gameObject);
+                    activeDamageable.TakeDamage(in info);
+                }
+                return;
+            }
+
             float dx = activeTarget.position.x - transform.position.x;
             float absDx = Mathf.Abs(dx);
             if (spriteRenderer != null && absDx > 0.05f) spriteRenderer.flipX = dx < 0f;
 
-            if (absDx <= attackRange)
+            float effSpeed = IsEnraged ? moveSpeed * 1.28f : moveSpeed;
+
+            if (_cooldownTimer <= 0f)
+            {
+                if (absDx <= attackRange + 1.4f)
+                {
+                    _rb.linearVelocity = new Vector2(0f, _rb.linearVelocity.y);
+                    bool useVolley = projectilePrefab != null && (_attackCycleCounter % 2 == 1);
+                    StartTelegraph(useVolley ? BossPattern.ProjectileVolley : BossPattern.HeavyDashSlam, dx);
+                    return;
+                }
+
+                if (projectilePrefab != null && absDx <= rangedAttackRange)
+                {
+                    _rb.linearVelocity = new Vector2(0f, _rb.linearVelocity.y);
+                    StartTelegraph(BossPattern.ProjectileVolley, dx);
+                    return;
+                }
+            }
+
+            if (absDx <= attackRange * 0.9f)
             {
                 _rb.linearVelocity = new Vector2(0f, _rb.linearVelocity.y);
-                if (_cooldownTimer <= 0f)
-                {
-                    StartTelegraph();
-                }
             }
             else
             {
-                _rb.linearVelocity = new Vector2(Mathf.Sign(dx) * moveSpeed, _rb.linearVelocity.y);
+                _rb.linearVelocity = new Vector2(Mathf.Sign(dx) * effSpeed, _rb.linearVelocity.y);
             }
         }
 
@@ -316,14 +375,19 @@ namespace PixelFrontier.Combat
             PixelBurstSpawner.Instance?.SpawnEnemyHit(HitPopupPosition, enemyId, 7);
         }
 
-        private void StartTelegraph()
+        private void StartTelegraph(BossPattern pattern, float dx)
         {
+            _pendingPattern = pattern;
+            _dashDir = Mathf.Abs(dx) > 0.01f ? Mathf.Sign(dx) : 1f;
             _isTelegraphing = true;
-            _telegraphTimer = telegraphDuration;
-            _cooldownTimer = attackCooldown;
+            _telegraphTimer = IsEnraged ? telegraphDuration * 0.82f : telegraphDuration;
+            _cooldownTimer = IsEnraged ? attackCooldown * 0.75f : attackCooldown;
+            _attackCycleCounter++;
             if (spriteRenderer != null)
             {
-                spriteRenderer.color = new Color(1f, 0.85f, 0.25f, 1f);
+                spriteRenderer.color = pattern == BossPattern.ProjectileVolley
+                    ? new Color(0.75f, 0.55f, 1f, 1f)
+                    : new Color(1f, 0.82f, 0.22f, 1f);
             }
         }
 
@@ -342,11 +406,47 @@ namespace PixelFrontier.Combat
             }
 
             float dx = activeTarget.position.x - transform.position.x;
-            if (Mathf.Abs(dx) <= attackRange + 0.6f)
+            float dir = Mathf.Abs(dx) > 0.01f ? Mathf.Sign(dx) : _dashDir;
+
+            if (_pendingPattern == BossPattern.ProjectileVolley && projectilePrefab != null)
             {
-                float dir = Mathf.Abs(dx) > 0.01f ? Mathf.Sign(dx) : 1f;
-                var info = new DamageInfo(attackDamage, 1.25f, dir, knockbackForce, gameObject);
+                FireProjectileVolley(activeTarget.position, dir);
+                return;
+            }
+
+            // Telegraphed Dash / Lunge Slam!
+            _dashDir = dir;
+            _dashActiveTimer = dashLungeDuration;
+            _dashHitApplied = false;
+            if (Mathf.Abs(dx) <= attackRange + 0.7f)
+            {
+                _dashHitApplied = true;
+                var info = new DamageInfo(attackDamage, IsEnraged ? 1.45f : 1.3f, dir, knockbackForce * 1.15f, gameObject);
                 activeDamageable.TakeDamage(in info);
+            }
+        }
+
+        private void FireProjectileVolley(Vector3 targetPos, float fallbackDir)
+        {
+            int count = Mathf.Max(1, volleyCount + (IsEnraged ? 1 : 0));
+            Vector3 origin = transform.position + new Vector3(fallbackDir * 0.65f, 1.0f, 0f);
+            Vector2 toTarget = (Vector2)(targetPos + new Vector3(0f, 0.45f, 0f) - origin);
+            if (toTarget.sqrMagnitude < 0.01f) toTarget = new Vector2(fallbackDir, 0f);
+            float baseAngle = Mathf.Atan2(toTarget.y, toTarget.x) * Mathf.Rad2Deg;
+            float spreadStep = 14f;
+            float startAngle = baseAngle - spreadStep * (count - 1) * 0.5f;
+            float spd = IsEnraged ? projectileSpeed * 1.18f : projectileSpeed;
+            int projDmg = Mathf.Max(8, Mathf.RoundToInt(attackDamage * 0.85f));
+
+            for (int i = 0; i < count; i++)
+            {
+                float rad = (startAngle + i * spreadStep) * Mathf.Deg2Rad;
+                Vector2 vel = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)) * spd;
+                GameObject projGo = Instantiate(projectilePrefab, origin, Quaternion.identity);
+                if (projGo != null && projGo.TryGetComponent(out EnemyProjectile proj))
+                {
+                    proj.Initialize(vel, projDmg, knockbackForce * 0.65f, gameObject, 3.0f);
+                }
             }
         }
 

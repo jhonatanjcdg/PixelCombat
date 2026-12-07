@@ -8,7 +8,9 @@
         "PixelFrontier.Gameplay",
         "PixelFrontier.CloudSave.Ugs",
         "PixelFrontier.Multiplayer",
-        "Unity.Netcode.Runtime"
+        "Unity.Netcode.Runtime",
+        "Unity.TextMeshPro",
+        "UnityEngine.UI"
     ],
     "includePlatforms": [
         "Editor"
