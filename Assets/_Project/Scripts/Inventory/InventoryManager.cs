@@ -50,8 +50,181 @@ namespace PixelFrontier.Inventory
 
         public ItemDatabaseSO ItemDatabase => itemDatabase;
         public string ActiveCombinationBookId { get; private set; } = string.Empty;
+        public int SelectedHotbarIndex { get; private set; } = 0;
         public int UnlockedStorageSlots { get; private set; } = InitialUnlockedStorageSlots;
         public bool CanExpandStorage => UnlockedStorageSlots < StorageSize;
+
+        public void SelectHotbarSlot(int index)
+        {
+            SelectedHotbarIndex = Mathf.Clamp(index, 0, HotbarSize - 1);
+            EventBus.Publish(new InventoryChangedEvent());
+        }
+
+        public ItemDataSO GetActiveHotbarItem()
+        {
+            return GetLinkedHotbarSlot(SelectedHotbarIndex).item;
+        }
+
+        public void GetActiveToolInfo(out ToolType toolType, out int toolTier)
+        {
+            ItemDataSO hand = GetActiveHotbarItem();
+            if (hand != null && hand.toolType != ToolType.None && hand.toolTier > 0)
+            {
+                toolType = hand.toolType;
+                toolTier = hand.toolTier;
+                return;
+            }
+
+            ItemDataSO eqTool = EquipmentManager.Instance != null ? EquipmentManager.Instance.GetEquipped(EquipmentSlot.Tool) : null;
+            if (eqTool != null && eqTool.toolType != ToolType.None && eqTool.toolTier > 0)
+            {
+                toolType = eqTool.toolType;
+                toolTier = eqTool.toolTier;
+                return;
+            }
+
+            toolType = ToolType.None;
+            toolTier = 0;
+        }
+
+        public bool GetNextSingleStorageSlotCost(out int goldCost, out int gemCost)
+        {
+            if (!CanExpandStorage)
+            {
+                goldCost = 0;
+                gemCost = 0;
+                return false;
+            }
+
+            int extraUnlocked = Mathf.Max(0, UnlockedStorageSlots - InitialUnlockedStorageSlots);
+            goldCost = 40 + (extraUnlocked * 15);
+            gemCost = 2 + (extraUnlocked / 4);
+            return true;
+        }
+
+        public bool TryUnlockSingleStorageSlotWithGold(PlayerSaveData save, out string statusMessage)
+        {
+            statusMessage = string.Empty;
+            if (!GetNextSingleStorageSlotCost(out int goldCost, out _))
+            {
+                statusMessage = "El Baúl ya está al máximo (48 ranuras).";
+                return false;
+            }
+
+            if (save == null || save.gold < goldCost)
+            {
+                statusMessage = $"Necesitas {goldCost} de Oro para desbloquear +1 ranura.";
+                return false;
+            }
+
+            save.gold -= goldCost;
+            UnlockedStorageSlots = Mathf.Min(StorageSize, UnlockedStorageSlots + 1);
+            save.unlockedStorageSlots = UnlockedStorageSlots;
+            SyncAndPersist(save);
+            AudioManager.Instance?.PlaySFX(SfxId.ChestOpen, 0.85f);
+            EventBus.Publish(new EconomyChangedEvent(save.gold, save.survivalTokens, save.gems));
+            EventBus.Publish(new InventoryChangedEvent());
+            statusMessage = $"¡Ranura #{UnlockedStorageSlots} desbloqueada! ({UnlockedStorageSlots}/{StorageSize})";
+            return true;
+        }
+
+        public bool TryUnlockSingleStorageSlotWithGems(PlayerSaveData save, out string statusMessage)
+        {
+            statusMessage = string.Empty;
+            if (!GetNextSingleStorageSlotCost(out _, out int gemCost))
+            {
+                statusMessage = "El Baúl ya está al máximo (48 ranuras).";
+                return false;
+            }
+
+            if (save == null || save.gems < gemCost)
+            {
+                statusMessage = $"Necesitas {gemCost} Gemas para desbloquear +1 ranura.";
+                return false;
+            }
+
+            save.gems -= gemCost;
+            UnlockedStorageSlots = Mathf.Min(StorageSize, UnlockedStorageSlots + 1);
+            save.unlockedStorageSlots = UnlockedStorageSlots;
+            SyncAndPersist(save);
+            AudioManager.Instance?.PlaySFX(SfxId.ChestOpen, 0.85f);
+            EventBus.Publish(new EconomyChangedEvent(save.gold, save.survivalTokens, save.gems));
+            EventBus.Publish(new InventoryChangedEvent());
+            statusMessage = $"¡Ranura #{UnlockedStorageSlots} desbloqueada! ({UnlockedStorageSlots}/{StorageSize})";
+            return true;
+        }
+
+        public bool TrySplitSlotHalf(InventoryContainerType container, int slotIndex, out int targetSlotIndex)
+        {
+            targetSlotIndex = -1;
+            InventorySlot[] arr = GetContainer(container);
+            if (slotIndex < 0 || slotIndex >= arr.Length) return false;
+            if (container == InventoryContainerType.StorageVault && !IsStorageSlotUnlocked(slotIndex)) return false;
+
+            InventorySlot source = arr[slotIndex];
+            if (source.IsEmpty || source.quantity <= 1) return false;
+
+            int limit = container == InventoryContainerType.StorageVault
+                ? Mathf.Min(UnlockedStorageSlots, arr.Length)
+                : arr.Length;
+
+            for (int i = 0; i < limit; i++)
+            {
+                if (arr[i].IsEmpty)
+                {
+                    targetSlotIndex = i;
+                    break;
+                }
+            }
+
+            if (targetSlotIndex < 0) return false;
+
+            int splitQty = source.quantity / 2;
+            source.quantity -= splitQty;
+            arr[slotIndex] = source;
+            arr[targetSlotIndex] = new InventorySlot { item = source.item, quantity = splitQty };
+
+            SyncToSaveData();
+            EventBus.Publish(new InventoryChangedEvent());
+            return true;
+        }
+
+        public bool TryDropSlotToWorld(
+            InventoryContainerType container,
+            int slotIndex,
+            Vector3 dropPosition,
+            int facingDir,
+            out ItemDataSO droppedItem,
+            out int droppedQuantity)
+        {
+            droppedItem = null;
+            droppedQuantity = 0;
+
+            InventorySlot[] arr = GetContainer(container);
+            if (slotIndex < 0 || slotIndex >= arr.Length || arr[slotIndex].IsEmpty) return false;
+            if (container == InventoryContainerType.StorageVault && !IsStorageSlotUnlocked(slotIndex)) return false;
+
+            droppedItem = arr[slotIndex].item;
+            droppedQuantity = arr[slotIndex].quantity;
+            arr[slotIndex].Clear();
+
+            SyncToSaveData();
+            EventBus.Publish(new InventoryChangedEvent());
+
+            float dir = facingDir >= 0 ? 1f : -1f;
+            Vector2 launchVel = new(dir * 2.6f, 3.6f);
+
+            if (CoopRuntimeBridge.IsCoopSessionActive &&
+                CoopRuntimeBridge.OnCoopRequestDropItem != null &&
+                CoopRuntimeBridge.OnCoopRequestDropItem(droppedItem.itemId, droppedQuantity, dropPosition, launchVel))
+            {
+                return true;
+            }
+
+            PixelFrontier.World.PickupItem.SpawnDynamicDrop(
+                droppedItem, droppedQuantity, dropPosition, launchVel, isLocalDropper: true, networkDropId: 0);
+            return true;
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
@@ -81,6 +254,31 @@ namespace PixelFrontier.Inventory
                 LoadFromPlayerData(GameManager.Instance.CurrentSaveData);
                 MigrateLegacyHotbarIntoBackpack();
             }
+        }
+
+        private void OnEnable()
+        {
+            CoopRuntimeBridge.OnApplyNetworkItemDropped = HandleNetworkItemDropped;
+            CoopRuntimeBridge.OnApplyNetworkItemDropClaimed = HandleNetworkItemDropClaimed;
+        }
+
+        private void OnDisable()
+        {
+            if (CoopRuntimeBridge.OnApplyNetworkItemDropped == HandleNetworkItemDropped) CoopRuntimeBridge.OnApplyNetworkItemDropped = null;
+            if (CoopRuntimeBridge.OnApplyNetworkItemDropClaimed == HandleNetworkItemDropClaimed) CoopRuntimeBridge.OnApplyNetworkItemDropClaimed = null;
+        }
+
+        private void HandleNetworkItemDropped(int dropId, string itemId, int quantity, Vector3 pos, Vector2 vel, bool isLocalDropper)
+        {
+            if (itemDatabase == null || string.IsNullOrEmpty(itemId) || quantity <= 0) return;
+            ItemDataSO resolved = itemDatabase.GetItemById(itemId);
+            if (resolved == null) return;
+            PixelFrontier.World.PickupItem.SpawnDynamicDrop(resolved, quantity, pos, vel, isLocalDropper, dropId);
+        }
+
+        private void HandleNetworkItemDropClaimed(int dropId)
+        {
+            PixelFrontier.World.PickupItem.DespawnNetworkDrop(dropId);
         }
 
         private void OnDestroy()
@@ -359,8 +557,10 @@ namespace PixelFrontier.Inventory
             InventorySlot dest = toArr[toIndex];
             if (source.IsEmpty) return false;
 
-            // Merge stacks if same item and destination has room.
-            if (!dest.IsEmpty && dest.item == source.item)
+            // Merge stacks if same item (by reference or itemId) and destination has room.
+            bool sameItem = !dest.IsEmpty && (dest.item == source.item ||
+                (!string.IsNullOrEmpty(source.item.itemId) && dest.item.itemId == source.item.itemId));
+            if (sameItem)
             {
                 int maxStack = Mathf.Max(1, source.item.maxStack);
                 int space = maxStack - dest.quantity;
@@ -562,6 +762,13 @@ namespace PixelFrontier.Inventory
                     statusMessage = $"Colocado: {slot.item.displayName}";
                     return true;
                 }
+            }
+
+            if (slot.item.category == ItemCategory.Weapon || slot.item.category == ItemCategory.Tool)
+            {
+                string tierInfo = slot.item.toolTier > 0 ? $" (Tier {slot.item.toolTier})" : string.Empty;
+                statusMessage = $"En mano: {slot.item.displayName}{tierInfo}";
+                return true;
             }
 
             statusMessage = $"{slot.item.displayName}";

@@ -65,6 +65,7 @@ namespace PixelFrontier.Quests
             EventBus.Subscribe<ArenaTimerChangedEvent>(HandleArenaTimerChanged);
             EventBus.Subscribe<TrapPlacedEvent>(HandleTrapPlaced);
             EventBus.Subscribe<SurvivalNightCompletedEvent>(HandleSurvivalNightCompleted);
+            EventBus.Subscribe<ItemSmeltedEvent>(HandleItemSmelted);
         }
 
         private void UnsubscribeEvents()
@@ -77,6 +78,7 @@ namespace PixelFrontier.Quests
             EventBus.Unsubscribe<ArenaTimerChangedEvent>(HandleArenaTimerChanged);
             EventBus.Unsubscribe<TrapPlacedEvent>(HandleTrapPlaced);
             EventBus.Unsubscribe<SurvivalNightCompletedEvent>(HandleSurvivalNightCompleted);
+            EventBus.Unsubscribe<ItemSmeltedEvent>(HandleItemSmelted);
         }
 
         private void Start()
@@ -171,7 +173,9 @@ namespace PixelFrontier.Quests
                     return killsDone && hasTurnIn;
 
                 case QuestObjectiveType.ArtOfFurnace:
-                    return p.stepA >= 1;
+                    bool pretzelDone = p.stepA >= 1;
+                    bool smeltDone = !quest.requiresSmeltCopperStep || p.stepB >= 1;
+                    return pretzelDone && smeltDone;
 
                 case QuestObjectiveType.ArenaBaptism:
                     return p.stepA >= 1;
@@ -195,8 +199,9 @@ namespace PixelFrontier.Quests
                     $"Árbol ({Mathf.Min(p.stepA, 1)}/1) · Roca ({Mathf.Min(p.stepB, 1)}/1) · Muro de Madera ({Mathf.Min(p.stepC, 1)}/1)",
                 QuestObjectiveType.GelatinHunt =>
                     $"Slimes ({Mathf.Min(p.stepA, quest.targetCount)}/{quest.targetCount}) · Gelatinas ({(inventory != null && quest.requiredTurnInItem != null ? Mathf.Min(inventory.GetItemCount(quest.requiredTurnInItem), quest.requiredTurnInCount) : 0)}/{quest.requiredTurnInCount})",
-                QuestObjectiveType.ArtOfFurnace =>
-                    $"Pretzel con Libro I ({Mathf.Min(p.stepA, 1)}/1)",
+                QuestObjectiveType.ArtOfFurnace => quest.requiresSmeltCopperStep
+                    ? $"Lingote de Cobre fundido ({Mathf.Min(p.stepB, 1)}/1) · Pretzel con Libro I ({Mathf.Min(p.stepA, 1)}/1)"
+                    : $"Pretzel con Libro I ({Mathf.Min(p.stepA, 1)}/1)",
                 QuestObjectiveType.ArenaBaptism =>
                     $"Jefe de Arena Praderas ({Mathf.Min(p.stepA, 1)}/1)",
                 QuestObjectiveType.SurviveNightWithTraps =>
@@ -447,6 +452,21 @@ namespace PixelFrontier.Quests
             if (p.stepB >= 2 && p.stepA < 1)
             {
                 p.stepA = 1;
+                _progressMap[current.questId] = p;
+                SyncProgressAndNotify();
+            }
+        }
+
+        private void HandleItemSmelted(ItemSmeltedEvent evt)
+        {
+            QuestDataSO current = GetCurrentQuest();
+            if (current == null || current.objectiveType != QuestObjectiveType.ArtOfFurnace) return;
+            if (evt.ResultItemId != "copper_ingot") return;
+
+            QuestProgressSaveData p = GetProgress(current.questId);
+            if (p.stepB < 1)
+            {
+                p.stepB = 1;
                 _progressMap[current.questId] = p;
                 SyncProgressAndNotify();
             }

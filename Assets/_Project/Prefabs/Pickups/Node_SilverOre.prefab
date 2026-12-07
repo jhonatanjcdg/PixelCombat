@@ -10,16 +10,20 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 165494161950304968, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
       propertyPath: maxHP
-      value: 55
+      value: 48
       objectReference: {fileID: 0}
     - target: {fileID: 165494161950304968, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
       propertyPath: nodeName
-      value: SilverOre
+      value: Mena de Plata
       objectReference: {fileID: 0}
     - target: {fileID: 165494161950304968, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
       propertyPath: pickupPrefab
       value: 
       objectReference: {fileID: 8561417613383109687, guid: 07256b2e88e99b4418d3d81341699a55, type: 3}
+    - target: {fileID: 165494161950304968, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
+      propertyPath: requiredToolTier
+      value: 2
+      objectReference: {fileID: 0}
     - target: {fileID: 537916368840291075, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
       propertyPath: m_Name
       value: Node_SilverOre

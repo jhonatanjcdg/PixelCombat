@@ -115,9 +115,8 @@ namespace PixelFrontier.World
 
         private static bool IsSmelterLocked()
         {
-            if (QuestManager.Instance == null) return false;
-            PlayerSaveData save = GameManager.Instance != null ? GameManager.Instance.CurrentSaveData : null;
-            return save != null && !save.smelterUnlocked;
+            // v0.7.0: Smelting Furnace is unlocked by default from minute 1 on all new and existing saves!
+            return false;
         }
 
         private void PersistAndLoadTargetScene()

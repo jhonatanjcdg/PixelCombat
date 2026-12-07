@@ -15,10 +15,10 @@ MonoBehaviour:
   enemyId: lesser_demon
   displayName: Demonio Menor
   prefab: {fileID: 2726538913721223033, guid: 6a88fbd6419a5fd4ca0848cda48f2ffa, type: 3}
-  maxHP: 160
-  defense: 10
-  attackDamage: 32
-  moveSpeed: 3.2
+  maxHP: 310
+  defense: 26
+  attackDamage: 138
+  moveSpeed: 4
   dropItem: {fileID: 11400000, guid: 99a27ec373135cd459d74bae27747d2d, type: 2}
   minDrops: 1
   maxDrops: 2

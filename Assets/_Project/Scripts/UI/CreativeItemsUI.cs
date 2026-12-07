@@ -36,8 +36,10 @@ namespace PixelFrontier.UI
         [SerializeField] private TextMeshProUGUI tokenCountText;
         [SerializeField] private TextMeshProUGUI gemCountText;
 
-        [Header("Category Tabs (7)")]
+        [Header("Category Tabs (7) & Search (v0.7.0)")]
         [SerializeField] private Button[] categoryButtons;
+        [SerializeField] private TMP_InputField searchInputField;
+        [SerializeField] private Button clearSearchButton;
 
         [Header("Scroll Grid")]
         [SerializeField] private Transform itemsListContainer;
@@ -45,6 +47,7 @@ namespace PixelFrontier.UI
         [SerializeField] private TMP_FontAsset sharedFont;
 
         private CreativeCategoryFilter _activeFilter = CreativeCategoryFilter.All;
+        private string _searchQuery = string.Empty;
         private readonly List<GameObject> _spawnedRows = new();
         private InventoryManager _overrideInventory;
         private GameManager _overrideGameManager;
@@ -59,6 +62,8 @@ namespace PixelFrontier.UI
         {
             if (closeButton != null) closeButton.onClick.AddListener(ClosePanel);
             if (currencyBoostButton != null) currencyBoostButton.onClick.AddListener(HandleCurrencyBoostClicked);
+            if (searchInputField != null) searchInputField.onValueChanged.AddListener(SetSearchQuery);
+            if (clearSearchButton != null) clearSearchButton.onClick.AddListener(ClearSearch);
 
             if (categoryButtons != null)
             {
@@ -119,6 +124,19 @@ namespace PixelFrontier.UI
             RebuildItemList();
         }
 
+        public void SetSearchQuery(string query)
+        {
+            _searchQuery = query != null ? query.Trim() : string.Empty;
+            RebuildItemList();
+        }
+
+        public void ClearSearch()
+        {
+            _searchQuery = string.Empty;
+            if (searchInputField != null) searchInputField.SetTextWithoutNotify(string.Empty);
+            RebuildItemList();
+        }
+
         public bool GrantItem(ItemDataSO item, int quantity)
         {
             InventoryManager inv = ResolveInventory();
@@ -168,21 +186,32 @@ namespace PixelFrontier.UI
             return true;
         }
 
-        public List<ItemDataSO> GetFilteredItems(CreativeCategoryFilter filter)
+        public List<ItemDataSO> GetFilteredItems(CreativeCategoryFilter filter, string searchOverride = null)
         {
             var result = new List<ItemDataSO>();
             ItemDatabaseSO db = ResolveDatabase();
             if (db == null || db.items == null) return result;
 
+            string query = searchOverride != null ? searchOverride.Trim() : _searchQuery;
+            bool hasQuery = !string.IsNullOrEmpty(query);
+
             for (int i = 0; i < db.items.Count; i++)
             {
                 ItemDataSO item = db.items[i];
-                if (item != null && MatchesFilter(item, filter))
-                {
-                    result.Add(item);
-                }
+                if (item == null || !MatchesFilter(item, filter)) continue;
+                if (hasQuery && !MatchesSearch(item, query)) continue;
+                result.Add(item);
             }
             return result;
+        }
+
+        public static bool MatchesSearch(ItemDataSO item, string query)
+        {
+            if (item == null || string.IsNullOrWhiteSpace(query)) return true;
+            if (!string.IsNullOrEmpty(item.displayName) && item.displayName.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            if (!string.IsNullOrEmpty(item.itemId) && item.itemId.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            if (!string.IsNullOrEmpty(item.description) && item.description.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            return false;
         }
 
         public static bool MatchesFilter(ItemDataSO item, CreativeCategoryFilter filter)

@@ -58,11 +58,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4558708289717139925, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
       propertyPath: maxHP
-      value: 58
+      value: 72
       objectReference: {fileID: 0}
     - target: {fileID: 4558708289717139925, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
       propertyPath: defense
-      value: 3
+      value: 6
       objectReference: {fileID: 0}
     - target: {fileID: 4558708289717139925, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
       propertyPath: enemyId
@@ -74,7 +74,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4558708289717139925, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
       propertyPath: attackDamage
-      value: 16
+      value: 28
       objectReference: {fileID: 0}
     - target: {fileID: 4558708289717139925, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
       propertyPath: attackCooldown

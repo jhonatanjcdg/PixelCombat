@@ -21,6 +21,8 @@ namespace PixelFrontier.UI
             InventoryDragController drag = InventoryDragController.Instance;
             if (drag == null || !drag.IsDragging) return;
 
+            drag.MarkDropHandled();
+
             if (drag.SourceKind == DragSlotKind.Equipment)
             {
                 inventoryUI?.ShowStatusMessage("Desequipa el objeto antes de venderlo.");

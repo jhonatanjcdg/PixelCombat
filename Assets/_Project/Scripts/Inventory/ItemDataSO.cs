@@ -1,3 +1,4 @@
+using PixelFrontier.Combat;
 using PixelFrontier.Player;
 using UnityEngine;
 
@@ -62,6 +63,10 @@ namespace PixelFrontier.Inventory
         public int cardBonusATK;
         public int cardBonusDEF;
 
+        [Header("Tool Tier (v0.7.0 PSG2 Progression)")]
+        public ToolType toolType = ToolType.None;
+        [Range(0, 5)] public int toolTier;
+
         public bool IsEquippable =>
             category == ItemCategory.Weapon ||
             category == ItemCategory.Shield ||
@@ -69,5 +74,31 @@ namespace PixelFrontier.Inventory
             category == ItemCategory.Helmet ||
             category == ItemCategory.Ring ||
             category == ItemCategory.Tool;
+
+        public static string FormatRequiredToolName(ToolType requiredType, int requiredTier)
+        {
+            if (requiredType == ToolType.Pickaxe)
+            {
+                return requiredTier switch
+                {
+                    <= 1 => "Pico de Madera+",
+                    2 => "Pico de Cobre+",
+                    3 => "Pico de Hierro+",
+                    4 => "Pico de Oro+",
+                    _ => "Pico de Obsidiana"
+                };
+            }
+            if (requiredType == ToolType.Axe)
+            {
+                return requiredTier switch
+                {
+                    <= 1 => "Hacha de Madera+",
+                    2 => "Hacha de Cobre+",
+                    3 => "Hacha de Hierro+",
+                    _ => "Hacha de Oro"
+                };
+            }
+            return $"Herramienta Nivel {Mathf.Max(1, requiredTier)}+";
+        }
     }
 }

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using PixelFrontier.Combat;
 using PixelFrontier.Core;
+using PixelFrontier.Inventory;
 using UnityEngine;
 
 namespace PixelFrontier.Player
@@ -45,12 +46,32 @@ namespace PixelFrontier.Player
         {
             get
             {
-                float baseSpd = _equipmentAttackSpeed > 0f ? _equipmentAttackSpeed : attackSpeed;
+                ItemDataSO handItem = GetActivePrimaryHandItem();
+                float handSpd = (handItem != null && (handItem.category == ItemCategory.Weapon || handItem.category == ItemCategory.Tool) && handItem.attackSpeed > 0f)
+                    ? handItem.attackSpeed
+                    : 0f;
+                float baseSpd = handSpd > 0f ? handSpd : (_equipmentAttackSpeed > 0f ? _equipmentAttackSpeed : attackSpeed);
                 float mult = _statusHandler != null ? _statusHandler.AttackSpeedMultiplier : 1f;
                 return baseSpd * mult;
             }
         }
-        public float EffectiveKnockback => _equipmentKnockback > 0f ? _equipmentKnockback : knockbackForce;
+        public float EffectiveKnockback
+        {
+            get
+            {
+                ItemDataSO handItem = GetActivePrimaryHandItem();
+                if (handItem != null && (handItem.category == ItemCategory.Weapon || handItem.category == ItemCategory.Tool) && handItem.knockback > 0f)
+                {
+                    return handItem.knockback;
+                }
+                return _equipmentKnockback > 0f ? _equipmentKnockback : knockbackForce;
+            }
+        }
+
+        private static ItemDataSO GetActivePrimaryHandItem()
+        {
+            return InventoryManager.Instance != null ? InventoryManager.Instance.GetActiveHotbarItem() : null;
+        }
         public float AttackCooldown => 1.0f / Mathf.Max(0.1f, EffectiveAttackSpeed);
 
         public void SetEquipmentCombatModifiers(float weaponAttackSpeed, float weaponKnockback)
@@ -182,12 +203,25 @@ namespace PixelFrontier.Player
                     continue;
                 }
 
+                ItemDataSO handItem = GetActivePrimaryHandItem();
+                int primaryWeaponAtk = (handItem != null && (handItem.category == ItemCategory.Weapon || handItem.category == ItemCategory.Tool))
+                    ? Mathf.Max(0, handItem.bonusATK)
+                    : 0;
+                ToolType activeToolType = ToolType.None;
+                int activeToolTier = 0;
+                if (InventoryManager.Instance != null)
+                {
+                    InventoryManager.Instance.GetActiveToolInfo(out activeToolType, out activeToolTier);
+                }
+
                 var damageInfo = new DamageInfo(
-                    _stats.Attack,
+                    _stats.Attack + primaryWeaponAtk,
                     skillMultiplier,
                     facing,
                     EffectiveKnockback,
-                    gameObject);
+                    gameObject,
+                    activeToolType,
+                    activeToolTier);
 
                 target.TakeDamage(in damageInfo);
             }

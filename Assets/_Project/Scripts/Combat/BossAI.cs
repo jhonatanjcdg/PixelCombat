@@ -463,6 +463,23 @@ namespace PixelFrontier.Combat
             {
                 GameManager.Instance.CurrentSaveData.gold += goldReward;
                 GameManager.Instance.CurrentSaveData.gems += gemReward;
+                string activeWorldId = WorldSelectionState.SelectedWorld != null
+                    ? WorldSelectionState.SelectedWorld.worldId
+                    : CoopRuntimeBridge.ActiveWorldId;
+                bool isHardestBiomeBoss = string.Equals(activeWorldId, "world_inferno_exp", StringComparison.OrdinalIgnoreCase) ||
+                                          string.Equals(enemyId, "boss_inferno", StringComparison.OrdinalIgnoreCase) ||
+                                          string.Equals(enemyId, "boss_night_overlord", StringComparison.OrdinalIgnoreCase);
+                if (isHardestBiomeBoss)
+                {
+                    if (EquipmentManager.Instance != null)
+                    {
+                        EquipmentManager.Instance.UnlockSecondaryWeaponForAccount(GameManager.Instance.CurrentSaveData);
+                    }
+                    else
+                    {
+                        GameManager.Instance.CurrentSaveData.secondaryWeaponUnlocked = true;
+                    }
+                }
                 GameManager.Instance.SaveGame();
             }
 

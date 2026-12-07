@@ -29,6 +29,15 @@ MonoBehaviour:
   - {fileID: 11400000, guid: c118296c1a506c64dba3d2e2fdf5db9d, type: 2}
   - {fileID: 11400000, guid: c70fb8b15c0c2d94e83035ec727d74a8, type: 2}
   - {fileID: 11400000, guid: d5e384da3dd13cc468508ca4bc085e51, type: 2}
+  - {fileID: 11400000, guid: 5476d94e7b363e34d87c922ec8233dba, type: 2}
+  - {fileID: 11400000, guid: 40db53bd5ef657b4c89d0b58c1b6c0d2, type: 2}
+  - {fileID: 11400000, guid: 6c0f0f2fb6f5af8418baf8f92a100fb6, type: 2}
+  - {fileID: 11400000, guid: 32f39e3ae9f06aa4590b54a06521c9a4, type: 2}
+  - {fileID: 11400000, guid: b18d392149387644ab91caada5b90abd, type: 2}
+  - {fileID: 11400000, guid: 3725cdb1f28a77747b230849f98e6f48, type: 2}
+  - {fileID: 11400000, guid: 921b48bd9c85d2c45914c733b4182876, type: 2}
+  - {fileID: 11400000, guid: d53172e38a3c41047b19479bbcf1f233, type: 2}
+  - {fileID: 11400000, guid: 4cc82f3e0037367459c9eb41abc4354f, type: 2}
   smeltingRecipes:
   - {fileID: 11400000, guid: 5e03fafd6b357dd4abe60806e81b2ee6, type: 2}
   - {fileID: 11400000, guid: 1f21394466425584ea2516fc6655fe26, type: 2}

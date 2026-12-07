@@ -12,6 +12,10 @@ namespace PixelFrontier.World
         [SerializeField] private int defense = 0;
         [SerializeField] private float popupHeightOffset = 1.4f;
 
+        [Header("Tool Tier Gating (v0.7.0)")]
+        [SerializeField] private ToolType requiredToolType = ToolType.Any;
+        [SerializeField] [Range(0, 5)] private int requiredToolTier = 0;
+
         [Header("Visuals & Drops")]
         [SerializeField] private SpriteRenderer spriteRenderer;
         [SerializeField] private Material whiteFlashMaterial;
@@ -36,6 +40,43 @@ namespace PixelFrontier.World
         public DamageTargetType TargetType => DamageTargetType.ResourceNode;
         public Vector3 HitPopupPosition => transform.position + new Vector3(0f, popupHeightOffset, 0f);
         public string NodeName => nodeName;
+        public ToolType RequiredToolType => requiredToolType;
+        public int RequiredToolTier => requiredToolTier;
+
+        public void ConfigureToolRequirement(ToolType toolType, int toolTier, int overrideMaxHp = -1)
+        {
+            requiredToolType = toolType;
+            requiredToolTier = Mathf.Clamp(toolTier, 0, 5);
+            if (overrideMaxHp > 0)
+            {
+                maxHP = overrideMaxHp;
+                _currentHP = maxHP;
+            }
+            else if (_currentHP <= 0)
+            {
+                _currentHP = maxHP;
+            }
+        }
+
+        public bool CanHarvestWith(ToolType attackerToolType, int attackerToolTier, out string failMessage)
+        {
+            failMessage = string.Empty;
+            if (requiredToolTier <= 0)
+            {
+                return true;
+            }
+
+            bool wrongType = requiredToolType != ToolType.Any && attackerToolType != requiredToolType;
+            bool lowTier = attackerToolTier < requiredToolTier;
+
+            if (wrongType || lowTier)
+            {
+                failMessage = $"Necesitas {PixelFrontier.Inventory.ItemDataSO.FormatRequiredToolName(requiredToolType, requiredToolTier)}";
+                return false;
+            }
+
+            return true;
+        }
 
         private void Awake()
         {
@@ -104,6 +145,17 @@ namespace PixelFrontier.World
                 return new DamageResult(0, false, false);
             }
 
+            if (!CanHarvestWith(damageInfo.AttackerToolType, damageInfo.AttackerToolTier, out string failMsg))
+            {
+                _shakeTimer = 0.12f;
+                EventBus.Publish(new FloatingWorldNoticeEvent(HitPopupPosition, failMsg, new Color(1f, 0.72f, 0.24f, 1f)));
+                EventBus.Publish(new CoopToastMessageEvent(failMsg));
+                return new DamageResult(0, false, false);
+            }
+
+            int tierAdvantage = Mathf.Max(0, damageInfo.AttackerToolTier - Mathf.Max(1, requiredToolTier));
+            float efficiencyMult = damageInfo.SkillMultiplier * (1f + tierAdvantage * 0.65f);
+
             if (CoopRuntimeBridge.IsCoopSessionActive &&
                 CoopRuntimeBridge.OnCoopRequestDamageResourceNode != null &&
                 _coopNodeIndex >= 0)
@@ -111,11 +163,19 @@ namespace PixelFrontier.World
                 CoopRuntimeBridge.OnCoopRequestDamageResourceNode(
                     _coopNodeIndex,
                     damageInfo.RawAttackerAtk,
-                    damageInfo.SkillMultiplier);
+                    efficiencyMult);
                 return new DamageResult(1, false, false);
             }
 
-            return ApplyAuthoritativeDamage(in damageInfo);
+            var scaledInfo = new DamageInfo(
+                damageInfo.RawAttackerAtk,
+                efficiencyMult,
+                damageInfo.HitDirection,
+                damageInfo.KnockbackForce,
+                damageInfo.Attacker,
+                damageInfo.AttackerToolType,
+                damageInfo.AttackerToolTier);
+            return ApplyAuthoritativeDamage(in scaledInfo);
         }
 
         public DamageResult ApplyAuthoritativeDamage(in DamageInfo damageInfo)

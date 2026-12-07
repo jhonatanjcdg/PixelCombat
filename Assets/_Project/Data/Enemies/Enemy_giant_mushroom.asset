@@ -15,10 +15,10 @@ MonoBehaviour:
   enemyId: giant_mushroom
   displayName: Hongo Gigante
   prefab: {fileID: 3697378550168008369, guid: a8c89d45eed20a843a883c7657dab34a, type: 3}
-  maxHP: 55
-  defense: 3
-  attackDamage: 16
-  moveSpeed: 2
+  maxHP: 72
+  defense: 6
+  attackDamage: 28
+  moveSpeed: 2.5
   dropItem: {fileID: 11400000, guid: c24d3925a1d87fc4e86c0094dd14bb92, type: 2}
   minDrops: 1
   maxDrops: 2

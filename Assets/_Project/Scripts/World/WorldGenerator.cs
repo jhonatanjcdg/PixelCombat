@@ -222,6 +222,20 @@ namespace PixelFrontier.World
                         }
                     }
                 }
+
+                // Spawn exploration biome boss at the far right edge if configured (e.g., Profundidades Ígneas unlocks Secondary Weapon!)
+                if (config.bossPrefab != null)
+                {
+                    Vector3 bossPos = new(worldHalfWidth - 5.5f, 0.1f, 0f);
+                    if (CoopRuntimeBridge.IsCoopHost && CoopRuntimeBridge.OnHostSpawnNetworkEnemy != null)
+                    {
+                        CoopRuntimeBridge.OnHostSpawnNetworkEnemy(config.bossPrefab, bossPos, Quaternion.identity);
+                    }
+                    else
+                    {
+                        Instantiate(config.bossPrefab, bossPos, Quaternion.identity, root.transform);
+                    }
+                }
             }
 
             // Loot Chests

@@ -304,4 +304,30 @@ namespace PixelFrontier.Combat
     public readonly struct UiModalOpenedEvent : IGameEvent
     {
     }
+
+    public readonly struct FloatingWorldNoticeEvent : IGameEvent
+    {
+        public Vector3 WorldPosition { get; }
+        public string Message { get; }
+        public Color Color { get; }
+
+        public FloatingWorldNoticeEvent(Vector3 worldPosition, string message, Color color)
+        {
+            WorldPosition = worldPosition;
+            Message = message ?? string.Empty;
+            Color = color;
+        }
+    }
+
+    public readonly struct ItemSmeltedEvent : IGameEvent
+    {
+        public string ResultItemId { get; }
+        public int Quantity { get; }
+
+        public ItemSmeltedEvent(string resultItemId, int quantity)
+        {
+            ResultItemId = resultItemId ?? string.Empty;
+            Quantity = quantity;
+        }
+    }
 }

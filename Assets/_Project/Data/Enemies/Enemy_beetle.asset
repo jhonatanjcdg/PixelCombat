@@ -15,11 +15,16 @@ MonoBehaviour:
   enemyId: beetle
   displayName: Escarabajo
   prefab: {fileID: 8021220643130785254, guid: 79c7f45438150ae4cb0dc919bc1a86b1, type: 3}
-  maxHP: 28
-  defense: 2
-  attackDamage: 11
-  moveSpeed: 2.8
+  maxHP: 98
+  defense: 10
+  attackDamage: 40
+  moveSpeed: 3.2
   dropItem: {fileID: 0}
   minDrops: 1
   maxDrops: 2
   goldDrop: 5
+  inflictsStatus: 0
+  statusEffect: 0
+  statusApplyChance: 0.5
+  eggPickupPrefab: {fileID: 0}
+  eggDropChance: 0.12

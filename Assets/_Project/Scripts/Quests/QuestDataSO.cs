@@ -22,6 +22,11 @@ namespace PixelFrontier.Quests
         public QuestObjectiveType objectiveType = QuestObjectiveType.FirstShelter;
         public int targetCount = 1;
 
+        [Header("Detailed Guide (v0.7.0)")]
+        [TextArea] public string stepByStepGuide;
+        [TextArea] public string whereToFindHint;
+        public bool requiresSmeltCopperStep;
+
         [Header("Optional Item Turn-In")]
         public ItemDataSO requiredTurnInItem;
         public int requiredTurnInCount;

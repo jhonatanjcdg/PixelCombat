@@ -20,7 +20,7 @@ namespace PixelFrontier.UI
         [SerializeField] private Color selectedSlotColor = new(0.46f, 0.36f, 0.14f, 0.98f);
 
         private float _feedbackTimer;
-        private int _selectedSlotIndex = -1;
+        private int _selectedSlotIndex = 0;
 
         private void Awake()
         {
@@ -68,6 +68,7 @@ namespace PixelFrontier.UI
         public void Refresh()
         {
             InventoryManager inv = InventoryManager.Instance;
+            if (inv != null) _selectedSlotIndex = inv.SelectedHotbarIndex;
             int count = slotButtons != null ? slotButtons.Length : 0;
 
             for (int i = 0; i < count; i++)
@@ -90,7 +91,7 @@ namespace PixelFrontier.UI
 
                 if (slotBackgrounds != null && i < slotBackgrounds.Length && slotBackgrounds[i] != null)
                 {
-                    slotBackgrounds[i].color = (hasItem && i == _selectedSlotIndex) ? selectedSlotColor : defaultSlotColor;
+                    slotBackgrounds[i].color = (i == _selectedSlotIndex) ? selectedSlotColor : defaultSlotColor;
                 }
             }
         }
@@ -103,10 +104,15 @@ namespace PixelFrontier.UI
         private void HandleSlotClicked(int index)
         {
             _selectedSlotIndex = index;
-            Refresh();
-
             InventoryManager inv = InventoryManager.Instance;
-            if (inv == null) return;
+            if (inv == null)
+            {
+                Refresh();
+                return;
+            }
+
+            inv.SelectHotbarSlot(index);
+            Refresh();
 
             InventorySlot slot = inv.GetLinkedHotbarSlot(index);
             bool isBook = !slot.IsEmpty && slot.item.category == ItemCategory.Book;

@@ -183,9 +183,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 00347527457c4b244bef288b435090e1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Combat.EnemyAI
-  maxHP: 46
-  defense: 2
-  attackDamage: 15
+  maxHP: 54
+  defense: 4
+  attackDamage: 24
   knockbackForce: 4
   knockbackResist: 0.1
   patrolSpeed: 1.5

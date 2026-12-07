@@ -156,6 +156,8 @@ MonoBehaviour:
   maxHP: 25
   defense: 0
   popupHeightOffset: 1.4
+  requiredToolType: 2
+  requiredToolTier: 1
   spriteRenderer: {fileID: 2338870468848920456}
   whiteFlashMaterial: {fileID: 2100000, guid: 5d6636b73eff06c449fb35d016083afa, type: 2}
   healthBar: {fileID: 0}

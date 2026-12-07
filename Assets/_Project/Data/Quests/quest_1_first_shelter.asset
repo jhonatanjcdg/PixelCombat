@@ -15,14 +15,17 @@ MonoBehaviour:
   questId: quest_1_first_shelter
   questNumber: 1
   title: Primer Refugio
-  description: "Tala un \xE1rbol y pica una roca en Praderas, luego combina Madera + Piedra para crear un Muro de Madera."
+  description: "Recolecta Madera y Piedra, luego crea un Muro de Madera en la Mesa de Combinaci\xF3n."
   objectiveType: 0
   targetCount: 1
+  stepByStepGuide: "1) Selecciona tu Hacha (slot 2) y tala un \xC1rbol.\n2) Selecciona tu Pico (slot 1) y pica una Roca.\n3) Vuelve al Pueblo y combina Madera + Piedra."
+  whereToFindHint: "Portal > 1. Praderas Verdes (\xC1rboles y Rocas cerca de la entrada)."
+  requiresSmeltCopperStep: 0
   requiredTurnInItem: {fileID: 0}
   requiredTurnInCount: 0
   rewardItems:
   - {fileID: 11400000, guid: 00dbf71cd38b42648b6c0a464f2ceda2, type: 2}
   rewardQuantities: 01000000i
-  rewardGold: 100
+  rewardGold: 120
   rewardSurvivalTokens: 0
   unlocksSmelter: 0

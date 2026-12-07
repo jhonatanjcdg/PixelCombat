@@ -15,13 +15,18 @@ MonoBehaviour:
   questId: quest_3_art_of_furnace
   questNumber: 3
   title: El Arte del Horno
-  description: "Activa el Libro de Combinaci\xF3n I en tu Hotbar y combina un Pretzel de Supervivencia."
+  description: Domina el Horno gratuito fundiendo 1 Lingote de Cobre y combina 1 Pretzel de Supervivencia.
   objectiveType: 2
   targetCount: 1
+  stepByStepGuide: "1) Pica Mena de Cobre (con Pico de Madera+) y f\xFAndela con Carb\xF3n en el Horno del Pueblo (gratis!).\n2) Activa el Libro de Combinaci\xF3n I en tu Hotbar.\n3) Combina Piedra + Carb\xF3n + Hierba para crear un Pretzel."
+  whereToFindHint: "Horno del Pueblo (centro) y Mesa de Combinaci\xF3n. Cobre en Praderas / Tierras Oscuras."
+  requiresSmeltCopperStep: 1
   requiredTurnInItem: {fileID: 0}
   requiredTurnInCount: 0
-  rewardItems: []
-  rewardQuantities: 
-  rewardGold: 50
-  rewardSurvivalTokens: 0
-  unlocksSmelter: 1
+  rewardItems:
+  - {fileID: 11400000, guid: e3b5fffdecd9df943984e7c6e183a1b9, type: 2}
+  - {fileID: 11400000, guid: 152c0913f1826ce40af1049feeed03c6, type: 2}
+  rewardQuantities: 0200000001000000i
+  rewardGold: 180
+  rewardSurvivalTokens: 5
+  unlocksSmelter: 0

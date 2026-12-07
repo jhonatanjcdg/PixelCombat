@@ -43,11 +43,17 @@ namespace PixelFrontier.UI
         [SerializeField] private UnityEngine.UI.Image[] craftableIcons;
         [SerializeField] private TextMeshProUGUI[] craftableLabels;
 
+        [Header("Full Scrollable Recipe Book (v0.7.0)")]
+        [SerializeField] private Transform recipeBookContent;
+        [SerializeField] private Sprite cardFrameSprite;
+        [SerializeField] private TMP_FontAsset sharedFont;
+
         private readonly ItemDataSO[] _ingredients = new ItemDataSO[3];
         private ItemDataSO _scrollItem;
         private CombinationSystem _system;
         private readonly List<InventorySlot> _pickerItems = new();
         private readonly List<CombinationRecipeSO> _craftableRecipes = new();
+        private readonly List<GameObject> _spawnedRecipeRows = new();
 
         private void Awake()
         {
@@ -445,6 +451,175 @@ namespace PixelFrontier.UI
                     craftableLabels[i].text = _craftableRecipes[i].resultItem.displayName;
                 }
             }
+
+            RebuildFullRecipeBook(inv, activeBook);
+        }
+
+        private void RebuildFullRecipeBook(InventoryManager inv, string activeBook)
+        {
+            for (int i = 0; i < _spawnedRecipeRows.Count; i++)
+            {
+                if (_spawnedRecipeRows[i] != null) Destroy(_spawnedRecipeRows[i]);
+            }
+            _spawnedRecipeRows.Clear();
+
+            if (recipeBookContent == null || recipeDatabase == null || recipeDatabase.combinationRecipes == null) return;
+
+            var readyList = new List<CombinationRecipeSO>();
+            var lockedList = new List<CombinationRecipeSO>();
+            var readySet = new HashSet<CombinationRecipeSO>(_craftableRecipes);
+
+            for (int i = 0; i < recipeDatabase.combinationRecipes.Count; i++)
+            {
+                CombinationRecipeSO rec = recipeDatabase.combinationRecipes[i];
+                if (rec == null || rec.resultItem == null || rec.ingredients == null || rec.ingredients.Length < 2) continue;
+                if (readySet.Contains(rec)) readyList.Add(rec);
+                else lockedList.Add(rec);
+            }
+
+            if (craftableSummaryText != null)
+            {
+                int total = readyList.Count + lockedList.Count;
+                craftableSummaryText.text = $"RECETARIO COMPLETO ({readyList.Count} listas / {total} totales) — Verdes listas para cargar en 1 clic:";
+            }
+
+            for (int i = 0; i < readyList.Count; i++) BuildRecipeBookRow(readyList[i], true, inv, activeBook, i);
+            for (int i = 0; i < lockedList.Count; i++) BuildRecipeBookRow(lockedList[i], false, inv, activeBook, readyList.Count + i);
+        }
+
+        private void BuildRecipeBookRow(CombinationRecipeSO recipe, bool isReady, InventoryManager inv, string activeBook, int idx)
+        {
+            var row = new GameObject($"RecipeRow_{idx}", typeof(RectTransform), typeof(UnityEngine.UI.Image), typeof(UnityEngine.UI.HorizontalLayoutGroup), typeof(UnityEngine.UI.LayoutElement));
+            row.transform.SetParent(recipeBookContent, false);
+
+            var bg = row.GetComponent<UnityEngine.UI.Image>();
+            bg.color = isReady ? new Color(0.10f, 0.25f, 0.17f, 0.98f) : new Color(0.11f, 0.13f, 0.20f, 0.95f);
+
+            var le = row.GetComponent<UnityEngine.UI.LayoutElement>();
+            le.preferredHeight = 52f; le.minHeight = 52f;
+
+            var hlg = row.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>();
+            hlg.padding = new RectOffset(8, 8, 4, 4);
+            hlg.spacing = 8f;
+            hlg.childAlignment = TextAnchor.MiddleLeft;
+            hlg.childControlWidth = true; hlg.childControlHeight = true;
+            hlg.childForceExpandWidth = false; hlg.childForceExpandHeight = false;
+
+            // Result icon
+            var resBox = new GameObject("ResIcon", typeof(RectTransform), typeof(UnityEngine.UI.Image), typeof(UnityEngine.UI.LayoutElement));
+            resBox.transform.SetParent(row.transform, false);
+            var resImg = resBox.GetComponent<UnityEngine.UI.Image>();
+            resImg.sprite = recipe.resultItem.icon;
+            resImg.preserveAspect = true;
+            resImg.enabled = recipe.resultItem.icon != null;
+            var resLe = resBox.GetComponent<UnityEngine.UI.LayoutElement>();
+            resLe.preferredWidth = 38f; resLe.minWidth = 38f; resLe.preferredHeight = 38f;
+
+            // Result name + book tag
+            var nameGo = new GameObject("ResName", typeof(RectTransform), typeof(TextMeshProUGUI), typeof(UnityEngine.UI.LayoutElement));
+            nameGo.transform.SetParent(row.transform, false);
+            var nTmp = nameGo.GetComponent<TextMeshProUGUI>();
+            if (sharedFont != null) nTmp.font = sharedFont;
+            string hex = UIStylePalette.GetRarityHex(recipe.resultItem.rarity);
+            bool needsBook = !string.IsNullOrEmpty(recipe.requiredBookId) &&
+                             !string.Equals(recipe.requiredBookId, activeBook, System.StringComparison.Ordinal);
+            string bookTag = needsBook ? " <color=#FF8888>[Libro]</color>" : string.Empty;
+            nTmp.text = $"<b><color=#{hex}>{recipe.resultItem.displayName}</color></b>{bookTag}\n<size=12><color=#A8BAD6>{recipe.baseSuccessRate}% base</color></size>";
+            nTmp.fontSize = 14.5f;
+            nTmp.alignment = TextAlignmentOptions.MidlineLeft;
+            nTmp.overflowMode = TextOverflowModes.Truncate;
+            var nameLe = nameGo.GetComponent<UnityEngine.UI.LayoutElement>();
+            nameLe.preferredWidth = 228f; nameLe.minWidth = 200f; nameLe.preferredHeight = 42f;
+
+            // Group ingredients by itemId to show exact have/need with each ingredient's pixel icon!
+            var grouped = new List<(ItemDataSO item, int need)>();
+            for (int i = 0; i < recipe.ingredients.Length; i++)
+            {
+                ItemDataSO ing = recipe.ingredients[i];
+                if (ing == null) continue;
+                int existingIdx = -1;
+                for (int g = 0; g < grouped.Count; g++)
+                {
+                    if (grouped[g].item.itemId == ing.itemId) { existingIdx = g; break; }
+                }
+                if (existingIdx >= 0) grouped[existingIdx] = (grouped[existingIdx].item, grouped[existingIdx].need + 1);
+                else grouped.Add((ing, 1));
+            }
+
+            // Ingredients strip (flexible width)
+            var ingStrip = new GameObject("Ingredients", typeof(RectTransform), typeof(UnityEngine.UI.HorizontalLayoutGroup), typeof(UnityEngine.UI.LayoutElement));
+            ingStrip.transform.SetParent(row.transform, false);
+            var isHlg = ingStrip.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>();
+            isHlg.spacing = 10f; isHlg.childAlignment = TextAnchor.MiddleLeft;
+            isHlg.childControlWidth = false; isHlg.childControlHeight = false;
+            var isLe = ingStrip.GetComponent<UnityEngine.UI.LayoutElement>();
+            isLe.flexibleWidth = 1f; isLe.preferredHeight = 40f;
+
+            for (int g = 0; g < grouped.Count; g++)
+            {
+                ItemDataSO ing = grouped[g].item;
+                int need = grouped[g].need;
+                int have = inv != null ? inv.GetItemCount(ing.itemId) : 0;
+                bool enough = have >= need;
+
+                var chip = new GameObject($"Ing_{g}", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+                chip.transform.SetParent(ingStrip.transform, false);
+                chip.GetComponent<RectTransform>().sizeDelta = new Vector2(104f, 34f);
+                chip.GetComponent<UnityEngine.UI.Image>().color = new Color(0.06f, 0.08f, 0.14f, 0.90f);
+
+                var icGo = new GameObject("Ic", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+                icGo.transform.SetParent(chip.transform, false);
+                var ir = icGo.GetComponent<RectTransform>();
+                ir.anchorMin = new Vector2(0f, 0.5f); ir.anchorMax = new Vector2(0f, 0.5f); ir.pivot = new Vector2(0f, 0.5f);
+                ir.anchoredPosition = new Vector2(5f, 0f); ir.sizeDelta = new Vector2(26f, 26f);
+                var icImg = icGo.GetComponent<UnityEngine.UI.Image>();
+                icImg.sprite = ing.icon; icImg.preserveAspect = true; icImg.enabled = ing.icon != null;
+
+                var cntGo = new GameObject("Cnt", typeof(RectTransform), typeof(TextMeshProUGUI));
+                cntGo.transform.SetParent(chip.transform, false);
+                var cr = cntGo.GetComponent<RectTransform>();
+                cr.anchorMin = new Vector2(0f, 0f); cr.anchorMax = new Vector2(1f, 1f);
+                cr.offsetMin = new Vector2(34f, 0f); cr.offsetMax = new Vector2(-4f, 0f);
+                var cTmp = cntGo.GetComponent<TextMeshProUGUI>();
+                if (sharedFont != null) cTmp.font = sharedFont;
+                cTmp.text = $"{have}/{need}";
+                cTmp.fontSize = 14.5f;
+                cTmp.fontStyle = FontStyles.Bold;
+                cTmp.alignment = TextAlignmentOptions.MidlineLeft;
+                cTmp.color = enough ? new Color(0.42f, 0.95f, 0.60f, 1f) : new Color(1f, 0.44f, 0.44f, 1f);
+            }
+
+            // Quick-load button on right
+            var btnGo = new GameObject("LoadBtn", typeof(RectTransform), typeof(UnityEngine.UI.Image), typeof(UnityEngine.UI.Button), typeof(UnityEngine.UI.LayoutElement));
+            btnGo.transform.SetParent(row.transform, false);
+            var btnImg = btnGo.GetComponent<UnityEngine.UI.Image>();
+            btnImg.color = isReady ? new Color(0.16f, 0.58f, 0.34f, 1f) : new Color(0.20f, 0.22f, 0.30f, 0.85f);
+            var btnLe = btnGo.GetComponent<UnityEngine.UI.LayoutElement>();
+            btnLe.preferredWidth = 104f; btnLe.minWidth = 104f; btnLe.preferredHeight = 38f;
+
+            var btn = btnGo.GetComponent<UnityEngine.UI.Button>();
+            btn.interactable = isReady;
+            CombinationRecipeSO captured = recipe;
+            btn.onClick.AddListener(() =>
+            {
+                if (TryAutoFillRecipe(captured) && feedbackText != null)
+                {
+                    feedbackText.text = $"Ingredientes cargados: {captured.resultItem.displayName}";
+                }
+            });
+
+            var lblGo = new GameObject("Lbl", typeof(RectTransform), typeof(TextMeshProUGUI));
+            lblGo.transform.SetParent(btnGo.transform, false);
+            var lrt = lblGo.GetComponent<RectTransform>();
+            lrt.anchorMin = Vector2.zero; lrt.anchorMax = Vector2.one; lrt.offsetMin = Vector2.zero; lrt.offsetMax = Vector2.zero;
+            var lTmp = lblGo.GetComponent<TextMeshProUGUI>();
+            if (sharedFont != null) lTmp.font = sharedFont;
+            lTmp.text = isReady ? "CARGAR" : "FALTAN";
+            lTmp.fontSize = 14f; lTmp.fontStyle = FontStyles.Bold;
+            lTmp.alignment = TextAlignmentOptions.Center;
+            lTmp.color = isReady ? Color.white : new Color(0.68f, 0.72f, 0.82f, 0.9f);
+
+            _spawnedRecipeRows.Add(row);
         }
     }
 }

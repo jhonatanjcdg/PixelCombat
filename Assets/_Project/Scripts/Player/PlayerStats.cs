@@ -336,7 +336,7 @@ namespace PixelFrontier.Player
                 return new DamageResult(0, false, false);
             }
 
-            DamageCalculator.CalculationResult calc = DamageCalculator.Calculate(
+            DamageCalculator.CalculationResult calc = DamageCalculator.CalculatePsg2(
                 damageInfo.RawAttackerAtk,
                 Defense,
                 damageInfo.SkillMultiplier);

@@ -15,10 +15,10 @@ MonoBehaviour:
   enemyId: toxic_slug
   displayName: "Babosa T\xF3xica"
   prefab: {fileID: 5738593577140307374, guid: f3f3832ecefcb614fbdfda95cf4e9e9a, type: 3}
-  maxHP: 45
-  defense: 2
-  attackDamage: 14
-  moveSpeed: 2.2
+  maxHP: 138
+  defense: 14
+  attackDamage: 62
+  moveSpeed: 2.95
   dropItem: {fileID: 11400000, guid: c24d3925a1d87fc4e86c0094dd14bb92, type: 2}
   minDrops: 1
   maxDrops: 2

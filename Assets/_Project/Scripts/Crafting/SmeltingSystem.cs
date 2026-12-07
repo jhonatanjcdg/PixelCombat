@@ -144,8 +144,10 @@ namespace PixelFrontier.Crafting
 
                     if (inventory != null && current.Recipe != null && current.Recipe.resultItem != null)
                     {
-                        inventory.AddItem(current.Recipe.resultItem, Mathf.Max(1, current.Recipe.resultQuantity));
+                        int outQty = Mathf.Max(1, current.Recipe.resultQuantity);
+                        inventory.AddItem(current.Recipe.resultItem, outQty);
                         lastCompletedName = current.Recipe.resultItem.displayName;
+                        EventBus.Publish(new ItemSmeltedEvent(current.Recipe.resultItem.itemId, outQty));
                     }
                     changed = true;
                 }

@@ -59,6 +59,8 @@ namespace PixelFrontier.Multiplayer
         private readonly HashSet<ulong> _downedClients = new();
         private readonly HashSet<int> _openedChests = new();
         private readonly HashSet<int> _harvestedNodes = new();
+        private readonly HashSet<int> _activeDroppedItemIds = new();
+        private int _nextDroppedItemId = 1;
         private readonly List<PlacedTrapRecord> _placedTraps = new();
         private bool _teamWipeInProgress;
         private float _teamWipeReturnTimer;
@@ -154,6 +156,7 @@ namespace PixelFrontier.Multiplayer
             _downedClients.Clear();
             _openedChests.Clear();
             _harvestedNodes.Clear();
+            _activeDroppedItemIds.Clear();
             _placedTraps.Clear();
             _teamWipeInProgress = false;
 
@@ -183,6 +186,8 @@ namespace PixelFrontier.Multiplayer
             CoopRuntimeBridge.OnCoopRequestPlaceTrap = HandleCoopRequestPlaceTrap;
             CoopRuntimeBridge.OnCoopRequestOpenChest = HandleCoopRequestOpenChest;
             CoopRuntimeBridge.OnCoopRequestDamageResourceNode = HandleCoopRequestDamageResourceNode;
+            CoopRuntimeBridge.OnCoopRequestDropItem = HandleCoopRequestDropItem;
+            CoopRuntimeBridge.OnCoopRequestClaimDroppedItem = HandleCoopRequestClaimDroppedItem;
             CoopRuntimeBridge.OnLocalPlayerDownedChanged = HandleLocalPlayerDownedChanged;
             CoopRuntimeBridge.OnClientRequestLateJoinWorldDelta = HandleClientRequestLateJoinDelta;
         }
@@ -196,6 +201,8 @@ namespace PixelFrontier.Multiplayer
             if (CoopRuntimeBridge.OnCoopRequestPlaceTrap == HandleCoopRequestPlaceTrap) CoopRuntimeBridge.OnCoopRequestPlaceTrap = null;
             if (CoopRuntimeBridge.OnCoopRequestOpenChest == HandleCoopRequestOpenChest) CoopRuntimeBridge.OnCoopRequestOpenChest = null;
             if (CoopRuntimeBridge.OnCoopRequestDamageResourceNode == HandleCoopRequestDamageResourceNode) CoopRuntimeBridge.OnCoopRequestDamageResourceNode = null;
+            if (CoopRuntimeBridge.OnCoopRequestDropItem == HandleCoopRequestDropItem) CoopRuntimeBridge.OnCoopRequestDropItem = null;
+            if (CoopRuntimeBridge.OnCoopRequestClaimDroppedItem == HandleCoopRequestClaimDroppedItem) CoopRuntimeBridge.OnCoopRequestClaimDroppedItem = null;
             if (CoopRuntimeBridge.OnLocalPlayerDownedChanged == HandleLocalPlayerDownedChanged) CoopRuntimeBridge.OnLocalPlayerDownedChanged = null;
             if (CoopRuntimeBridge.OnClientRequestLateJoinWorldDelta == HandleClientRequestLateJoinDelta) CoopRuntimeBridge.OnClientRequestLateJoinWorldDelta = null;
         }
@@ -227,6 +234,7 @@ namespace PixelFrontier.Multiplayer
             _downedClients.Clear();
             _openedChests.Clear();
             _harvestedNodes.Clear();
+            _activeDroppedItemIds.Clear();
             _placedTraps.Clear();
             _teamWipeInProgress = false;
 
@@ -357,6 +365,53 @@ namespace PixelFrontier.Multiplayer
         private void BroadcastResourceNodeSnapshotClientRpc(int nodeIndex, int newHp, int maxHp, int dmg, bool isCrit, bool harvested)
         {
             CoopRuntimeBridge.OnApplyNetworkResourceNodeSnapshot?.Invoke(nodeIndex, newHp, maxHp, dmg, isCrit, harvested);
+        }
+
+        // --- v0.7.0 Synchronized Co-op Ground Item Drops ---
+
+        private bool HandleCoopRequestDropItem(string itemId, int quantity, Vector3 position, Vector2 velocity)
+        {
+            if (!IsSpawned || string.IsNullOrWhiteSpace(itemId) || quantity <= 0) return false;
+            RequestDropItemServerRpc(new FixedString64Bytes(itemId), quantity, position, velocity);
+            return true;
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+        public void RequestDropItemServerRpc(FixedString64Bytes itemId, int quantity, Vector3 position, Vector2 velocity, RpcParams rpcParams = default)
+        {
+            string id = itemId.ToString();
+            if (string.IsNullOrWhiteSpace(id) || quantity <= 0) return;
+
+            int dropId = _nextDroppedItemId++;
+            _activeDroppedItemIds.Add(dropId);
+            ulong dropperClientId = rpcParams.Receive.SenderClientId;
+            BroadcastItemDroppedClientRpc(dropId, itemId, quantity, position, velocity, dropperClientId);
+        }
+
+        [Rpc(SendTo.Everyone)]
+        private void BroadcastItemDroppedClientRpc(int dropId, FixedString64Bytes itemId, int quantity, Vector3 position, Vector2 velocity, ulong dropperClientId)
+        {
+            bool isLocalDropper = NetworkManager.Singleton != null && NetworkManager.Singleton.LocalClientId == dropperClientId;
+            CoopRuntimeBridge.OnApplyNetworkItemDropped?.Invoke(dropId, itemId.ToString(), quantity, position, velocity, isLocalDropper);
+        }
+
+        private void HandleCoopRequestClaimDroppedItem(int dropId)
+        {
+            if (!IsSpawned || dropId <= 0) return;
+            RequestClaimDroppedItemServerRpc(dropId);
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+        public void RequestClaimDroppedItemServerRpc(int dropId)
+        {
+            if (!_activeDroppedItemIds.Remove(dropId)) return;
+            BroadcastItemDropClaimedClientRpc(dropId);
+        }
+
+        [Rpc(SendTo.Everyone)]
+        private void BroadcastItemDropClaimedClientRpc(int dropId)
+        {
+            CoopRuntimeBridge.OnApplyNetworkItemDropClaimed?.Invoke(dropId);
         }
 
         // --- Late Join World Delta Replay ---

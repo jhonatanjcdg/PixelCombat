@@ -78,11 +78,52 @@ namespace PixelFrontier.Core
         {
             SaveSystem ??= new SaveSystem();
             CurrentSaveData = PlayerSaveData.CreateDefault();
-            CurrentSaveData.heroArchetype = NormalizeArchetype(archetype);
+            string normArch = NormalizeArchetype(archetype);
+            CurrentSaveData.CreateOrOverwriteCharacterSlot(0, normArch == "Mystic" ? "Mística" : "Vanguardia", normArch, grantStarterTools: true);
             CurrentSaveData.lastSceneName = "02_TownHub";
             HasCommittedProgress = true;
             SetState(GameState.TownHub);
             return SaveGame();
+        }
+
+        public SaveOperationResult CreateCharacterInSlot(int slotIndex, string heroName, string archetype)
+        {
+            SaveSystem ??= new SaveSystem();
+            if (CurrentSaveData == null)
+            {
+                CurrentSaveData = PlayerSaveData.CreateDefault();
+            }
+
+            CurrentSaveData.EnsureCharacterSlotsInitialized(HasCommittedProgress);
+            string normArch = NormalizeArchetype(archetype);
+            string resolvedName = string.IsNullOrWhiteSpace(heroName)
+                ? (normArch == "Mystic" ? $"Mística {slotIndex + 1}" : $"Héroe {slotIndex + 1}")
+                : heroName.Trim();
+
+            CurrentSaveData.CreateOrOverwriteCharacterSlot(slotIndex, resolvedName, normArch, grantStarterTools: true);
+            CurrentSaveData.lastSceneName = "02_TownHub";
+            HasCommittedProgress = true;
+            SetState(GameState.TownHub);
+            return SaveGame();
+        }
+
+        public bool SelectCharacterSlot(int slotIndex)
+        {
+            if (CurrentSaveData == null) return false;
+            CurrentSaveData.EnsureCharacterSlotsInitialized(HasCommittedProgress);
+            if (!CurrentSaveData.SwitchActiveCharacterSlot(slotIndex)) return false;
+            HasCommittedProgress = true;
+            SaveGame();
+            return true;
+        }
+
+        public bool DeleteCharacterSlot(int slotIndex)
+        {
+            if (CurrentSaveData == null) return false;
+            CurrentSaveData.EnsureCharacterSlotsInitialized(HasCommittedProgress);
+            if (!CurrentSaveData.DeleteCharacterSlot(slotIndex)) return false;
+            SaveGame();
+            return true;
         }
 
         public static string NormalizeArchetype(string archetype)
@@ -104,6 +145,13 @@ namespace PixelFrontier.Core
             if (CurrentSaveData == null)
             {
                 CurrentSaveData = PlayerSaveData.CreateDefault();
+            }
+
+            CurrentSaveData.smelterUnlocked = true;
+            CurrentSaveData.EnsureCharacterSlotsInitialized(HasCommittedProgress);
+            if (CurrentSaveData.GetCharacterSlot(CurrentSaveData.activeCharacterSlot)?.isCreated == true)
+            {
+                CurrentSaveData.SyncRootToActiveCharacterSlot();
             }
 
             HasCommittedProgress = true;
@@ -133,7 +181,13 @@ namespace PixelFrontier.Core
             if (result.Success && result.Data != null)
             {
                 CurrentSaveData = result.Data;
+                CurrentSaveData.smelterUnlocked = true;
                 HasCommittedProgress = !result.CreatedNew;
+                CurrentSaveData.EnsureCharacterSlotsInitialized(HasCommittedProgress);
+                if (CurrentSaveData.GetCharacterSlot(CurrentSaveData.activeCharacterSlot)?.isCreated == true)
+                {
+                    CurrentSaveData.SyncActiveCharacterSlotToRoot();
+                }
             }
             else if (CurrentSaveData == null)
             {

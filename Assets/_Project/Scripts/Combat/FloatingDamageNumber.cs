@@ -15,6 +15,7 @@ namespace PixelFrontier.Combat
         private static readonly Color PlayerDamageColor = new(1f, 0.30f, 0.30f, 1f);
 
         private float _elapsed;
+        private float _activeLifetime;
         private Color _baseColor;
         private Vector3 _driftVelocity;
 
@@ -29,6 +30,7 @@ namespace PixelFrontier.Combat
         public void Initialize(int damage, bool isCritical, bool targetIsPlayer)
         {
             _elapsed = 0f;
+            _activeLifetime = lifetime;
 
             if (textMesh != null)
             {
@@ -42,6 +44,22 @@ namespace PixelFrontier.Combat
             float scale = isCritical ? 1.25f : 1.0f;
             transform.localScale = new Vector3(scale, scale, 1f);
             _driftVelocity = new Vector3(Random.Range(-0.45f, 0.45f), riseSpeed, 0f);
+        }
+
+        public void InitializeNotice(string message, Color color)
+        {
+            _elapsed = 0f;
+            _activeLifetime = Mathf.Max(1.25f, lifetime * 1.8f);
+
+            if (textMesh != null)
+            {
+                textMesh.text = message ?? string.Empty;
+                _baseColor = color;
+                textMesh.color = _baseColor;
+            }
+
+            transform.localScale = new Vector3(0.78f, 0.78f, 1f);
+            _driftVelocity = new Vector3(0f, riseSpeed * 0.65f, 0f);
         }
 
         public void OnSpawnFromPool()
@@ -61,15 +79,16 @@ namespace PixelFrontier.Combat
             _elapsed += dt;
             transform.position += _driftVelocity * dt;
 
-            if (textMesh != null && lifetime > 0f)
+            float dur = _activeLifetime > 0f ? _activeLifetime : lifetime;
+            if (textMesh != null && dur > 0f)
             {
-                float alpha = Mathf.Clamp01(1f - (_elapsed / lifetime));
+                float alpha = Mathf.Clamp01(1f - (_elapsed / dur));
                 Color c = _baseColor;
                 c.a = alpha;
                 textMesh.color = c;
             }
 
-            if (_elapsed >= lifetime)
+            if (_elapsed >= dur)
             {
                 if (ObjectPool.Instance != null)
                 {

@@ -15,11 +15,16 @@ MonoBehaviour:
   enemyId: bat
   displayName: "Murci\xE9lago"
   prefab: {fileID: 7180015733870965598, guid: 905fc0e7645e5ca41964da81cfdc9c9f, type: 3}
-  maxHP: 24
-  defense: 1
-  attackDamage: 13
-  moveSpeed: 3.2
+  maxHP: 54
+  defense: 4
+  attackDamage: 24
+  moveSpeed: 3.4
   dropItem: {fileID: 0}
   minDrops: 1
   maxDrops: 2
   goldDrop: 5
+  inflictsStatus: 0
+  statusEffect: 0
+  statusApplyChance: 0.5
+  eggPickupPrefab: {fileID: 0}
+  eggDropChance: 0.12

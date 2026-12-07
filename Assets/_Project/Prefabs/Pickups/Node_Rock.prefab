@@ -153,9 +153,11 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.World.ResourceNode
   nodeName: Roca
-  maxHP: 35
+  maxHP: 30
   defense: 2
   popupHeightOffset: 1.4
+  requiredToolType: 1
+  requiredToolTier: 1
   spriteRenderer: {fileID: 7188776466359796363}
   whiteFlashMaterial: {fileID: 2100000, guid: 5d6636b73eff06c449fb35d016083afa, type: 2}
   healthBar: {fileID: 0}

@@ -1,5 +1,6 @@
 using PixelFrontier.Core;
 using PixelFrontier.Inventory;
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -14,18 +15,21 @@ namespace PixelFrontier.UI
     }
 
     /// <summary>
-    /// Singleton overlay controller that renders a crisp floating pixel-art ghost icon
-    /// under the player's finger/cursor during tactile Inventory & Storage Drag & Drop.
+    /// Topmost DragGhost overlay controller (Canvas overrideSorting = true, sortingOrder = 999, raycastTarget = false).
+    /// Renders crisp item sprite + stack count following touch/mouse smoothly above ALL panels and never gets stuck.
     /// </summary>
     public sealed class InventoryDragController : MonoBehaviour
     {
         public static InventoryDragController Instance { get; private set; }
 
         [SerializeField] private Image ghostIcon;
+        [SerializeField] private TextMeshProUGUI ghostQuantityText;
         [SerializeField] private RectTransform ghostRect;
         [SerializeField] private Canvas rootCanvas;
+        [SerializeField] private Canvas overlayCanvas;
 
         public bool IsDragging { get; private set; }
+        public bool WasDropHandled { get; private set; }
         public DragSlotKind SourceKind { get; private set; }
         public int SourceIndex { get; private set; }
         public ItemDataSO DraggedItem { get; private set; }
@@ -44,7 +48,21 @@ namespace PixelFrontier.UI
         {
             Instance = this;
             if (rootCanvas == null) rootCanvas = GetComponentInParent<Canvas>();
+            EnsureTopmostOverlayCanvas();
             HideGhost();
+        }
+
+        private void OnDisable()
+        {
+            EndDrag();
+        }
+
+        private void OnApplicationFocus(bool hasFocus)
+        {
+            if (!hasFocus && IsDragging)
+            {
+                EndDrag();
+            }
         }
 
         private void OnDestroy()
@@ -52,11 +70,29 @@ namespace PixelFrontier.UI
             if (Instance == this) Instance = null;
         }
 
+        private void EnsureTopmostOverlayCanvas()
+        {
+            if (overlayCanvas == null) overlayCanvas = GetComponent<Canvas>();
+            if (overlayCanvas == null) overlayCanvas = gameObject.AddComponent<Canvas>();
+            overlayCanvas.overrideSorting = true;
+            overlayCanvas.sortingOrder = 999;
+
+            // Never intercept raycasts so underlying OnDrop handlers receive every drop cleanly!
+            Graphic[] graphics = GetComponentsInChildren<Graphic>(true);
+            for (int i = 0; i < graphics.Length; i++)
+            {
+                if (graphics[i] != null) graphics[i].raycastTarget = false;
+            }
+        }
+
         public void BeginDrag(DragSlotKind kind, int index, ItemDataSO item, int quantity, PointerEventData eventData)
         {
             if (item == null || quantity <= 0) return;
 
+            EnsureTopmostOverlayCanvas();
+
             IsDragging = true;
+            WasDropHandled = false;
             SourceKind = kind;
             SourceIndex = index;
             DraggedItem = item;
@@ -66,9 +102,16 @@ namespace PixelFrontier.UI
             {
                 ghostIcon.sprite = item.icon;
                 ghostIcon.enabled = item.icon != null;
-                ghostIcon.color = new Color(1f, 1f, 1f, 0.92f);
+                ghostIcon.color = new Color(1f, 1f, 1f, 0.96f);
                 ghostIcon.preserveAspect = true;
                 ghostIcon.raycastTarget = false;
+            }
+
+            if (ghostQuantityText != null)
+            {
+                ghostQuantityText.text = quantity > 1 ? quantity.ToString() : string.Empty;
+                ghostQuantityText.enabled = quantity > 1;
+                ghostQuantityText.raycastTarget = false;
             }
 
             if (ghostRect != null)
@@ -77,6 +120,11 @@ namespace PixelFrontier.UI
                 ghostRect.SetAsLastSibling();
                 UpdatePosition(eventData);
             }
+        }
+
+        public void MarkDropHandled()
+        {
+            WasDropHandled = true;
         }
 
         public void UpdatePosition(PointerEventData eventData)
@@ -92,7 +140,7 @@ namespace PixelFrontier.UI
 
             if (RectTransformUtility.ScreenPointToLocalPointInRectangle(parentRect, eventData.position, cam, out Vector2 localPoint))
             {
-                ghostRect.anchoredPosition = localPoint + new Vector2(0f, 18f);
+                ghostRect.anchoredPosition = localPoint + new Vector2(0f, 16f);
             }
         }
 
@@ -104,6 +152,7 @@ namespace PixelFrontier.UI
             }
 
             IsDragging = false;
+            WasDropHandled = false;
             DraggedItem = null;
             DraggedQuantity = 0;
             HideGhost();
@@ -115,6 +164,11 @@ namespace PixelFrontier.UI
             {
                 ghostIcon.enabled = false;
                 ghostIcon.sprite = null;
+            }
+            if (ghostQuantityText != null)
+            {
+                ghostQuantityText.text = string.Empty;
+                ghostQuantityText.enabled = false;
             }
             if (ghostRect != null)
             {

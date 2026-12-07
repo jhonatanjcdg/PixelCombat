@@ -54,7 +54,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
       propertyPath: maxHP
-      value: 520
+      value: 780
       objectReference: {fileID: 0}
     - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
       propertyPath: defense
@@ -86,11 +86,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
       propertyPath: attackDamage
-      value: 28
+      value: 152
       objectReference: {fileID: 0}
     - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
       propertyPath: attackCooldown
-      value: 1.85
+      value: 1.75
       objectReference: {fileID: 0}
     - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
       propertyPath: dashLungeSpeed

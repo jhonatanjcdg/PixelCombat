@@ -15,10 +15,10 @@ MonoBehaviour:
   enemyId: stone_guardian
   displayName: "Guardi\xE1n de Piedra"
   prefab: {fileID: 1971188694375652264, guid: c76ed304a291e474db6baf39372dcd50, type: 3}
-  maxHP: 140
-  defense: 10
-  attackDamage: 28
-  moveSpeed: 2
+  maxHP: 255
+  defense: 26
+  attackDamage: 98
+  moveSpeed: 2.65
   dropItem: {fileID: 11400000, guid: 69bee6590192f884fbb2205f80fd0ac5, type: 2}
   minDrops: 1
   maxDrops: 2

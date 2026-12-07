@@ -15,10 +15,10 @@ MonoBehaviour:
   enemyId: lava_elemental
   displayName: Elemental de Lava
   prefab: {fileID: 6219557195918116704, guid: 56e33665b2c3a214aa8d7eb97999771d, type: 3}
-  maxHP: 190
-  defense: 12
-  attackDamage: 36
-  moveSpeed: 2.6
+  maxHP: 210
+  defense: 18
+  attackDamage: 105
+  moveSpeed: 3.45
   dropItem: {fileID: 11400000, guid: 99a27ec373135cd459d74bae27747d2d, type: 2}
   minDrops: 1
   maxDrops: 2

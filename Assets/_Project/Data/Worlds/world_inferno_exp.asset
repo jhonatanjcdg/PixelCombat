@@ -25,4 +25,4 @@ MonoBehaviour:
   resourcePool:
   - {fileID: 212042130682889038, guid: 095f76466588fb94c8fe469f66e62432, type: 3}
   - {fileID: 6383244873044961028, guid: 255ea445c80155b43a653b1a2c972e68, type: 3}
-  bossPrefab: {fileID: 0}
+  bossPrefab: {fileID: 6743703539989589860, guid: 1dba868506c9582459a881fdd61dba97, type: 3}

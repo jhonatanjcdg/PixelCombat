@@ -9,6 +9,14 @@ namespace PixelFrontier.Combat
         ResourceNode
     }
 
+    public enum ToolType
+    {
+        None = 0,
+        Pickaxe = 1,
+        Axe = 2,
+        Any = 3
+    }
+
     public readonly struct DamageInfo
     {
         public int RawAttackerAtk { get; }
@@ -16,14 +24,25 @@ namespace PixelFrontier.Combat
         public float HitDirection { get; }
         public float KnockbackForce { get; }
         public GameObject Attacker { get; }
+        public ToolType AttackerToolType { get; }
+        public int AttackerToolTier { get; }
 
-        public DamageInfo(int rawAttackerAtk, float skillMultiplier, float hitDirection, float knockbackForce, GameObject attacker)
+        public DamageInfo(
+            int rawAttackerAtk,
+            float skillMultiplier,
+            float hitDirection,
+            float knockbackForce,
+            GameObject attacker,
+            ToolType attackerToolType = ToolType.None,
+            int attackerToolTier = 0)
         {
             RawAttackerAtk = rawAttackerAtk;
             SkillMultiplier = skillMultiplier;
             HitDirection = hitDirection;
             KnockbackForce = knockbackForce;
             Attacker = attacker;
+            AttackerToolType = attackerToolType;
+            AttackerToolTier = attackerToolTier;
         }
     }
 

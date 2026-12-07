@@ -134,6 +134,12 @@ namespace PixelFrontier.Core
         public static Func<int, int, float, bool> OnCoopRequestDamageResourceNode;
         public static Action<int, int, int, int, bool, bool> OnApplyNetworkResourceNodeSnapshot;
 
+        // v0.7.0: Synchronized Ground Item Drops between Co-op players
+        public static Func<string, int, Vector3, Vector2, bool> OnCoopRequestDropItem;
+        public static Action<int, string, int, Vector3, Vector2, bool> OnApplyNetworkItemDropped;
+        public static Action<int> OnCoopRequestClaimDroppedItem;
+        public static Action<int> OnApplyNetworkItemDropClaimed;
+
         // Independent Death, Downed/Ghost Revive & Team Wipe
         public static Action<bool> OnLocalPlayerDownedChanged;
         public static Action<string> OnHostTriggerTeamWipeReturn;
@@ -165,6 +171,10 @@ namespace PixelFrontier.Core
             OnApplyNetworkChestOpened = null;
             OnCoopRequestDamageResourceNode = null;
             OnApplyNetworkResourceNodeSnapshot = null;
+            OnCoopRequestDropItem = null;
+            OnApplyNetworkItemDropped = null;
+            OnCoopRequestClaimDroppedItem = null;
+            OnApplyNetworkItemDropClaimed = null;
             OnLocalPlayerDownedChanged = null;
             OnHostTriggerTeamWipeReturn = null;
             OnClientLeaveCoopAndReturnSolo = null;

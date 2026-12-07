@@ -15,14 +15,21 @@ MonoBehaviour:
   questId: quest_2_gelatin_hunt
   questNumber: 2
   title: Caza de Gelatinas
-  description: "Derrota 10 Slimes y entrega 10 Gelatinas a la Gu\xEDa Aldeana."
+  description: "Derrota 10 Slimes y re\xFAne 10 Gelatinas para la Gu\xEDa Aldeana."
   objectiveType: 1
   targetCount: 10
+  stepByStepGuide: '1) Viaja a 1. Praderas Verdes.
+
+    2) Derrota Slimes y recoge las Gelatinas verdes que sueltan.
+
+    3) Con 10 Gelatinas en tu mochila, reclama la recompensa.'
+  whereToFindHint: Portal > 1. Praderas Verdes (Slimes verdes por todo el prado).
+  requiresSmeltCopperStep: 0
   requiredTurnInItem: {fileID: 11400000, guid: c24d3925a1d87fc4e86c0094dd14bb92, type: 2}
   requiredTurnInCount: 10
   rewardItems:
   - {fileID: 11400000, guid: a08ee3b50f0fec3498e0cf59e12938a4, type: 2}
   rewardQuantities: 01000000i
-  rewardGold: 0
+  rewardGold: 150
   rewardSurvivalTokens: 0
   unlocksSmelter: 0

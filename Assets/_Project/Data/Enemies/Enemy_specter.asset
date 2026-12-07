@@ -15,10 +15,10 @@ MonoBehaviour:
   enemyId: specter
   displayName: Espectro
   prefab: {fileID: 3352149862196599258, guid: 45d5bff1772289b48a3418390d033b2c, type: 3}
-  maxHP: 95
-  defense: 5
-  attackDamage: 26
-  moveSpeed: 3.3
+  maxHP: 240
+  defense: 20
+  attackDamage: 124
+  moveSpeed: 4.1
   dropItem: {fileID: 11400000, guid: 3d71230cb21f7d1428657a709dd01554, type: 2}
   minDrops: 1
   maxDrops: 2

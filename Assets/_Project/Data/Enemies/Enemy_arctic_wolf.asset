@@ -15,10 +15,10 @@ MonoBehaviour:
   enemyId: arctic_wolf
   displayName: "Lobo \xC1rtico"
   prefab: {fileID: 5928438566008042642, guid: e5bcedf5042719740a208c29c9a1555e, type: 3}
-  maxHP: 75
-  defense: 4
-  attackDamage: 20
-  moveSpeed: 3.6
+  maxHP: 132
+  defense: 12
+  attackDamage: 68
+  moveSpeed: 4.15
   dropItem: {fileID: 11400000, guid: 243bf6ef467b8bb4990953b47ecab9b0, type: 2}
   minDrops: 1
   maxDrops: 2

@@ -9,6 +9,8 @@ namespace PixelFrontier.World
     [RequireComponent(typeof(Rigidbody2D))]
     public sealed class PickupItem : MonoBehaviour, IPoolable
     {
+        public const float DropperProtectionSeconds = 1.5f;
+
         [Header("Item")]
         [SerializeField] private ItemDataSO itemData;
         [SerializeField] private string itemId = "wood";
@@ -22,6 +24,7 @@ namespace PixelFrontier.World
         [SerializeField] private float magnetSpeed = 10f;
 
         private static readonly Dictionary<string, int> SessionCounts = new();
+        private static readonly Dictionary<int, PickupItem> ActiveNetworkDrops = new();
 
         private Rigidbody2D _rb;
         private Transform _playerTransform;
@@ -30,20 +33,92 @@ namespace PixelFrontier.World
         private float _defaultGravityScale = 2.0f;
         private float _resolveRetryTimer;
         private bool _collected;
+        private bool _isDynamicInstance;
+        private int _networkDropId;
 
         public string ItemId => itemData != null && !string.IsNullOrEmpty(itemData.itemId) ? itemData.itemId : itemId;
+        public int Amount => amount;
+        public float RemainingPickupDelay => Mathf.Max(0f, _delayTimer);
+        public int NetworkDropId => _networkDropId;
         public static int GatherBonusPercent { get; set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetSessionCounts()
         {
             SessionCounts.Clear();
+            ActiveNetworkDrops.Clear();
             GatherBonusPercent = 0;
         }
 
         public static int GetSessionCount(string id)
         {
             return !string.IsNullOrEmpty(id) && SessionCounts.TryGetValue(id, out int count) ? count : 0;
+        }
+
+        /// <summary>
+        /// Spawns a world ground pickup for ANY ItemDataSO (used by Inventory "TIRAR" / drag-out drop in Solo & Co-op).
+        /// Applies 1.5 s pickup protection for the player who dropped it so teammates can grab it immediately.
+        /// </summary>
+        public static PickupItem SpawnDynamicDrop(
+            ItemDataSO item,
+            int quantity,
+            Vector3 worldPosition,
+            Vector2 launchVelocity,
+            bool isLocalDropper,
+            int networkDropId = 0)
+        {
+            if (item == null || quantity <= 0) return null;
+
+            var go = new GameObject($"Drop_{item.itemId}_{quantity}");
+            go.transform.position = worldPosition;
+
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = item.icon;
+            sr.sortingOrder = 8;
+
+            var col = go.AddComponent<CircleCollider2D>();
+            col.radius = 0.30f;
+
+            var rb = go.AddComponent<Rigidbody2D>();
+            rb.gravityScale = 2.0f;
+            rb.freezeRotation = true;
+            rb.interpolation = RigidbodyInterpolation2D.Interpolate;
+
+            var pickup = go.AddComponent<PickupItem>();
+            pickup.ConfigureDynamicDrop(item, quantity, isLocalDropper ? DropperProtectionSeconds : 0.25f, networkDropId);
+            pickup.Launch(launchVelocity, isLocalDropper ? DropperProtectionSeconds : 0.25f);
+            return pickup;
+        }
+
+        public static void DespawnNetworkDrop(int dropId)
+        {
+            if (dropId <= 0) return;
+            if (ActiveNetworkDrops.TryGetValue(dropId, out PickupItem pickup))
+            {
+                ActiveNetworkDrops.Remove(dropId);
+                if (pickup != null && !pickup._collected)
+                {
+                    pickup._collected = true;
+                    Destroy(pickup.gameObject);
+                }
+            }
+        }
+
+        public void ConfigureDynamicDrop(ItemDataSO data, int qty, float customDelay, int networkDropId = 0)
+        {
+            itemData = data;
+            itemId = data != null ? data.itemId : string.Empty;
+            displayName = data != null ? data.displayName : string.Empty;
+            amount = Mathf.Max(1, qty);
+            pickupDelay = Mathf.Max(0.15f, customDelay);
+            _delayTimer = pickupDelay;
+            _isDynamicInstance = true;
+            _networkDropId = networkDropId;
+
+            if (networkDropId > 0)
+            {
+                ActiveNetworkDrops[networkDropId] = this;
+            }
         }
 
         private void Awake()
@@ -54,17 +129,30 @@ namespace PixelFrontier.World
             _defaultGravityScale = _rb.gravityScale > 0f ? _rb.gravityScale : 2.0f;
         }
 
-        public void Launch(Vector2 initialVelocity)
+        private void OnDestroy()
+        {
+            if (_networkDropId > 0 && ActiveNetworkDrops.TryGetValue(_networkDropId, out PickupItem existing) && existing == this)
+            {
+                ActiveNetworkDrops.Remove(_networkDropId);
+            }
+        }
+
+        public void Launch(Vector2 initialVelocity, float overrideDelay = -1f)
         {
             _collected = false;
-            _delayTimer = pickupDelay;
-            _rb.gravityScale = _defaultGravityScale;
-            _rb.linearVelocity = initialVelocity;
+            _delayTimer = overrideDelay >= 0f ? overrideDelay : pickupDelay;
+            if (_rb != null)
+            {
+                _rb.gravityScale = _defaultGravityScale;
+                _rb.linearVelocity = initialVelocity;
+            }
         }
 
         public void OnSpawnFromPool()
         {
             _collected = false;
+            _isDynamicInstance = false;
+            _networkDropId = 0;
             _delayTimer = pickupDelay;
             if (_rb != null)
             {
@@ -147,10 +235,16 @@ namespace PixelFrontier.World
         {
             _collected = true;
 
+            if (_networkDropId > 0)
+            {
+                ActiveNetworkDrops.Remove(_networkDropId);
+                CoopRuntimeBridge.OnCoopRequestClaimDroppedItem?.Invoke(_networkDropId);
+            }
+
             string resolvedId = itemData != null && !string.IsNullOrEmpty(itemData.itemId) ? itemData.itemId : itemId;
             string resolvedName = itemData != null && !string.IsNullOrEmpty(itemData.displayName) ? itemData.displayName : displayName;
             int effectiveAmount = amount;
-            if (GatherBonusPercent > 0 && itemData != null && itemData.category == ItemCategory.Material)
+            if (!_isDynamicInstance && GatherBonusPercent > 0 && itemData != null && itemData.category == ItemCategory.Material)
             {
                 if (Random.value * 100f < GatherBonusPercent)
                 {
@@ -159,7 +253,7 @@ namespace PixelFrontier.World
             }
 
             int newTotal;
-            var inv = PixelFrontier.Inventory.InventoryManager.Instance;
+            var inv = InventoryManager.Instance;
             if (inv != null)
             {
                 ItemDataSO resolvedItem = itemData != null ? itemData : inv.ItemDatabase?.GetItemById(resolvedId);
@@ -183,7 +277,11 @@ namespace PixelFrontier.World
             SessionCounts[resolvedId] = newTotal;
             EventBus.Publish(new PickupCollectedEvent(resolvedId, resolvedName, effectiveAmount, newTotal));
 
-            if (ObjectPool.Instance != null)
+            if (_isDynamicInstance)
+            {
+                Destroy(gameObject);
+            }
+            else if (ObjectPool.Instance != null)
             {
                 ObjectPool.Instance.Despawn(gameObject);
             }

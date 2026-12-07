@@ -48,6 +48,43 @@ namespace PixelFrontier.Inventory
         private readonly List<ItemDataSO>[] _socketedCards = new List<ItemDataSO>[SlotCount];
         private PlayerStats _boundStats;
         private PlayerCombat _boundCombat;
+        private bool _enforceSecondaryWeaponLock;
+        private bool _secondaryWeaponUnlocked;
+
+        /// <summary>
+        /// True when the account has defeated Profundidades Ígneas (or when running isolated unit tests without an account lock loaded).
+        /// </summary>
+        public bool IsSecondaryWeaponUnlocked => !_enforceSecondaryWeaponLock || _secondaryWeaponUnlocked;
+        public bool IsSecondaryWeaponLocked => _enforceSecondaryWeaponLock && !_secondaryWeaponUnlocked;
+
+        public void SetSecondaryWeaponUnlocked(bool unlocked, PlayerSaveData save = null)
+        {
+            _enforceSecondaryWeaponLock = true;
+            _secondaryWeaponUnlocked = unlocked;
+
+            PlayerSaveData targetSave = save ?? (GameManager.Instance != null ? GameManager.Instance.CurrentSaveData : null);
+            if (targetSave != null)
+            {
+                targetSave.secondaryWeaponUnlocked = unlocked;
+                if (GameManager.Instance != null && GameManager.Instance.CurrentSaveData == targetSave)
+                {
+                    GameManager.Instance.SaveGame();
+                }
+            }
+
+            EventBus.Publish(new EquipmentChangedEvent());
+        }
+
+        public void UnlockSecondaryWeaponForAccount(PlayerSaveData save = null)
+        {
+            bool wasLocked = IsSecondaryWeaponLocked;
+            SetSecondaryWeaponUnlocked(true, save);
+            if (wasLocked)
+            {
+                AudioManager.Instance?.PlaySFX(SfxId.LevelUp, 1.0f);
+                EventBus.Publish(new CoopToastMessageEvent("¡Arma Secundaria desbloqueada para toda la cuenta!"));
+            }
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
@@ -185,6 +222,11 @@ namespace PixelFrontier.Inventory
             EquipmentSlot targetSlot)
         {
             if (inventory == null) return false;
+            if (targetSlot == EquipmentSlot.Weapon && IsSecondaryWeaponLocked)
+            {
+                EventBus.Publish(new CoopToastMessageEvent("Arma Secundaria bloqueada: vence al jefe de Profundidades Ígneas."));
+                return false;
+            }
             InventorySlot invSlot = inventory.GetSlot(container, slotIndex);
             if (invSlot.IsEmpty || !CanEquipInSlot(invSlot.item, targetSlot))
             {
@@ -483,6 +525,12 @@ namespace PixelFrontier.Inventory
             {
                 _equipped[i] = null;
                 _socketedCards[i].Clear();
+            }
+
+            if (save != null)
+            {
+                _enforceSecondaryWeaponLock = true;
+                _secondaryWeaponUnlocked = save.secondaryWeaponUnlocked;
             }
 
             if (save != null && db != null)

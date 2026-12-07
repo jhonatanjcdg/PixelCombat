@@ -15,15 +15,22 @@ MonoBehaviour:
   questId: quest_4_arena_baptism
   questNumber: 4
   title: Bautismo en la Arena
-  description: Entra a la Arena de Praderas y derrota al Jefe Rey Slime.
+  description: Entra a la Arena de Praderas, resiste las oleadas y vence al Jefe Rey Slime.
   objectiveType: 3
   targetCount: 1
+  stepByStepGuide: '1) Mejora tu Armadura y Escudo (DEF 40+ recomendado).
+
+    2) Entra al Portal > Modo Arena.
+
+    3) Sobrevive al reloj y derrota al Jefe Rey Slime.'
+  whereToFindHint: "Altar de Portales > pesta\xF1a ARENA (Rey Slime aparece al terminar el contador)."
+  requiresSmeltCopperStep: 0
   requiredTurnInItem: {fileID: 0}
   requiredTurnInCount: 0
   rewardItems:
   - {fileID: 11400000, guid: 152c0913f1826ce40af1049feeed03c6, type: 2}
   - {fileID: 11400000, guid: b7c5e4306a0e8684b9936d68950e7259, type: 2}
   rewardQuantities: 0100000001000000i
-  rewardGold: 0
-  rewardSurvivalTokens: 0
+  rewardGold: 250
+  rewardSurvivalTokens: 10
   unlocksSmelter: 0

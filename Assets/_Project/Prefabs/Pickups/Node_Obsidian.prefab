@@ -10,16 +10,20 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 165494161950304968, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
       propertyPath: maxHP
-      value: 90
+      value: 96
       objectReference: {fileID: 0}
     - target: {fileID: 165494161950304968, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
       propertyPath: nodeName
-      value: Obsidian
+      value: Obsidiana
       objectReference: {fileID: 0}
     - target: {fileID: 165494161950304968, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
       propertyPath: pickupPrefab
       value: 
       objectReference: {fileID: 4801489710288215270, guid: edff205356fc5c54a9bbb5d72b2d9c04, type: 3}
+    - target: {fileID: 165494161950304968, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
+      propertyPath: requiredToolTier
+      value: 4
+      objectReference: {fileID: 0}
     - target: {fileID: 165494161950304968, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
       propertyPath: whiteFlashMaterial
       value: 

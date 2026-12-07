@@ -104,7 +104,7 @@ namespace PixelFrontier.Core.CloudSave
             score += Mathf.Max(0, data.gold) / 25;
             score += Mathf.Max(0, data.survivalTokens) * 10;
             score += Mathf.Max(0, data.gems) * 15;
-            if (data.smelterUnlocked) score += 100;
+            if (data.secondaryWeaponUnlocked) score += 250;
             if (data.secretWallBroken) score += 100;
 
             return score;

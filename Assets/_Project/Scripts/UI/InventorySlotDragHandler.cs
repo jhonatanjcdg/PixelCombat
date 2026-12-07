@@ -7,7 +7,8 @@ namespace PixelFrontier.UI
 {
     /// <summary>
     /// Attached to every Backpack, Equipment, and Storage slot button to enable smooth
-    /// finger Drag & Drop between Backpack (incl. Row 1 Hotbar), Equipment, Storage, and Trash.
+    /// finger Drag & Drop between Backpack (incl. Row 1 Hotbar), Equipment, Storage, Trash,
+    /// and dragging outside the InventoryPanel bounds to drop the item onto the ground (Solo & Co-op).
     /// </summary>
     public sealed class InventorySlotDragHandler : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler, IDropHandler
     {
@@ -43,7 +44,21 @@ namespace PixelFrontier.UI
 
         public void OnEndDrag(PointerEventData eventData)
         {
-            InventoryDragController.Instance?.EndDrag();
+            InventoryDragController drag = InventoryDragController.Instance;
+            if (drag != null && drag.IsDragging && !drag.WasDropHandled &&
+                slotKind == DragSlotKind.Backpack && inventoryUI != null && eventData != null)
+            {
+                RectTransform invRect = inventoryUI.transform as RectTransform;
+                Canvas canvas = inventoryUI.GetComponentInParent<Canvas>();
+                Camera cam = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+
+                if (invRect != null && !RectTransformUtility.RectangleContainsScreenPoint(invRect, eventData.position, cam))
+                {
+                    inventoryUI.DropSlotToWorld(slotIndex);
+                }
+            }
+
+            drag?.EndDrag();
         }
 
         public void OnDrop(PointerEventData eventData)
@@ -53,7 +68,11 @@ namespace PixelFrontier.UI
 
             DragSlotKind srcKind = drag.SourceKind;
             int srcIndex = drag.SourceIndex;
-            if (srcKind == slotKind && srcIndex == slotIndex) return;
+            if (srcKind == slotKind && srcIndex == slotIndex)
+            {
+                drag.MarkDropHandled();
+                return;
+            }
 
             InventoryManager inv = InventoryManager.Instance;
             EquipmentManager eq = EquipmentManager.Instance;
@@ -81,6 +100,13 @@ namespace PixelFrontier.UI
             {
                 InventorySlot srcSlot = inv.GetSlot(InventoryContainerType.Backpack, srcIndex);
                 EquipmentSlot targetEq = (EquipmentSlot)slotIndex;
+                if (targetEq == EquipmentSlot.Weapon && eq.IsSecondaryWeaponLocked)
+                {
+                    inventoryUI?.ShowStatusMessage("Arma Secundaria bloqueada: vence al jefe de Profundidades Ígneas.");
+                    drag.MarkDropHandled();
+                    return;
+                }
+
                 if (!srcSlot.IsEmpty && srcSlot.item.category == ItemCategory.Card &&
                     (targetEq == EquipmentSlot.Weapon || targetEq == EquipmentSlot.Armor))
                 {
@@ -99,6 +125,8 @@ namespace PixelFrontier.UI
             {
                 success = eq.UnequipToSpecificSlot(inv, (EquipmentSlot)srcIndex, InventoryContainerType.Backpack, slotIndex);
             }
+
+            drag.MarkDropHandled();
 
             if (success)
             {

@@ -859,5 +859,259 @@ namespace PixelFrontier.Tests.EditMode
             Assert.IsFalse(eqLabels[0].text.Contains("\u2605"));
             LogAssert.NoUnexpectedReceived();
         }
+
+        // ==================== v0.7.0 PSG2 MECHANICS & UX TESTS ====================
+
+        [Test]
+        public void CharacterSlots_ThreeSlotsShareTownStorageGoldPetsAndQuests_WhileKeepingSeparateBackpacks()
+        {
+            PlayerSaveData save = PlayerSaveData.CreateDefault();
+            Assert.IsTrue(save.smelterUnlocked, "Smelter should be FREE & unlocked from minute 1 in v0.7.0.");
+            Assert.IsFalse(save.secondaryWeaponUnlocked, "Secondary weapon slot should start locked.");
+
+            // Create 3 distinct characters in slots 0, 1, 2
+            save.CreateOrOverwriteCharacterSlot(0, "Aldric", "Vanguard");
+            save.gold = 450;
+            save.survivalTokens = 18;
+            save.gems = 12;
+            save.unlockedStorageSlots = 27;
+            save.storageVault.Add(new InventorySlotSaveData { itemId = "obsidian", quantity = 5 });
+            save.ownedPets.Add(new PetSaveData { petId = "pet_slime", level = 3, xp = 10 });
+            save.completedQuestIds.Add("quest_1_first_shelter");
+            save.inventory.Add(new InventorySlotSaveData { itemId = "iron_ingot", quantity = 9 });
+            save.SyncRootToActiveCharacterSlot();
+
+            // Create Slot 1 (Mystic) and Slot 2 (Vanguard)
+            save.CreateOrOverwriteCharacterSlot(1, "Lyra", "Mystic");
+            save.CreateOrOverwriteCharacterSlot(2, "Thorne", "Vanguard");
+
+            // Starter tools (Pico & Hacha de Madera) must be auto-granted to newly created heroes
+            Assert.AreEqual("Thorne", save.heroName);
+            Assert.AreEqual("Vanguard", save.heroArchetype);
+            Assert.IsTrue(save.inventory.Count >= 2 && save.inventory[0].itemId == "wooden_pickaxe");
+            Assert.IsTrue(save.inventory.Count >= 2 && save.inventory[1].itemId == "wooden_axe");
+            Assert.IsFalse(save.inventory.Exists(b => b.itemId == "iron_ingot"), "Slot 2 must NOT inherit Slot 0's backpack.");
+
+            // Shared town assets remain 100% preserved across all 3 character slots
+            Assert.AreEqual(450, save.gold);
+            Assert.AreEqual(18, save.survivalTokens);
+            Assert.AreEqual(12, save.gems);
+            Assert.AreEqual(27, save.unlockedStorageSlots);
+            Assert.AreEqual(1, save.storageVault.Count);
+            Assert.AreEqual("obsidian", save.storageVault[0].itemId);
+            Assert.AreEqual(1, save.ownedPets.Count);
+            Assert.Contains("quest_1_first_shelter", save.completedQuestIds);
+
+            // Switch back to Slot 0 and confirm Aldric's unique backpack is restored intact
+            Assert.IsTrue(save.SwitchActiveCharacterSlot(0));
+            Assert.AreEqual("Aldric", save.heroName);
+            Assert.IsTrue(save.inventory.Exists(b => b.itemId == "iron_ingot" && b.quantity == 9));
+
+            // Deleting Slot 1 must NOT harm Slot 0, Slot 2, or shared town Gold/Storage
+            Assert.IsTrue(save.DeleteCharacterSlot(1));
+            Assert.IsFalse(save.characterSlots[1].isCreated);
+            Assert.IsTrue(save.characterSlots[0].isCreated);
+            Assert.IsTrue(save.characterSlots[2].isCreated);
+            Assert.AreEqual(450, save.gold);
+            Assert.AreEqual(1, save.storageVault.Count);
+        }
+
+        [Test]
+        public void ResourceNode_PickaxeAndAxeTiers_BlockInsufficientToolAndAccelerateHigherTier()
+        {
+            var nodeGo = Track(new GameObject("GoldOreNode"));
+            var node = nodeGo.AddComponent<ResourceNode>();
+            node.ConfigureToolRequirement(ToolType.Pickaxe, 3, 100); // Requires Iron Pickaxe (Tier 3+)
+
+            // Hitting with Wooden Pickaxe (Tier 1) deals 0 damage and emits a clear message
+            Assert.IsFalse(node.CanHarvestWith(ToolType.Pickaxe, 1, out string lowTierMsg));
+            Assert.IsTrue(lowTierMsg.Contains("Hierro"));
+            int hpBefore = node.CurrentHP;
+            node.TakeDamage(new DamageInfo(15, 1f, 1f, 0f, null, ToolType.Pickaxe, 1));
+            Assert.AreEqual(hpBefore, node.CurrentHP, "Tier 1 pickaxe must deal 0 damage to Tier 3 ore.");
+
+            // Hitting with Wrong tool type (Gold Axe Tier 4) also deals 0 damage
+            Assert.IsFalse(node.CanHarvestWith(ToolType.Axe, 4, out _));
+            node.TakeDamage(new DamageInfo(20, 1f, 1f, 0f, null, ToolType.Axe, 4));
+            Assert.AreEqual(hpBefore, node.CurrentHP, "Axe must NOT mine Pickaxe ore nodes.");
+
+            // Hitting with Tier 3 Pickaxe succeeds cleanly
+            Assert.IsTrue(node.CanHarvestWith(ToolType.Pickaxe, 3, out _));
+            node.TakeDamage(new DamageInfo(10, 1f, 1f, 0f, null, ToolType.Pickaxe, 3));
+            int hpAfterTier3 = node.CurrentHP;
+            int dmgTier3 = hpBefore - hpAfterTier3;
+            Assert.Greater(dmgTier3, 0);
+
+            // Hitting with Tier 5 Pickaxe accelerates damage via tier advantage bonus!
+            var fastNodeGo = Track(new GameObject("FastGoldOreNode"));
+            var fastNode = fastNodeGo.AddComponent<ResourceNode>();
+            fastNode.ConfigureToolRequirement(ToolType.Pickaxe, 3, 100);
+            int fastHpBefore = fastNode.CurrentHP;
+            fastNode.TakeDamage(new DamageInfo(10, 1f, 1f, 0f, null, ToolType.Pickaxe, 5));
+            int dmgTier5 = fastHpBefore - fastNode.CurrentHP;
+            Assert.Greater(dmgTier5, dmgTier3, "Higher-tier pickaxe must break lower-tier nodes noticeably faster.");
+        }
+
+        [Test]
+        public void EquipmentManager_SecondaryWeaponSlot_StartsLockedAndUnlocksAccountWide()
+        {
+            var sword = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+            sword.itemId = "copper_sword";
+            sword.displayName = "Espada de Cobre";
+            sword.category = ItemCategory.Weapon;
+            sword.maxStack = 1;
+            sword.bonusATK = 14;
+
+            var db = Track(ScriptableObject.CreateInstance<ItemDatabaseSO>());
+            db.items = new List<ItemDataSO> { sword };
+            db.RebuildLookup();
+
+            PlayerSaveData save = PlayerSaveData.CreateDefault();
+            var invGo = Track(new GameObject("InvSecWep"));
+            var inv = invGo.AddComponent<InventoryManager>();
+            inv.InitializeForTests(db);
+            inv.AddItem(sword, 1);
+
+            var eqGo = Track(new GameObject("EqSecWep"));
+            var eq = eqGo.AddComponent<EquipmentManager>();
+            eq.LoadFromPlayerData(save, db);
+
+            Assert.IsTrue(eq.IsSecondaryWeaponLocked);
+            Assert.IsFalse(eq.EquipFromInventory(inv, InventoryContainerType.Backpack, 0),
+                "Cannot equip Secondary Weapon before defeating Profundidades Ígneas.");
+
+            // Unlock account-wide after defeating Profundidades Ígneas boss
+            eq.SetSecondaryWeaponUnlocked(true, save);
+            Assert.IsTrue(save.secondaryWeaponUnlocked);
+            Assert.IsTrue(eq.IsSecondaryWeaponUnlocked);
+            Assert.IsTrue(eq.EquipFromInventory(inv, InventoryContainerType.Backpack, 0));
+            Assert.AreEqual(sword, eq.GetEquipped(EquipmentSlot.Weapon));
+        }
+
+        [Test]
+        public void DamageCalculator_Psg2DefenseFormula_AppliesVariableRangeBoostsAndDefExceedsAtkRule()
+        {
+            // 1) When DEF > enemy ATK, incoming damage always collapses to 1
+            var clamped = DamageCalculator.CalculatePsg2Deterministic(80, 85, 1f, 0f, 0.99f, 0f);
+            Assert.AreEqual(1, clamped.Damage);
+            Assert.IsFalse(clamped.IsCritical);
+
+            // 2) Variable DEF absorption between 35% (roll=0) and 100% (roll=1)
+            var minRoll = DamageCalculator.CalculatePsg2Deterministic(100, 40, 1f, 0f, 0.99f, 0f);
+            var maxRoll = DamageCalculator.CalculatePsg2Deterministic(100, 40, 1f, 1f, 0.99f, 0f);
+            Assert.AreEqual(86, minRoll.Damage); // 100 - (40 * 0.35) = 86
+            Assert.AreEqual(60, maxRoll.Damage); // 100 - (40 * 1.00) = 60
+
+            // 3) Defense Boost I at DEF >= 100 (50% floor + 10 flat)
+            Assert.AreEqual(0, DamageCalculator.GetDefenseBoostTier(99));
+            Assert.AreEqual(1, DamageCalculator.GetDefenseBoostTier(100));
+            var boost1 = DamageCalculator.CalculatePsg2Deterministic(140, 100, 1f, 0f, 0.99f, 0f);
+            Assert.AreEqual(80, boost1.Damage); // 140 - (100 * 0.50 + 10) = 80
+
+            // 4) Defense Boost II at DEF >= 150 (68% floor + 20 flat)
+            Assert.AreEqual(2, DamageCalculator.GetDefenseBoostTier(150));
+            var boost2 = DamageCalculator.CalculatePsg2Deterministic(200, 150, 1f, 0f, 0.99f, 0f);
+            Assert.AreEqual(78, boost2.Damage); // 200 - (150 * 0.68 + 20) = 78
+        }
+
+        [Test]
+        public void InventoryManager_SplitHalfAndAutoStackWithOverflow_WorksCleanly()
+        {
+            var wood = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+            wood.itemId = "wood";
+            wood.displayName = "Madera";
+            wood.category = ItemCategory.Material;
+            wood.maxStack = 10;
+
+            var db = Track(ScriptableObject.CreateInstance<ItemDatabaseSO>());
+            db.items = new List<ItemDataSO> { wood };
+            db.RebuildLookup();
+
+            var invGo = Track(new GameObject("InvSplitStack"));
+            var inv = invGo.AddComponent<InventoryManager>();
+            inv.InitializeForTests(db);
+
+            // Put 9 wood in slot 0 and split in half -> 5 stays in slot 0, 4 moves to slot 1
+            inv.AddItem(wood, 9);
+            Assert.IsTrue(inv.TrySplitSlotHalf(InventoryContainerType.Backpack, 0, out int splitTarget));
+            Assert.AreEqual(1, splitTarget);
+            Assert.AreEqual(5, inv.GetSlot(InventoryContainerType.Backpack, 0).quantity);
+            Assert.AreEqual(4, inv.GetSlot(InventoryContainerType.Backpack, 1).quantity);
+
+            // Top up slot 0 to 10, split again -> slot 0=5, slot 2=5 (slot 1 still has 4)
+            inv.AddItem(wood, 5);
+            Assert.IsTrue(inv.TrySplitSlotHalf(InventoryContainerType.Backpack, 0, out int splitTarget2));
+            Assert.AreEqual(2, splitTarget2);
+
+            // Drag slot 0 (5) onto slot 1 (4) -> 9 in slot 1, slot 0 cleared
+            Assert.IsTrue(inv.MoveOrSwapSlot(InventoryContainerType.Backpack, 0, InventoryContainerType.Backpack, 1));
+            Assert.AreEqual(9, inv.GetSlot(InventoryContainerType.Backpack, 1).quantity);
+            Assert.IsTrue(inv.GetSlot(InventoryContainerType.Backpack, 0).IsEmpty);
+
+            // Drag slot 2 (5) onto slot 1 (9) -> slot 1 capped at 10, overflow 4 stays in slot 2!
+            Assert.IsTrue(inv.MoveOrSwapSlot(InventoryContainerType.Backpack, 2, InventoryContainerType.Backpack, 1));
+            Assert.AreEqual(10, inv.GetSlot(InventoryContainerType.Backpack, 1).quantity);
+            Assert.AreEqual(4, inv.GetSlot(InventoryContainerType.Backpack, 2).quantity);
+
+            // Also verify PSG2 +1 single-slot storage unlock progression
+            PlayerSaveData save = PlayerSaveData.CreateDefault();
+            save.gold = 100;
+            Assert.IsTrue(inv.GetNextSingleStorageSlotCost(out int goldCost1, out int gemCost1));
+            Assert.AreEqual(40, goldCost1);
+            Assert.AreEqual(2, gemCost1);
+            Assert.IsTrue(inv.TryUnlockSingleStorageSlotWithGold(save, out _));
+            Assert.AreEqual(25, inv.UnlockedStorageSlots);
+            Assert.AreEqual(60, save.gold);
+        }
+
+        [Test]
+        public void InventoryManager_DropItemToWorld_SpawnsPickupWithDropperProtectionAndCoopSyncBridge()
+        {
+            var ore = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+            ore.itemId = "gold_ore";
+            ore.displayName = "Mineral de Oro";
+            ore.category = ItemCategory.Material;
+            ore.maxStack = 99;
+
+            var db = Track(ScriptableObject.CreateInstance<ItemDatabaseSO>());
+            db.items = new List<ItemDataSO> { ore };
+            db.RebuildLookup();
+
+            var invGo = Track(new GameObject("InvDropWorld"));
+            var inv = invGo.AddComponent<InventoryManager>();
+            inv.InitializeForTests(db);
+            inv.AddItem(ore, 3);
+
+            // Solo drop spawns PickupItem with 1.5s dropper pickup protection and removes stack from Backpack
+            bool dropped = inv.TryDropSlotToWorld(InventoryContainerType.Backpack, 0, new Vector3(4f, 1f, 0f), 1, out ItemDataSO dItem, out int dQty);
+            Assert.IsTrue(dropped);
+            Assert.AreEqual(ore, dItem);
+            Assert.AreEqual(3, dQty);
+            Assert.IsTrue(inv.GetSlot(InventoryContainerType.Backpack, 0).IsEmpty);
+
+            PickupItem spawned = UnityEngine.Object.FindAnyObjectByType<PickupItem>();
+            Assert.IsNotNull(spawned);
+            Track(spawned.gameObject);
+            Assert.AreEqual("gold_ore", spawned.ItemId);
+            Assert.AreEqual(3, spawned.Amount);
+            Assert.GreaterOrEqual(spawned.RemainingPickupDelay, PickupItem.DropperProtectionSeconds - 0.05f);
+
+            // Co-op drop routes through CoopRuntimeBridge.OnCoopRequestDropItem cleanly
+            inv.AddItem(ore, 2);
+            string capturedItemId = null;
+            int capturedQty = 0;
+            CoopRuntimeBridge.SetSessionState(true, true, 2);
+            CoopRuntimeBridge.OnCoopRequestDropItem = (id, qty, pos, vel) =>
+            {
+                capturedItemId = id;
+                capturedQty = qty;
+                return true;
+            };
+
+            Assert.IsTrue(inv.TryDropSlotToWorld(InventoryContainerType.Backpack, 0, new Vector3(6f, 2f, 0f), 1, out _, out _));
+            Assert.AreEqual("gold_ore", capturedItemId);
+            Assert.AreEqual(2, capturedQty);
+            Assert.IsTrue(inv.GetSlot(InventoryContainerType.Backpack, 0).IsEmpty);
+        }
     }
 }

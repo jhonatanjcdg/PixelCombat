@@ -4,21 +4,24 @@ using PixelFrontier.Inventory;
 using PixelFrontier.Quests;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace PixelFrontier.UI
 {
     public sealed class QuestUI : MonoBehaviour
     {
-        [SerializeField] private UnityEngine.UI.Button closeButton;
-        [SerializeField] private UnityEngine.UI.Button claimButton;
+        [SerializeField] private Button closeButton;
+        [SerializeField] private Button claimButton;
         [SerializeField] private TextMeshProUGUI claimButtonLabel;
         [SerializeField] private TextMeshProUGUI titleText;
         [SerializeField] private TextMeshProUGUI descriptionText;
+        [SerializeField] private TextMeshProUGUI stepByStepText;
+        [SerializeField] private TextMeshProUGUI whereToFindText;
         [SerializeField] private TextMeshProUGUI progressText;
         [SerializeField] private TextMeshProUGUI rewardText;
         [SerializeField] private TextMeshProUGUI chainStatusText;
 
-        [Header("Icon + Number Currency Strip & Rewards (v0.6.3)")]
+        [Header("Icon + Number Currency Strip & Rewards (v0.6.3+)")]
         [SerializeField] private TextMeshProUGUI playerGoldCountText;
         [SerializeField] private TextMeshProUGUI playerTokenCountText;
         [SerializeField] private TextMeshProUGUI playerGemCountText;
@@ -26,7 +29,7 @@ namespace PixelFrontier.UI
         [SerializeField] private TextMeshProUGUI rewardGoldCountText;
         [SerializeField] private GameObject rewardTokenChip;
         [SerializeField] private TextMeshProUGUI rewardTokenCountText;
-        [SerializeField] private UnityEngine.UI.Image rewardItemIcon;
+        [SerializeField] private Image rewardItemIcon;
 
         private void Awake()
         {
@@ -76,15 +79,17 @@ namespace PixelFrontier.UI
                 {
                     if (qm.QuestChain[i] != null && qm.IsQuestCompleted(qm.QuestChain[i].questId)) doneCount++;
                 }
-                chainStatusText.text = $"Progreso Tutorial: {doneCount}/{qm.QuestChain.Length}";
+                chainStatusText.text = $"Progreso de Misiones del Pueblo: {doneCount}/{qm.QuestChain.Length}";
             }
 
             QuestDataSO current = qm.GetCurrentQuest();
             if (current == null)
             {
-                if (titleText != null) titleText.text = "¡Tutorial Completado!";
-                if (descriptionText != null) descriptionText.text = "Has dominado las bases de Pixel Frontier. Explora los 6 biomas, la Arena y Supervivencia.";
-                if (progressText != null) progressText.text = "Todas las misiones completadas.";
+                if (titleText != null) titleText.text = "¡Todas las Misiones Completadas!";
+                if (descriptionText != null) descriptionText.text = "Dominas Pixel Frontier. Ahora conquista Profundidades Ígneas para desbloquear el Arma Secundaria.";
+                if (stepByStepText != null) stepByStepText.text = "Paso siguiente: Mejora tus Picos hasta Obsidiana, sube tu DEF sobre 100/150 y vence al jefe de Profundidades Ígneas.";
+                if (whereToFindText != null) whereToFindText.text = "Dónde: Entra por el Altar de Portales del Pueblo (Biomas 2-6, Arena y Supervivencia).";
+                if (progressText != null) progressText.text = "Estado: 5/5 Misiones completadas.";
                 if (rewardText != null) rewardText.text = string.Empty;
                 if (rewardGoldChip != null) rewardGoldChip.SetActive(false);
                 if (rewardTokenChip != null) rewardTokenChip.SetActive(false);
@@ -96,7 +101,24 @@ namespace PixelFrontier.UI
 
             if (titleText != null) titleText.text = $"Misión {current.questNumber}: {current.title}";
             if (descriptionText != null) descriptionText.text = current.description;
-            if (progressText != null) progressText.text = qm.GetProgressSummary(current, inv);
+
+            string steps = !string.IsNullOrWhiteSpace(current.stepByStepGuide)
+                ? current.stepByStepGuide
+                : GetDefaultSteps(current.objectiveType);
+            string where = !string.IsNullOrWhiteSpace(current.whereToFindHint)
+                ? current.whereToFindHint
+                : GetDefaultWhere(current.objectiveType);
+
+            if (stepByStepText != null) stepByStepText.text = $"<color=#FFD84D><b>1. Qué hacer:</b></color> {steps}";
+            if (whereToFindText != null) whereToFindText.text = $"<color=#7EDBFF><b>2. Dónde conseguirlo:</b></color> {where}";
+
+            bool ready = qm.AreObjectivesReady(current, inv);
+            if (progressText != null)
+            {
+                string col = ready ? "#6CF29B" : "#FFE082";
+                progressText.text = $"<color={col}><b>3. Progreso:</b> {qm.GetProgressSummary(current, inv)}</color>";
+            }
+
             if (rewardText != null) rewardText.text = BuildRewardSummary(current, rewardGoldChip != null || rewardTokenChip != null);
 
             if (rewardGoldChip != null) rewardGoldChip.SetActive(current.rewardGold > 0);
@@ -113,7 +135,6 @@ namespace PixelFrontier.UI
                 rewardItemIcon.preserveAspect = true;
             }
 
-            bool ready = qm.AreObjectivesReady(current, inv);
             if (claimButton != null) claimButton.interactable = ready;
             if (claimButtonLabel != null) claimButtonLabel.text = ready ? "RECLAMAR RECOMPENSA" : "EN PROGRESO";
         }
@@ -126,9 +147,45 @@ namespace PixelFrontier.UI
             }
         }
 
+        private static string GetDefaultSteps(QuestObjectiveType type)
+        {
+            return type switch
+            {
+                QuestObjectiveType.FirstShelter =>
+                    "Equipa tu Hacha de Madera (Hotbar) y tala 1 Árbol; equipa tu Pico de Madera y pica 1 Roca; luego ve a la Mesa de Combinación y crea 1 Muro de Madera (Madera + Piedra).",
+                QuestObjectiveType.GelatinHunt =>
+                    "Derrota 10 Slimes y junta 10 Gelatinas en tu mochila. Vuelve aquí y pulsa Reclamar para recibir el Libro de Combinación I.",
+                QuestObjectiveType.ArtOfFurnace =>
+                    "1) Abre el Horno del Pueblo (libre desde el inicio) y funde 1 Lingote de Cobre (5 Mena Cobre + 1 Carbón). 2) Activa el Libro I en la Hotbar y combina 1 Pretzel en la Mesa.",
+                QuestObjectiveType.ArenaBaptism =>
+                    "Entra a la Arena desde el Altar de Portales, resiste las oleadas y derrota al Rey Slime de Praderas.",
+                QuestObjectiveType.SurviveNightWithTraps =>
+                    "Entra al modo Supervivencia, coloca al menos 2 trampas/muros desde la Hotbar durante el día y sobrevive la primera noche completa.",
+                _ => "Completa los objetivos indicados y vuelve con el Guía del Pueblo."
+            };
+        }
+
+        private static string GetDefaultWhere(QuestObjectiveType type)
+        {
+            return type switch
+            {
+                QuestObjectiveType.FirstShelter =>
+                    "Portal 'Praderas Verdes' (Exploración): los Árboles dan Madera y las Rocas dan Piedra. La Mesa está en el Pueblo.",
+                QuestObjectiveType.GelatinHunt =>
+                    "Portal 'Praderas Verdes' (Exploración) o Arena: los Slimes verdes sueltan Gelatina al caer.",
+                QuestObjectiveType.ArtOfFurnace =>
+                    "Mena de Cobre y Carbón salen picando Rocas/Vetas en Praderas Verdes y Bosques/Cuevas. El Horno y la Mesa están en el centro del Pueblo.",
+                QuestObjectiveType.ArenaBaptism =>
+                    "Altar de Portales del Pueblo → pestaña 'Arena Praderas'. Lleva pociones en tu Fila 1 (Hotbar).",
+                QuestObjectiveType.SurviveNightWithTraps =>
+                    "Altar de Portales del Pueblo → 'Supervivencia'. Craftea Muros de Madera o Trampas de Púas en la Mesa antes de entrar.",
+                _ => "Explora los biomas desde el Altar de Portales del Pueblo."
+            };
+        }
+
         private static string BuildRewardSummary(QuestDataSO q, bool hasCurrencyChips)
         {
-            string s = "Recompensa: ";
+            string s = "4. Recompensas: ";
             bool first = true;
             if (q.rewardItems != null)
             {
@@ -153,13 +210,7 @@ namespace PixelFrontier.UI
                 s += $"{q.rewardSurvivalTokens} Tokens";
                 first = false;
             }
-            if (q.unlocksSmelter)
-            {
-                if (!first) s += " + ";
-                s += "Desbloquea Horno";
-                first = false;
-            }
-            return first ? "Recompensa:" : s;
+            return first ? "4. Recompensas:" : s;
         }
     }
 }

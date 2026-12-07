@@ -15,7 +15,7 @@ MonoBehaviour:
   enemyId: slime
   displayName: Slime
   prefab: {fileID: 544067865484519601, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
-  maxHP: 30
+  maxHP: 32
   defense: 1
   attackDamage: 12
   moveSpeed: 2.5
@@ -23,3 +23,8 @@ MonoBehaviour:
   minDrops: 1
   maxDrops: 2
   goldDrop: 5
+  inflictsStatus: 0
+  statusEffect: 0
+  statusApplyChance: 0.5
+  eggPickupPrefab: {fileID: 0}
+  eggDropChance: 0.12
