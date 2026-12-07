@@ -125,7 +125,7 @@ namespace PixelFrontier.Player
         {
             float dt = Time.deltaTime;
 
-            if (_stats != null && !_stats.IsAlive)
+            if (CoopRuntimeBridge.IsLocalInputPaused || (_stats != null && !_stats.IsAlive))
             {
                 _prevTouchJumpHeld = _touchJumpHeld;
                 return;
@@ -173,7 +173,7 @@ namespace PixelFrontier.Player
         {
             UpdateGroundedState();
 
-            if (_stats != null && !_stats.IsAlive)
+            if (CoopRuntimeBridge.IsLocalInputPaused || (_stats != null && !_stats.IsAlive))
             {
                 _rb.linearVelocity = new Vector2(0f, _rb.linearVelocity.y);
                 return;

@@ -35,6 +35,7 @@ namespace PixelFrontier.UI
 
         private int _lastDisplayedSeconds = -1;
         private bool _navigatingAway;
+        private bool _isTeamWipe;
 
         private void Awake()
         {
@@ -52,6 +53,8 @@ namespace PixelFrontier.UI
         private void OnEnable()
         {
             EventBus.Subscribe<PlayerDiedEvent>(HandlePlayerDied);
+            EventBus.Subscribe<CoopLocalPlayerRevivedEvent>(HandleCoopRevived);
+            EventBus.Subscribe<CoopTeamWipeEvent>(HandleCoopTeamWipe);
             if (playerStats != null && !playerStats.IsAlive && panelRoot != null && !panelRoot.activeSelf)
             {
                 ShowDeathOverlay();
@@ -61,6 +64,8 @@ namespace PixelFrontier.UI
         private void OnDisable()
         {
             EventBus.Unsubscribe<PlayerDiedEvent>(HandlePlayerDied);
+            EventBus.Unsubscribe<CoopLocalPlayerRevivedEvent>(HandleCoopRevived);
+            EventBus.Unsubscribe<CoopTeamWipeEvent>(HandleCoopTeamWipe);
         }
 
         public void InitializeForTests(
@@ -132,9 +137,36 @@ namespace PixelFrontier.UI
             ShowDeathOverlay();
         }
 
+        private void HandleCoopRevived(CoopLocalPlayerRevivedEvent evt)
+        {
+            _isTeamWipe = false;
+            _navigatingAway = false;
+            if (panelRoot != null) panelRoot.SetActive(false);
+        }
+
+        private void HandleCoopTeamWipe(CoopTeamWipeEvent evt)
+        {
+            _isTeamWipe = true;
+            _navigatingAway = true;
+            if (panelRoot != null && !panelRoot.activeSelf)
+            {
+                panelRoot.SetActive(true);
+            }
+            if (titleText != null) titleText.text = "¡EQUIPO DERROTADO!";
+            if (returnTownButton != null) returnTownButton.gameObject.SetActive(false);
+            if (mainMenuButton != null) mainMenuButton.gameObject.SetActive(false);
+            if (messageText != null)
+            {
+                messageText.text = !string.IsNullOrWhiteSpace(evt.Message)
+                    ? evt.Message
+                    : "¡Todo el equipo ha caído! Volviendo juntos al Pueblo (-15% oro de sesión)...";
+            }
+        }
+
         public void ShowDeathOverlay()
         {
             _navigatingAway = false;
+            _isTeamWipe = false;
             _lastDisplayedSeconds = -1;
 
             touchControls?.ReleaseAllInputs();
@@ -146,10 +178,15 @@ namespace PixelFrontier.UI
                 panelRoot.SetActive(true);
             }
 
+            bool isCoop = CoopRuntimeBridge.IsCoopSessionActive;
             bool isTown = SceneManager.GetActiveScene().name == "02_TownHub";
+
+            if (returnTownButton != null) returnTownButton.gameObject.SetActive(!isCoop);
+            if (mainMenuButton != null) mainMenuButton.gameObject.SetActive(!isCoop);
+
             if (titleText != null)
             {
-                titleText.text = "HAS CAÍDO EN COMBATE";
+                titleText.text = isCoop ? "ESTÁS CAÍDO (MODO CO-OP)" : "HAS CAÍDO EN COMBATE";
             }
             if (returnTownButtonLabel != null)
             {
@@ -161,7 +198,7 @@ namespace PixelFrontier.UI
 
         private void UpdateCountdownMessage(PlayerStats stats, bool forceRefresh = false)
         {
-            if (messageText == null) return;
+            if (messageText == null || _isTeamWipe) return;
 
             int sec = stats != null ? Mathf.Max(0, Mathf.CeilToInt(stats.RemainingRespawnSeconds)) : 0;
             if (!forceRefresh && sec == _lastDisplayedSeconds)
@@ -169,6 +206,14 @@ namespace PixelFrontier.UI
                 return;
             }
             _lastDisplayedSeconds = sec;
+
+            if (CoopRuntimeBridge.IsCoopSessionActive)
+            {
+                messageText.text = sec > 0
+                    ? $"Un compañero puede acercarse y pulsar [E] Revivir.\nReaparición automática en el punto inicial en {sec} s..."
+                    : "Reapareciendo en el punto inicial...";
+                return;
+            }
 
             bool isTown = SceneManager.GetActiveScene().name == "02_TownHub";
             if (isTown)

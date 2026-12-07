@@ -1,3 +1,4 @@
+using System;
 using PixelFrontier.Core;
 using PixelFrontier.Player;
 using PixelFrontier.World;
@@ -45,6 +46,8 @@ namespace PixelFrontier.Combat
         private IDamageable _playerDamageable;
         private Vector3 _spawnPosition;
         private int _currentHP;
+        private int _scaledMaxHP;
+        private int _coopEntityKey;
         private int _patrolDirection = 1;
         private float _attackTimer;
         private float _hurtTimer;
@@ -53,8 +56,17 @@ namespace PixelFrontier.Combat
         private Color _originalColor = Color.white;
         private Material _originalMaterial;
         private EnemyVisualAnimator _visualAnimator;
+        private bool _isCoopClientPuppet;
+        private bool _isDeadProcessed;
 
-        public bool IsAlive => _currentHP > 0;
+        public Func<int, float, float, float, bool> DirectNetworkDamageHandler { get; set; }
+        public Action<int, bool, bool> OnHostAuthoritativeHitApplied { get; set; }
+
+        public bool IsAlive => _currentHP > 0 && !_isDeadProcessed;
+        public int CurrentHP => _currentHP;
+        public int EffectiveMaxHP => _scaledMaxHP > 0 ? _scaledMaxHP : maxHP;
+        public int CoopEntityKey => _coopEntityKey;
+        public bool FacingLeft => spriteRenderer != null && spriteRenderer.flipX;
         public int Defense => defense;
         public float KnockbackResist => knockbackResist;
         public DamageTargetType TargetType => DamageTargetType.Enemy;
@@ -78,8 +90,48 @@ namespace PixelFrontier.Combat
             _visualAnimator = GetComponent<EnemyVisualAnimator>();
 
             _spawnPosition = transform.position;
-            _currentHP = maxHP;
-            healthBar?.SetHealth(_currentHP, maxHP);
+            _scaledMaxHP = CoopDifficultyScaler.ScaleMaxHPForCurrentSession(maxHP);
+            _currentHP = _scaledMaxHP;
+            healthBar?.SetHealth(_currentHP, _scaledMaxHP);
+        }
+
+        private void OnEnable()
+        {
+            _isDeadProcessed = false;
+            _coopEntityKey = CoopCombatRegistry.RegisterEnemy(this);
+            EventBus.Subscribe<CoopDifficultyScaleChangedEvent>(HandleCoopDifficultyChanged);
+        }
+
+        private void OnDisable()
+        {
+            EventBus.Unsubscribe<CoopDifficultyScaleChangedEvent>(HandleCoopDifficultyChanged);
+            CoopCombatRegistry.UnregisterEnemy(_coopEntityKey);
+            _coopEntityKey = 0;
+        }
+
+        private void HandleCoopDifficultyChanged(CoopDifficultyScaleChangedEvent evt)
+        {
+            ApplyCoopDifficultyScale(evt.ActivePlayerCount);
+        }
+
+        public void ApplyCoopDifficultyScale(int playerCount)
+        {
+            int newMax = CoopDifficultyScaler.ScaleMaxHP(maxHP, playerCount);
+            if (_scaledMaxHP <= 0)
+            {
+                _scaledMaxHP = newMax;
+                _currentHP = newMax;
+            }
+            else if (newMax != _scaledMaxHP)
+            {
+                float ratio = Mathf.Clamp01((float)_currentHP / _scaledMaxHP);
+                _scaledMaxHP = newMax;
+                if (IsAlive)
+                {
+                    _currentHP = Mathf.Max(1, Mathf.RoundToInt(_scaledMaxHP * ratio));
+                }
+            }
+            healthBar?.SetHealth(_currentHP, _scaledMaxHP);
         }
 
         private void Start()
@@ -114,6 +166,15 @@ namespace PixelFrontier.Combat
 
         private void FixedUpdate()
         {
+            if (_isCoopClientPuppet || CoopRuntimeBridge.IsCoopClient)
+            {
+                if (_rb != null && _rb.bodyType == RigidbodyType2D.Dynamic)
+                {
+                    _rb.linearVelocity = Vector2.zero;
+                }
+                return;
+            }
+
             if (!IsAlive)
             {
                 _rb.linearVelocity = new Vector2(0f, _rb.linearVelocity.y);
@@ -135,18 +196,24 @@ namespace PixelFrontier.Combat
                 }
             }
 
-            bool playerValid = _playerTransform != null && _playerDamageable != null && _playerDamageable.IsAlive;
+            bool playerValid = CoopCombatRegistry.FindClosestAlivePlayer(
+                transform.position,
+                _playerTransform,
+                _playerDamageable,
+                out Transform activeTargetTransform,
+                out IDamageable activeTargetDamageable);
+
             if (playerValid)
             {
-                float dx = _playerTransform.position.x - transform.position.x;
-                float dy = Mathf.Abs(_playerTransform.position.y - transform.position.y);
+                float dx = activeTargetTransform.position.x - transform.position.x;
+                float dy = Mathf.Abs(activeTargetTransform.position.y - transform.position.y);
                 float absDx = Mathf.Abs(dx);
 
                 if (absDx <= attackRange && dy <= 1.25f)
                 {
                     _rb.linearVelocity = new Vector2(0f, _rb.linearVelocity.y);
                     UpdateFacing(dx);
-                    TryAttackPlayer(dx);
+                    TryAttackTarget(dx, activeTargetTransform, activeTargetDamageable);
                     return;
                 }
 
@@ -174,6 +241,32 @@ namespace PixelFrontier.Combat
             UpdateFacing(_patrolDirection);
         }
 
+        public void SetCoopClientPuppetMode(bool isClientPuppet)
+        {
+            _isCoopClientPuppet = isClientPuppet;
+            if (_rb != null)
+            {
+                _rb.bodyType = isClientPuppet ? RigidbodyType2D.Kinematic : RigidbodyType2D.Dynamic;
+                _rb.linearVelocity = Vector2.zero;
+            }
+        }
+
+        public void ApplyNetworkVisualState(bool flipX, int currentHp, int scaledMaxHp)
+        {
+            if (spriteRenderer != null)
+            {
+                spriteRenderer.flipX = flipX;
+            }
+            if (scaledMaxHp > 0) _scaledMaxHP = scaledMaxHp;
+            _currentHP = Mathf.Clamp(currentHp, 0, EffectiveMaxHP);
+            healthBar?.SetHealth(_currentHP, EffectiveMaxHP);
+
+            if (_currentHP <= 0 && !_isDeadProcessed)
+            {
+                HideDeadVisualsOnly();
+            }
+        }
+
         public DamageResult TakeDamage(in DamageInfo damageInfo)
         {
             if (!IsAlive)
@@ -181,13 +274,39 @@ namespace PixelFrontier.Combat
                 return new DamageResult(0, false, false);
             }
 
+            // Co-op client delegates authoritative enemy damage directly to this enemy's NetworkObject
+            if (_isCoopClientPuppet || CoopRuntimeBridge.IsCoopClient)
+            {
+                if (DirectNetworkDamageHandler != null)
+                {
+                    DirectNetworkDamageHandler(
+                        damageInfo.RawAttackerAtk,
+                        damageInfo.SkillMultiplier,
+                        damageInfo.HitDirection,
+                        damageInfo.KnockbackForce);
+                    return new DamageResult(1, false, false);
+                }
+
+                if (_coopEntityKey != 0 && CoopRuntimeBridge.OnClientRequestEnemyDamage != null)
+                {
+                    CoopRuntimeBridge.OnClientRequestEnemyDamage(
+                        _coopEntityKey,
+                        damageInfo.RawAttackerAtk,
+                        damageInfo.SkillMultiplier,
+                        damageInfo.HitDirection,
+                        damageInfo.KnockbackForce);
+                    return new DamageResult(1, false, false);
+                }
+            }
+
             DamageCalculator.CalculationResult calc = DamageCalculator.Calculate(
                 damageInfo.RawAttackerAtk,
                 defense,
                 damageInfo.SkillMultiplier);
 
+            int maxHealth = EffectiveMaxHP;
             _currentHP = Mathf.Max(0, _currentHP - calc.Damage);
-            healthBar?.SetHealth(_currentHP, maxHP);
+            healthBar?.SetHealth(_currentHP, maxHealth);
 
             EventBus.Publish(new DamageDealtEvent(HitPopupPosition, calc.Damage, calc.IsCritical, false));
 
@@ -197,6 +316,47 @@ namespace PixelFrontier.Combat
                 damageInfo.KnockbackForce,
                 knockbackResist);
 
+            PlayHitFeedback();
+
+            bool killed = _currentHP <= 0;
+            if (OnHostAuthoritativeHitApplied != null)
+            {
+                OnHostAuthoritativeHitApplied.Invoke(calc.Damage, calc.IsCritical, killed);
+            }
+            else if (CoopRuntimeBridge.IsCoopSessionActive && CoopRuntimeBridge.IsHost && _coopEntityKey != 0)
+            {
+                CoopRuntimeBridge.OnHostBroadcastEnemyDamage?.Invoke(
+                    _coopEntityKey, _currentHP, maxHealth, calc.Damage, calc.IsCritical, killed);
+            }
+
+            if (killed)
+            {
+                Die();
+            }
+
+            return new DamageResult(calc.Damage, calc.IsCritical, killed);
+        }
+
+        public void ApplyNetworkDamageSnapshot(int newHp, int scaledMaxHp, int damageAmount, bool isCritical, bool killed)
+        {
+            if (scaledMaxHp > 0) _scaledMaxHP = scaledMaxHp;
+            _currentHP = Mathf.Clamp(newHp, 0, EffectiveMaxHP);
+            healthBar?.SetHealth(_currentHP, EffectiveMaxHP);
+
+            if (damageAmount > 0)
+            {
+                EventBus.Publish(new DamageDealtEvent(HitPopupPosition, damageAmount, isCritical, false));
+                PlayHitFeedback();
+            }
+
+            if (killed || _currentHP <= 0)
+            {
+                Die();
+            }
+        }
+
+        private void PlayHitFeedback()
+        {
             if (spriteRenderer != null)
             {
                 if (whiteFlashMaterial != null)
@@ -208,19 +368,11 @@ namespace PixelFrontier.Combat
             }
             _visualAnimator?.TriggerHitPunch();
             PixelBurstSpawner.Instance?.SpawnEnemyHit(HitPopupPosition, enemyId);
-
-            bool killed = _currentHP <= 0;
-            if (killed)
-            {
-                Die();
-            }
-
-            return new DamageResult(calc.Damage, calc.IsCritical, killed);
         }
 
-        private void TryAttackPlayer(float dx)
+        private void TryAttackTarget(float dx, Transform targetTransform, IDamageable targetDamageable)
         {
-            if (_attackTimer > 0f || _playerDamageable == null || !_playerDamageable.IsAlive)
+            if (_attackTimer > 0f || targetDamageable == null || !targetDamageable.IsAlive)
             {
                 return;
             }
@@ -228,11 +380,11 @@ namespace PixelFrontier.Combat
             _attackTimer = attackCooldown;
             float hitDir = Mathf.Abs(dx) > 0.01f ? Mathf.Sign(dx) : _patrolDirection;
             var info = new DamageInfo(attackDamage, 1f, hitDir, knockbackForce, gameObject);
-            _playerDamageable.TakeDamage(in info);
+            targetDamageable.TakeDamage(in info);
 
-            if (inflictsStatus && _playerTransform != null && Random.value <= statusApplyChance)
+            if (inflictsStatus && targetTransform != null && UnityEngine.Random.value <= statusApplyChance)
             {
-                if (_playerTransform.TryGetComponent(out StatusEffectHandler handler))
+                if (targetTransform.TryGetComponent(out StatusEffectHandler handler))
                 {
                     handler.ApplyEffect(statusEffectToInflict);
                 }
@@ -241,10 +393,31 @@ namespace PixelFrontier.Combat
 
         private void Die()
         {
+            if (_isDeadProcessed) return;
+            _isDeadProcessed = true;
+
             PixelBurstSpawner.Instance?.SpawnEnemyDefeat(transform.position, enemyId);
             SpawnDrops();
             EventBus.Publish(new EnemyKilledEvent(enemyId, false));
-            gameObject.SetActive(false);
+
+            if (OnHostAuthoritativeHitApplied != null)
+            {
+                // Keep NetworkObject active briefly so NetworkEnemySync finishes RPC delivery before Despawn.
+                HideDeadVisualsOnly();
+            }
+            else
+            {
+                gameObject.SetActive(false);
+            }
+        }
+
+        private void HideDeadVisualsOnly()
+        {
+            if (_rb != null) _rb.linearVelocity = Vector2.zero;
+            if (spriteRenderer != null) spriteRenderer.enabled = false;
+            if (healthBar != null) healthBar.gameObject.SetActive(false);
+            Collider2D[] cols = GetComponentsInChildren<Collider2D>();
+            for (int i = 0; i < cols.Length; i++) cols[i].enabled = false;
         }
 
         private void SpawnDrops()
@@ -256,25 +429,25 @@ namespace PixelFrontier.Combat
 
             if (pickupPrefab != null)
             {
-                int dropCount = Random.Range(minDrops, maxDrops + 1);
+                int dropCount = UnityEngine.Random.Range(minDrops, maxDrops + 1);
                 for (int i = 0; i < dropCount; i++)
                 {
-                    Vector3 spawnPos = transform.position + new Vector3(Random.Range(-0.25f, 0.25f), 0.5f, 0f);
+                    Vector3 spawnPos = transform.position + new Vector3(UnityEngine.Random.Range(-0.25f, 0.25f), 0.5f, 0f);
                     GameObject drop = ObjectPool.Instance.Spawn(pickupPrefab, spawnPos, Quaternion.identity);
                     if (drop != null && drop.TryGetComponent(out PickupItem pickup))
                     {
-                        pickup.Launch(new Vector2(Random.Range(-2.2f, 2.2f), Random.Range(3.2f, 4.8f)));
+                        pickup.Launch(new Vector2(UnityEngine.Random.Range(-2.2f, 2.2f), UnityEngine.Random.Range(3.2f, 4.8f)));
                     }
                 }
             }
 
-            if (eggPickupPrefab != null && Random.value <= eggDropChance)
+            if (eggPickupPrefab != null && UnityEngine.Random.value <= eggDropChance)
             {
                 Vector3 eggPos = transform.position + new Vector3(0f, 0.7f, 0f);
                 GameObject eggDrop = ObjectPool.Instance.Spawn(eggPickupPrefab, eggPos, Quaternion.identity);
                 if (eggDrop != null && eggDrop.TryGetComponent(out PickupItem eggPickup))
                 {
-                    eggPickup.Launch(new Vector2(Random.Range(-1.5f, 1.5f), 4.6f));
+                    eggPickup.Launch(new Vector2(UnityEngine.Random.Range(-1.5f, 1.5f), 4.6f));
                 }
             }
         }

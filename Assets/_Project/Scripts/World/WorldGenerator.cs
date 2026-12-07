@@ -1,6 +1,8 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using PixelFrontier.Combat;
+using PixelFrontier.Core;
 using UnityEngine;
 
 namespace PixelFrontier.World
@@ -33,22 +35,79 @@ namespace PixelFrontier.World
     public sealed class WorldGenerator : MonoBehaviour
     {
         [SerializeField] private WorldConfigSO defaultWorldConfig;
+        [SerializeField] private WorldCatalogSO worldCatalog;
         [SerializeField] private Sprite groundSprite;
         [SerializeField] private Sprite platformSprite;
         [SerializeField] private GameObject lootChestPrefab;
         [SerializeField] private float worldHalfWidth = 28f;
 
+        private bool _generated;
+
+        private void Awake()
+        {
+            if (worldCatalog != null && worldCatalog.worlds != null)
+            {
+                CoopCombatRegistry.RegisterWorlds(worldCatalog.worlds);
+            }
+        }
+
         private void Start()
         {
-            WorldConfigSO config = WorldSelectionState.SelectedWorld != null &&
-                                   WorldSelectionState.SelectedWorld.mode == GameModeType.Exploration
-                ? WorldSelectionState.SelectedWorld
-                : defaultWorldConfig;
+            if (CoopRuntimeBridge.IsCoopClient && !CoopRuntimeBridge.HasSyncedWorldState)
+            {
+                StartCoroutine(WaitForCoopWorldSyncAndGenerate());
+                return;
+            }
+
+            GenerateActiveWorld();
+        }
+
+        private IEnumerator WaitForCoopWorldSyncAndGenerate()
+        {
+            float timeout = 2.0f;
+            while (timeout > 0f && !CoopRuntimeBridge.HasSyncedWorldState)
+            {
+                timeout -= Time.unscaledDeltaTime;
+                yield return null;
+            }
+
+            GenerateActiveWorld();
+        }
+
+        private void GenerateActiveWorld()
+        {
+            if (_generated) return;
+            _generated = true;
+
+            WorldConfigSO config = ResolveActiveWorldConfig();
+            int seed = CoopRuntimeBridge.IsCoopSessionActive && CoopRuntimeBridge.ActiveWorldSeed != 0
+                ? CoopRuntimeBridge.ActiveWorldSeed
+                : (config != null ? config.defaultSeed : 12345);
 
             if (config != null)
             {
-                GenerateFromConfig(config, config.defaultSeed);
+                GenerateFromConfig(config, seed);
             }
+        }
+
+        private WorldConfigSO ResolveActiveWorldConfig()
+        {
+            if (CoopRuntimeBridge.IsCoopSessionActive && !string.IsNullOrEmpty(CoopRuntimeBridge.ActiveWorldId))
+            {
+                WorldConfigSO synced = worldCatalog != null
+                    ? worldCatalog.FindById(CoopRuntimeBridge.ActiveWorldId)
+                    : CoopCombatRegistry.ResolveWorldById(CoopRuntimeBridge.ActiveWorldId);
+                if (synced != null && synced.mode == GameModeType.Exploration)
+                {
+                    WorldSelectionState.SelectedWorld = synced;
+                    return synced;
+                }
+            }
+
+            return WorldSelectionState.SelectedWorld != null &&
+                   WorldSelectionState.SelectedWorld.mode == GameModeType.Exploration
+                ? WorldSelectionState.SelectedWorld
+                : defaultWorldConfig;
         }
 
         public static GeneratedWorldLayout GenerateLayout(
@@ -143,14 +202,25 @@ namespace PixelFrontier.World
                 }
             }
 
-            // Enemies
-            for (int i = 0; i < layout.Enemies.Count; i++)
+            // Enemies (Authoritative Host-only spawning in Co-op; Clients receive NetworkObject enemies from Host)
+            if (!CoopRuntimeBridge.IsCoopClient)
             {
-                GeneratedSpawnPoint e = layout.Enemies[i];
-                EnemyDataSO data = config.enemyPool[e.PoolIndex];
-                if (data != null && data.prefab != null)
+                for (int i = 0; i < layout.Enemies.Count; i++)
                 {
-                    Instantiate(data.prefab, new Vector3(e.X, e.Y, 0f), Quaternion.identity, root.transform);
+                    GeneratedSpawnPoint e = layout.Enemies[i];
+                    EnemyDataSO data = config.enemyPool[e.PoolIndex];
+                    if (data != null && data.prefab != null)
+                    {
+                        Vector3 pos = new(e.X, e.Y, 0f);
+                        if (CoopRuntimeBridge.IsCoopHost && CoopRuntimeBridge.OnHostSpawnNetworkEnemy != null)
+                        {
+                            CoopRuntimeBridge.OnHostSpawnNetworkEnemy(data.prefab, pos, Quaternion.identity);
+                        }
+                        else
+                        {
+                            Instantiate(data.prefab, pos, Quaternion.identity, root.transform);
+                        }
+                    }
                 }
             }
 
@@ -175,6 +245,11 @@ namespace PixelFrontier.World
                 {
                     sr.color = Color.Lerp(Color.white, config.ambientColor, parallaxLayers[i].name.Contains("Mountains") ? 0.45f : 0.25f);
                 }
+            }
+
+            if (CoopRuntimeBridge.IsCoopClient)
+            {
+                CoopRuntimeBridge.OnClientRequestLateJoinWorldDelta?.Invoke();
             }
         }
     }

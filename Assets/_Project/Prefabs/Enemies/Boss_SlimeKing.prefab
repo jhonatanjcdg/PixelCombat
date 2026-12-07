@@ -14,6 +14,8 @@ GameObject:
   - component: {fileID: 4684000429637693795}
   - component: {fileID: 2158158459468380305}
   - component: {fileID: 1607414395295021441}
+  - component: {fileID: 1121837456186757455}
+  - component: {fileID: 8184322509537589188}
   m_Layer: 10
   m_Name: Boss_SlimeKing
   m_TagString: Untagged
@@ -215,3 +217,45 @@ MonoBehaviour:
   cycleSpeed: 5.5
   squashAmount: 0.12
   bobHeight: 0.08
+--- !u!114 &1121837456186757455
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3547910035569897742}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
+  GlobalObjectIdHash: 0
+  InScenePlacedSourceGlobalObjectIdHash: 0
+  m_InScenePlacedDisabledByDefault: 0
+  DeferredDespawnTick: 0
+  Ownership: 1
+  AlwaysReplicateAsRoot: 0
+  SynchronizeTransform: 1
+  m_InScenePlaced: 0
+  ActiveSceneSynchronization: 0
+  SceneMigrationSynchronization: 1
+  SpawnWithObservers: 1
+  DontDestroyWithOwner: 0
+  AutoObjectParentSync: 1
+  SyncOwnerTransformWhenParented: 1
+  AllowOwnerToParent: 0
+--- !u!114 &8184322509537589188
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3547910035569897742}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e1b7c6a6229f1324c9f293f8e6821dab, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PixelFrontier.Multiplayer::PixelFrontier.Multiplayer.NetworkEnemySync
+  ShowTopMostFoldoutHeaderGroup: 1
+  sendIntervalSeconds: 0.05
+  clientLerpSpeed: 16

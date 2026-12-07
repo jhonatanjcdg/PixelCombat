@@ -20,6 +20,7 @@ namespace PixelFrontier.Player
         [Header("Combat & Respawn")]
         [SerializeField] private float invulnerabilityDuration = 0.35f;
         [SerializeField] private float autoRespawnDelay = 4.0f;
+        [SerializeField] private float coopAutoReviveDelay = 10.0f;
 
         private bool _initialized;
         private float _invulnerabilityTimer;
@@ -28,6 +29,8 @@ namespace PixelFrontier.Player
         private bool _autoRespawnCancelled;
         private Vector3 _spawnPosition;
         private PlayerController _controller;
+        private SpriteRenderer _spriteRenderer;
+        private Color _baseSpriteColor = Color.white;
 
         private int _bonusHP;
         private int _bonusDEF;
@@ -60,8 +63,9 @@ namespace PixelFrontier.Player
         }
         public float KnockbackResist => 0f;
         public bool IsAlive { get; private set; } = true;
+        public bool IsDowned { get; private set; }
         public float TimeSinceLastStaminaSpend { get; private set; }
-        public float AutoRespawnDelay => autoRespawnDelay;
+        public float AutoRespawnDelay => CoopRuntimeBridge.IsCoopSessionActive ? coopAutoReviveDelay : autoRespawnDelay;
         public float RemainingRespawnSeconds => !IsAlive && !_autoRespawnCancelled ? Mathf.Max(0f, _respawnTimer) : 0f;
 
         public DamageTargetType TargetType => DamageTargetType.Player;
@@ -71,6 +75,8 @@ namespace PixelFrontier.Player
         {
             _controller = GetComponent<PlayerController>();
             _statusHandler = GetComponent<StatusEffectHandler>();
+            _spriteRenderer = GetComponentInChildren<SpriteRenderer>();
+            if (_spriteRenderer != null) _baseSpriteColor = _spriteRenderer.color;
             _spawnPosition = transform.position;
             if (GameManager.Instance != null && GameManager.Instance.CurrentSaveData != null)
             {
@@ -80,6 +86,18 @@ namespace PixelFrontier.Player
             {
                 InitializeVitals();
             }
+        }
+
+        private void OnEnable()
+        {
+            EventBus.Subscribe<CoopLocalPlayerRevivedEvent>(HandleCoopLocalPlayerRevived);
+            EventBus.Subscribe<CoopTeamWipeEvent>(HandleCoopTeamWipe);
+        }
+
+        private void OnDisable()
+        {
+            EventBus.Unsubscribe<CoopLocalPlayerRevivedEvent>(HandleCoopLocalPlayerRevived);
+            EventBus.Unsubscribe<CoopTeamWipeEvent>(HandleCoopTeamWipe);
         }
 
         public void ApplyArchetype(string archetype)
@@ -126,7 +144,7 @@ namespace PixelFrontier.Player
 
             if (!IsAlive)
             {
-                if (Application.isPlaying && autoRespawnDelay > 0f && !_handlingDeathTransition && !_autoRespawnCancelled)
+                if (Application.isPlaying && !_handlingDeathTransition && !_autoRespawnCancelled)
                 {
                     if (SceneLoader.Instance != null && SceneLoader.Instance.IsTransitioning)
                     {
@@ -134,11 +152,24 @@ namespace PixelFrontier.Player
                         return;
                     }
 
-                    _respawnTimer -= dt;
-                    if (_respawnTimer <= 0f)
+                    if (IsDowned && CoopRuntimeBridge.IsCoopSessionActive)
                     {
-                        _handlingDeathTransition = true;
-                        ExecutePostDeathReturn();
+                        _respawnTimer -= dt;
+                        if (_respawnTimer <= 0f)
+                        {
+                            RespawnAtSpawnInCoop();
+                        }
+                        return;
+                    }
+
+                    if (autoRespawnDelay > 0f)
+                    {
+                        _respawnTimer -= dt;
+                        if (_respawnTimer <= 0f)
+                        {
+                            _handlingDeathTransition = true;
+                            ExecutePostDeathReturn();
+                        }
                     }
                 }
                 return;
@@ -154,6 +185,8 @@ namespace PixelFrontier.Player
             CurrentMP = MaxMP;
             CurrentSP = MaxSP;
             IsAlive = true;
+            IsDowned = false;
+            SetGhostVisualAlpha(1f);
             TimeSinceLastStaminaSpend = staminaRegenDelay;
             _invulnerabilityTimer = 0f;
             _respawnTimer = 0f;
@@ -348,12 +381,77 @@ namespace PixelFrontier.Player
             if (killed)
             {
                 IsAlive = false;
-                _respawnTimer = autoRespawnDelay;
+                if (CoopRuntimeBridge.IsCoopSessionActive)
+                {
+                    IsDowned = true;
+                    _respawnTimer = coopAutoReviveDelay;
+                    SetGhostVisualAlpha(0.45f);
+                    CoopRuntimeBridge.OnLocalPlayerDownedChanged?.Invoke(true);
+                }
+                else
+                {
+                    IsDowned = false;
+                    _respawnTimer = autoRespawnDelay;
+                }
                 EventBus.Publish(new PlayerDiedEvent(transform.position));
             }
 
             PublishVitals();
             return killed;
+        }
+
+        public void ReviveInPlaceInCoop(float healthFraction = 0.5f, string revivedByName = null)
+        {
+            if (IsAlive && !IsDowned) return;
+
+            _statusHandler?.ClearAllEffects();
+            IsAlive = true;
+            IsDowned = false;
+            CurrentHP = Mathf.Max(1, Mathf.RoundToInt(MaxHP * Mathf.Clamp(healthFraction, 0.25f, 1f)));
+            CurrentSP = MaxSP;
+            _invulnerabilityTimer = 1.25f;
+            _respawnTimer = 0f;
+            _handlingDeathTransition = false;
+            _autoRespawnCancelled = false;
+            SetGhostVisualAlpha(1f);
+            PublishVitals();
+            CoopRuntimeBridge.OnLocalPlayerDownedChanged?.Invoke(false);
+
+            if (!string.IsNullOrWhiteSpace(revivedByName))
+            {
+                EventBus.Publish(new CoopToastMessageEvent($"¡{revivedByName} te ha revivido!"));
+            }
+        }
+
+        public void RespawnAtSpawnInCoop()
+        {
+            transform.position = _spawnPosition;
+            _statusHandler?.ClearAllEffects();
+            InitializeVitals();
+            _invulnerabilityTimer = 1.5f;
+            CoopRuntimeBridge.OnLocalPlayerDownedChanged?.Invoke(false);
+            EventBus.Publish(new CoopToastMessageEvent("Has reaparecido en el punto inicial."));
+        }
+
+        private void HandleCoopLocalPlayerRevived(CoopLocalPlayerRevivedEvent evt)
+        {
+            ReviveInPlaceInCoop(evt.HealthFraction, evt.RevivedByName);
+        }
+
+        private void HandleCoopTeamWipe(CoopTeamWipeEvent evt)
+        {
+            _handlingDeathTransition = true;
+            _autoRespawnCancelled = true;
+            _respawnTimer = 0f;
+        }
+
+        private void SetGhostVisualAlpha(float alpha)
+        {
+            if (_spriteRenderer == null) _spriteRenderer = GetComponentInChildren<SpriteRenderer>();
+            if (_spriteRenderer == null) return;
+            Color c = _baseSpriteColor;
+            c.a = alpha;
+            _spriteRenderer.color = c;
         }
 
         public void RespawnAtFullVitals()

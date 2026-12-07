@@ -21,6 +21,7 @@ namespace PixelFrontier.World
         [SerializeField] private int maxDrops = 3;
 
         private int _currentHP;
+        private int _coopNodeIndex = -1;
         private float _shakeTimer;
         private float _flashTimer;
         private Vector3 _baseLocalPosition;
@@ -28,6 +29,8 @@ namespace PixelFrontier.World
         private Material _originalMaterial;
 
         public bool IsAlive => _currentHP > 0;
+        public int CurrentHP => _currentHP;
+        public int MaxHP => maxHP;
         public int Defense => defense;
         public float KnockbackResist => 1f;
         public DamageTargetType TargetType => DamageTargetType.ResourceNode;
@@ -49,6 +52,17 @@ namespace PixelFrontier.World
 
             _currentHP = maxHP;
             healthBar?.SetHealth(_currentHP, maxHP);
+        }
+
+        private void OnEnable()
+        {
+            _coopNodeIndex = CoopCombatRegistry.RegisterResourceNode(this);
+        }
+
+        private void OnDisable()
+        {
+            CoopCombatRegistry.UnregisterResourceNode(_coopNodeIndex);
+            _coopNodeIndex = -1;
         }
 
         private void Update()
@@ -90,6 +104,27 @@ namespace PixelFrontier.World
                 return new DamageResult(0, false, false);
             }
 
+            if (CoopRuntimeBridge.IsCoopSessionActive &&
+                CoopRuntimeBridge.OnCoopRequestDamageResourceNode != null &&
+                _coopNodeIndex >= 0)
+            {
+                CoopRuntimeBridge.OnCoopRequestDamageResourceNode(
+                    _coopNodeIndex,
+                    damageInfo.RawAttackerAtk,
+                    damageInfo.SkillMultiplier);
+                return new DamageResult(1, false, false);
+            }
+
+            return ApplyAuthoritativeDamage(in damageInfo);
+        }
+
+        public DamageResult ApplyAuthoritativeDamage(in DamageInfo damageInfo)
+        {
+            if (!IsAlive)
+            {
+                return new DamageResult(0, false, false);
+            }
+
             DamageCalculator.CalculationResult calc = DamageCalculator.Calculate(
                 damageInfo.RawAttackerAtk,
                 defense,
@@ -99,7 +134,43 @@ namespace PixelFrontier.World
             healthBar?.SetHealth(_currentHP, maxHP);
 
             EventBus.Publish(new DamageDealtEvent(HitPopupPosition, calc.Damage, calc.IsCritical, false));
+            PlayHitVisuals();
 
+            bool killed = _currentHP <= 0;
+            if (killed)
+            {
+                HarvestAndDisable(spawnLocalDrops: true);
+            }
+
+            return new DamageResult(calc.Damage, calc.IsCritical, killed);
+        }
+
+        public void ApplyNetworkDamageSnapshot(
+            int newHp,
+            int scaledMaxHp,
+            int damageAmount,
+            bool isCritical,
+            bool harvested,
+            bool spawnLocalDrops = true)
+        {
+            int effectiveMax = scaledMaxHp > 0 ? scaledMaxHp : maxHP;
+            _currentHP = Mathf.Clamp(newHp, 0, effectiveMax);
+            healthBar?.SetHealth(_currentHP, effectiveMax);
+
+            if (damageAmount > 0)
+            {
+                EventBus.Publish(new DamageDealtEvent(HitPopupPosition, damageAmount, isCritical, false));
+                PlayHitVisuals();
+            }
+
+            if (harvested || _currentHP <= 0)
+            {
+                HarvestAndDisable(spawnLocalDrops);
+            }
+        }
+
+        private void PlayHitVisuals()
+        {
             _shakeTimer = 0.16f;
             if (spriteRenderer != null)
             {
@@ -108,17 +179,9 @@ namespace PixelFrontier.World
                 _flashTimer = 0.085f;
             }
             PixelBurstSpawner.Instance?.SpawnResourceHit(HitPopupPosition, nodeName);
-
-            bool killed = _currentHP <= 0;
-            if (killed)
-            {
-                HarvestAndDisable();
-            }
-
-            return new DamageResult(calc.Damage, calc.IsCritical, killed);
         }
 
-        private void HarvestAndDisable()
+        private void HarvestAndDisable(bool spawnLocalDrops)
         {
             string dropItemId = string.Empty;
             if (pickupPrefab != null)
@@ -128,7 +191,7 @@ namespace PixelFrontier.World
                     dropItemId = template.ItemId;
                 }
 
-                if (ObjectPool.Instance != null)
+                if (spawnLocalDrops && ObjectPool.Instance != null)
                 {
                     int dropCount = Random.Range(minDrops, maxDrops + 1);
                     for (int i = 0; i < dropCount; i++)
@@ -143,7 +206,10 @@ namespace PixelFrontier.World
                 }
             }
 
-            EventBus.Publish(new ResourceHarvestedEvent(nodeName, dropItemId));
+            if (spawnLocalDrops)
+            {
+                EventBus.Publish(new ResourceHarvestedEvent(nodeName, dropItemId));
+            }
             gameObject.SetActive(false);
         }
     }

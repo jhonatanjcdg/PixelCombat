@@ -33,6 +33,16 @@ namespace PixelFrontier.World
             DayNumber = 1;
         }
 
+        private void OnEnable()
+        {
+            EventBus.Subscribe<CoopDayNightStateSyncedEvent>(HandleCoopDayNightSynced);
+        }
+
+        private void OnDisable()
+        {
+            EventBus.Unsubscribe<CoopDayNightStateSyncedEvent>(HandleCoopDayNightSynced);
+        }
+
         private void Start()
         {
             ApplyLighting();
@@ -41,7 +51,32 @@ namespace PixelFrontier.World
 
         private void Update()
         {
+            if (CoopRuntimeBridge.IsCoopClient) return;
             Tick(Time.deltaTime);
+        }
+
+        private void HandleCoopDayNightSynced(CoopDayNightStateSyncedEvent evt)
+        {
+            if (!CoopRuntimeBridge.IsCoopClient) return;
+
+            bool prevNight = IsNight;
+            int prevDay = DayNumber;
+
+            DayNumber = Mathf.Max(1, evt.DayNumber);
+            IsNight = evt.IsNight;
+            _phaseRemaining = Mathf.Max(0f, evt.PhaseRemainingSeconds);
+
+            if (prevNight && !IsNight && DayNumber > prevDay)
+            {
+                OnNightSurvived?.Invoke(prevDay);
+            }
+            if (prevNight != IsNight)
+            {
+                ApplyLighting();
+                OnPhaseChanged?.Invoke(IsNight);
+            }
+
+            PublishClock();
         }
 
         public void InitializeForTests(float dayDuration, float nightDuration)
@@ -111,6 +146,11 @@ namespace PixelFrontier.World
                 ? GameManager.Instance.CurrentSaveData.survivalTokens
                 : 0;
             EventBus.Publish(new DayNightChangedEvent(DayNumber, IsNight, Mathf.Max(0f, _phaseRemaining), tokens));
+
+            if (CoopRuntimeBridge.IsCoopHost)
+            {
+                CoopRuntimeBridge.OnHostPublishDayNightState?.Invoke(DayNumber, IsNight, Mathf.Max(0f, _phaseRemaining));
+            }
         }
     }
 }

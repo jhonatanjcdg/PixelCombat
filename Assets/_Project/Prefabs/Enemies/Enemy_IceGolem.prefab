@@ -127,6 +127,12 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 544067865484519601, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
       insertIndex: -1
       addedObject: {fileID: 6828227765234256758}
+    - targetCorrespondingSourceObject: {fileID: 544067865484519601, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7661486621955967993}
+    - targetCorrespondingSourceObject: {fileID: 544067865484519601, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1453046693293175019}
   m_SourcePrefab: {fileID: 100100000, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
 --- !u!1 &1366149970121098628 stripped
 GameObject:
@@ -150,6 +156,48 @@ MonoBehaviour:
   cycleSpeed: 5.5
   squashAmount: 0.12
   bobHeight: 0.08
+--- !u!114 &7661486621955967993
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1366149970121098628}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
+  GlobalObjectIdHash: 0
+  InScenePlacedSourceGlobalObjectIdHash: 0
+  m_InScenePlacedDisabledByDefault: 0
+  DeferredDespawnTick: 0
+  Ownership: 1
+  AlwaysReplicateAsRoot: 0
+  SynchronizeTransform: 1
+  m_InScenePlaced: 0
+  ActiveSceneSynchronization: 0
+  SceneMigrationSynchronization: 1
+  SpawnWithObservers: 1
+  DontDestroyWithOwner: 0
+  AutoObjectParentSync: 1
+  SyncOwnerTransformWhenParented: 1
+  AllowOwnerToParent: 0
+--- !u!114 &1453046693293175019
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1366149970121098628}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e1b7c6a6229f1324c9f293f8e6821dab, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PixelFrontier.Multiplayer::PixelFrontier.Multiplayer.NetworkEnemySync
+  ShowTopMostFoldoutHeaderGroup: 1
+  sendIntervalSeconds: 0.05
+  clientLerpSpeed: 16
 --- !u!212 &3512644003389620159 stripped
 SpriteRenderer:
   m_CorrespondingSourceObject: {fileID: 2721876097286525578, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}

@@ -156,6 +156,18 @@ namespace PixelFrontier.Core
             return result;
         }
 
+        public SaveOperationResult ApplyExternalSaveData(PlayerSaveData data)
+        {
+            if (data == null)
+            {
+                return new SaveOperationResult(false, string.Empty, string.Empty, string.Empty, "Null external save data.");
+            }
+
+            CurrentSaveData = data;
+            HasCommittedProgress = true;
+            return SaveGame();
+        }
+
         private void OnApplicationPause(bool pauseStatus)
         {
             if (pauseStatus && HasCommittedProgress && SaveSystem != null && CurrentSaveData != null)

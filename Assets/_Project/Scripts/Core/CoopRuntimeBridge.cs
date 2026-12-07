@@ -1,0 +1,208 @@
+using System;
+using UnityEngine;
+
+namespace PixelFrontier.Core
+{
+    public readonly struct CoopWorldStateSyncedEvent : IGameEvent
+    {
+        public string WorldId { get; }
+        public int WorldSeed { get; }
+        public string SceneName { get; }
+
+        public CoopWorldStateSyncedEvent(string worldId, int worldSeed, string sceneName)
+        {
+            WorldId = worldId ?? string.Empty;
+            WorldSeed = worldSeed;
+            SceneName = sceneName ?? string.Empty;
+        }
+    }
+
+    public readonly struct CoopArenaStateSyncedEvent : IGameEvent
+    {
+        public float RemainingSeconds { get; }
+        public bool BossSpawned { get; }
+        public bool Victory { get; }
+
+        public CoopArenaStateSyncedEvent(float remainingSeconds, bool bossSpawned, bool victory)
+        {
+            RemainingSeconds = remainingSeconds;
+            BossSpawned = bossSpawned;
+            Victory = victory;
+        }
+    }
+
+    public readonly struct CoopDayNightStateSyncedEvent : IGameEvent
+    {
+        public int DayNumber { get; }
+        public bool IsNight { get; }
+        public float PhaseRemainingSeconds { get; }
+
+        public CoopDayNightStateSyncedEvent(int dayNumber, bool isNight, float phaseRemainingSeconds)
+        {
+            DayNumber = dayNumber;
+            IsNight = isNight;
+            PhaseRemainingSeconds = phaseRemainingSeconds;
+        }
+    }
+
+    public readonly struct CoopLocalPlayerRevivedEvent : IGameEvent
+    {
+        public float HealthFraction { get; }
+        public string RevivedByName { get; }
+
+        public CoopLocalPlayerRevivedEvent(float healthFraction, string revivedByName)
+        {
+            HealthFraction = healthFraction;
+            RevivedByName = revivedByName ?? string.Empty;
+        }
+    }
+
+    public readonly struct CoopTeamWipeEvent : IGameEvent
+    {
+        public string Message { get; }
+
+        public CoopTeamWipeEvent(string message)
+        {
+            Message = message ?? string.Empty;
+        }
+    }
+
+    public readonly struct CoopToastMessageEvent : IGameEvent
+    {
+        public string Message { get; }
+
+        public CoopToastMessageEvent(string message)
+        {
+            Message = message ?? string.Empty;
+        }
+    }
+
+    /// <summary>
+    /// Decoupled runtime bridge between offline Core/Gameplay assemblies and PixelFrontier.Multiplayer (NGO + UGS).
+    /// When no Co-op session is active, every flag defaults to Solo offline so existing Solo gameplay and tests remain 100% untouched.
+    /// </summary>
+    public static class CoopRuntimeBridge
+    {
+        public static bool IsCoopSessionActive { get; private set; }
+        public static bool IsHost { get; private set; }
+        public static bool IsCoopHost => IsCoopSessionActive && IsHost;
+        public static bool IsCoopClient => IsCoopSessionActive && !IsHost;
+
+        /// <summary>
+        /// True while PauseMenuUI is open in Co-op so local movement/combat pause WITHOUT freezing Time.timeScale.
+        /// </summary>
+        public static bool IsLocalInputPaused { get; set; }
+
+        // Authoritative World/Seed state synced from Host NetworkSessionState
+        public static string ActiveWorldId { get; private set; } = string.Empty;
+        public static int ActiveWorldSeed { get; private set; }
+        public static string ActiveSceneName { get; private set; } = string.Empty;
+        public static bool HasSyncedWorldState { get; private set; }
+
+        // Legacy entity-key bridge (kept for fallback) + Direct NetworkObject enemy spawn bridge
+        public static Func<int, int, float, float, float, bool> OnClientRequestEnemyDamage;
+        public static Action<int, int, int, int, bool, bool> OnHostBroadcastEnemyDamage;
+
+        /// <summary>
+        /// Host spawns an enemy/boss prefab as an NGO NetworkObject so all clients and late-joiners see identical enemies.
+        /// Signature: (prefab, position, rotation) -> spawned GameObject (or null to fall back to Instantiate).
+        /// </summary>
+        public static Func<GameObject, Vector3, Quaternion, GameObject> OnHostSpawnNetworkEnemy;
+
+        /// <summary>
+        /// Host activates portal: updates NetworkSessionState (worldId, seed, scene) BEFORE NGO SceneManager.LoadScene.
+        /// Signature: (worldId, worldSeed, sceneName) -> true if handled by NGO.
+        /// </summary>
+        public static Func<string, int, string, bool> OnHostRequestPortalTransition;
+
+        /// <summary>
+        /// Gameplay layer resolves a WorldConfigSO by worldId (across all 8 worlds) on clients & late-joiners.
+        /// </summary>
+        public static Action<string> OnClientApplySelectedWorldId;
+
+        // Synchronized Arena & Survival clocks (Host -> NetworkSessionState -> Clients)
+        public static Action<float, bool, bool> OnHostPublishArenaState;
+        public static Action<int, bool, float> OnHostPublishDayNightState;
+
+        // Synchronized Traps, Loot Chests & Resource Nodes
+        public static Func<string, Vector3, bool> OnCoopRequestPlaceTrap;
+        public static Action<string, Vector3> OnApplyNetworkTrapPlaced;
+
+        public static Func<int, bool> OnCoopRequestOpenChest;
+        public static Action<int> OnApplyNetworkChestOpened;
+
+        public static Func<int, int, float, bool> OnCoopRequestDamageResourceNode;
+        public static Action<int, int, int, int, bool, bool> OnApplyNetworkResourceNodeSnapshot;
+
+        // Independent Death, Downed/Ghost Revive & Team Wipe
+        public static Action<bool> OnLocalPlayerDownedChanged;
+        public static Action<string> OnHostTriggerTeamWipeReturn;
+        public static Func<bool> OnClientLeaveCoopAndReturnSolo;
+        public static Action OnLeaveCoopSessionSilent;
+        public static Action OnClientRequestLateJoinWorldDelta;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            IsCoopSessionActive = false;
+            IsHost = false;
+            IsLocalInputPaused = false;
+            ActiveWorldId = string.Empty;
+            ActiveWorldSeed = 0;
+            ActiveSceneName = string.Empty;
+            HasSyncedWorldState = false;
+
+            OnClientRequestEnemyDamage = null;
+            OnHostBroadcastEnemyDamage = null;
+            OnHostSpawnNetworkEnemy = null;
+            OnHostRequestPortalTransition = null;
+            OnClientApplySelectedWorldId = null;
+            OnHostPublishArenaState = null;
+            OnHostPublishDayNightState = null;
+            OnCoopRequestPlaceTrap = null;
+            OnApplyNetworkTrapPlaced = null;
+            OnCoopRequestOpenChest = null;
+            OnApplyNetworkChestOpened = null;
+            OnCoopRequestDamageResourceNode = null;
+            OnApplyNetworkResourceNodeSnapshot = null;
+            OnLocalPlayerDownedChanged = null;
+            OnHostTriggerTeamWipeReturn = null;
+            OnClientLeaveCoopAndReturnSolo = null;
+            OnLeaveCoopSessionSilent = null;
+            OnClientRequestLateJoinWorldDelta = null;
+        }
+
+        public static void SetSessionState(bool isCoopActive, bool isHost, int playerCount)
+        {
+            IsCoopSessionActive = isCoopActive;
+            IsHost = isCoopActive && isHost;
+            CoopDifficultyScaler.SetActivePlayerCount(isCoopActive ? playerCount : 1);
+        }
+
+        public static void SetSyncedWorldState(string worldId, int worldSeed, string sceneName)
+        {
+            ActiveWorldId = worldId ?? string.Empty;
+            ActiveWorldSeed = worldSeed;
+            ActiveSceneName = sceneName ?? string.Empty;
+            HasSyncedWorldState = !string.IsNullOrEmpty(ActiveWorldId) || !string.IsNullOrEmpty(ActiveSceneName);
+
+            if (!string.IsNullOrEmpty(ActiveWorldId))
+            {
+                OnClientApplySelectedWorldId?.Invoke(ActiveWorldId);
+            }
+            EventBus.Publish(new CoopWorldStateSyncedEvent(ActiveWorldId, ActiveWorldSeed, ActiveSceneName));
+        }
+
+        public static void ClearSession()
+        {
+            IsCoopSessionActive = false;
+            IsHost = false;
+            IsLocalInputPaused = false;
+            ActiveWorldId = string.Empty;
+            ActiveWorldSeed = 0;
+            ActiveSceneName = string.Empty;
+            HasSyncedWorldState = false;
+            CoopDifficultyScaler.ResetToSolo();
+        }
+    }
+}

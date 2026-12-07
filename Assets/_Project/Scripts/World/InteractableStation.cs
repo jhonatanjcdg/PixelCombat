@@ -40,6 +40,10 @@ namespace PixelFrontier.World
         {
             get
             {
+                if (CoopRuntimeBridge.IsCoopClient && (stationKind == StationKind.Portal || stationKind == StationKind.PortalAltar))
+                {
+                    return "Solo el Host puede abrir portales";
+                }
                 if (stationKind == StationKind.SmeltingFurnace && IsSmelterLocked())
                 {
                     return "Horno bloqueado (Completa Misión 3)";
@@ -61,9 +65,21 @@ namespace PixelFrontier.World
         {
             switch (stationKind)
             {
+                case StationKind.PortalAltar:
+                    if (CoopRuntimeBridge.IsCoopClient)
+                    {
+                        EventBus.Publish(new CoopToastMessageEvent("Solo el Host puede abrir portales"));
+                        break;
+                    }
+                    if (panelToOpen != null)
+                    {
+                        panelToOpen.SetActive(true);
+                        EventBus.Publish(new PixelFrontier.Combat.UiModalOpenedEvent());
+                    }
+                    break;
+
                 case StationKind.CombinationTable:
                 case StationKind.StorageVault:
-                case StationKind.PortalAltar:
                 case StationKind.PetHatchery:
                 case StationKind.ChestVault:
                 case StationKind.Merchant:
@@ -83,6 +99,11 @@ namespace PixelFrontier.World
                     break;
 
                 case StationKind.Portal:
+                    if (CoopRuntimeBridge.IsCoopClient)
+                    {
+                        EventBus.Publish(new CoopToastMessageEvent("Solo el Host puede abrir portales"));
+                        break;
+                    }
                     PersistAndLoadTargetScene();
                     break;
 
@@ -132,6 +153,13 @@ namespace PixelFrontier.World
 
             if (!string.IsNullOrEmpty(targetSceneName))
             {
+                if (CoopRuntimeBridge.IsCoopHost &&
+                    CoopRuntimeBridge.OnHostRequestPortalTransition != null &&
+                    CoopRuntimeBridge.OnHostRequestPortalTransition(string.Empty, 0, targetSceneName))
+                {
+                    return;
+                }
+
                 if (SceneLoader.Instance != null)
                 {
                     SceneLoader.Instance.LoadScene(targetSceneName, useFade: true);

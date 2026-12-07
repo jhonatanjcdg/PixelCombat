@@ -45,6 +45,7 @@ namespace PixelFrontier.World
 
         private void Update()
         {
+            if (CoopRuntimeBridge.IsCoopClient) return;
             if (dayNightCycle == null || !dayNightCycle.IsNight) return;
 
             _spawnTimer -= Time.deltaTime;
@@ -91,13 +92,19 @@ namespace PixelFrontier.World
 
         public GameObject TrySpawnNightBossForDay(int dayNumber)
         {
+            if (CoopRuntimeBridge.IsCoopClient) return null;
             if (_bossSpawnedThisNight || !ShouldSpawnNightBoss(dayNumber) || nightBossPrefab == null)
             {
                 return null;
             }
 
             _bossSpawnedThisNight = true;
-            return Instantiate(nightBossPrefab, new Vector3(spawnEdgeOffsetX * 0.75f, 0.1f, 0f), Quaternion.identity);
+            Vector3 pos = new(spawnEdgeOffsetX * 0.75f, 0.1f, 0f);
+            if (CoopRuntimeBridge.IsCoopHost && CoopRuntimeBridge.OnHostSpawnNetworkEnemy != null)
+            {
+                return CoopRuntimeBridge.OnHostSpawnNetworkEnemy(nightBossPrefab, pos, Quaternion.identity);
+            }
+            return Instantiate(nightBossPrefab, pos, Quaternion.identity);
         }
 
         [ContextMenu("Debug: Spawn Night Boss Now")]
@@ -128,12 +135,23 @@ namespace PixelFrontier.World
 
         private void SpawnNightPair()
         {
+            if (CoopRuntimeBridge.IsCoopClient) return;
             if (nightEnemyPrefabs == null || nightEnemyPrefabs.Length == 0) return;
             GameObject prefab = nightEnemyPrefabs[Random.Range(0, nightEnemyPrefabs.Length)];
             if (prefab == null) return;
 
-            Instantiate(prefab, new Vector3(-spawnEdgeOffsetX, 0.05f, 0f), Quaternion.identity);
-            Instantiate(prefab, new Vector3(spawnEdgeOffsetX, 0.05f, 0f), Quaternion.identity);
+            Vector3 leftPos = new(-spawnEdgeOffsetX, 0.05f, 0f);
+            Vector3 rightPos = new(spawnEdgeOffsetX, 0.05f, 0f);
+            if (CoopRuntimeBridge.IsCoopHost && CoopRuntimeBridge.OnHostSpawnNetworkEnemy != null)
+            {
+                CoopRuntimeBridge.OnHostSpawnNetworkEnemy(prefab, leftPos, Quaternion.identity);
+                CoopRuntimeBridge.OnHostSpawnNetworkEnemy(prefab, rightPos, Quaternion.identity);
+            }
+            else
+            {
+                Instantiate(prefab, leftPos, Quaternion.identity);
+                Instantiate(prefab, rightPos, Quaternion.identity);
+            }
         }
 
         private void SpawnDayResources()

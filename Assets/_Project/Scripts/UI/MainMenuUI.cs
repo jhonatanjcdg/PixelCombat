@@ -19,8 +19,14 @@ namespace PixelFrontier.UI
         [SerializeField] private UnityEngine.UI.Button continueButton;
         [SerializeField] private TextMeshProUGUI continueInfoText;
         [SerializeField] private UnityEngine.UI.Button newGameButton;
+        [SerializeField] private UnityEngine.UI.Button coopButton;
+        [SerializeField] private UnityEngine.UI.Button friendsButton;
         [SerializeField] private UnityEngine.UI.Button settingsButton;
         [SerializeField] private UnityEngine.UI.Button quitButton;
+
+        [Header("Co-op & Friends Panels (Phase 5B)")]
+        [SerializeField] private GameObject coopLobbyPanel;
+        [SerializeField] private GameObject friendsPanel;
 
         [Header("New Game Archetype Panel")]
         [SerializeField] private GameObject newGamePanel;
@@ -40,6 +46,8 @@ namespace PixelFrontier.UI
         {
             if (continueButton != null) continueButton.onClick.AddListener(HandleContinueClicked);
             if (newGameButton != null) newGameButton.onClick.AddListener(OpenNewGamePanel);
+            if (coopButton != null) coopButton.onClick.AddListener(OpenCoopPanel);
+            if (friendsButton != null) friendsButton.onClick.AddListener(OpenFriendsPanel);
             if (settingsButton != null) settingsButton.onClick.AddListener(OpenSettingsPanel);
             if (quitButton != null) quitButton.onClick.AddListener(HandleQuitClicked);
 
@@ -66,6 +74,8 @@ namespace PixelFrontier.UI
         {
             if (newGamePanel != null) newGamePanel.SetActive(false);
             if (settingsPanel != null) settingsPanel.SetActive(false);
+            if (coopLobbyPanel != null) coopLobbyPanel.SetActive(false);
+            if (friendsPanel != null) friendsPanel.SetActive(false);
 
             RefreshContinueButton();
             RefreshControlModeLabel();
@@ -82,7 +92,9 @@ namespace PixelFrontier.UI
             if (UnityEngine.InputSystem.Keyboard.current != null &&
                 UnityEngine.InputSystem.Keyboard.current.escapeKey.wasPressedThisFrame)
             {
-                if (newGamePanel != null && newGamePanel.activeSelf) newGamePanel.SetActive(false);
+                if (friendsPanel != null && friendsPanel.activeSelf) friendsPanel.SetActive(false);
+                else if (coopLobbyPanel != null && coopLobbyPanel.activeSelf) coopLobbyPanel.SetActive(false);
+                else if (newGamePanel != null && newGamePanel.activeSelf) newGamePanel.SetActive(false);
                 else if (settingsPanel != null && settingsPanel.activeSelf) settingsPanel.SetActive(false);
             }
         }
@@ -141,12 +153,32 @@ namespace PixelFrontier.UI
         private void OpenNewGamePanel()
         {
             if (settingsPanel != null) settingsPanel.SetActive(false);
+            if (coopLobbyPanel != null) coopLobbyPanel.SetActive(false);
+            if (friendsPanel != null) friendsPanel.SetActive(false);
             if (newGamePanel != null) newGamePanel.SetActive(true);
+        }
+
+        private void OpenCoopPanel()
+        {
+            if (newGamePanel != null) newGamePanel.SetActive(false);
+            if (settingsPanel != null) settingsPanel.SetActive(false);
+            if (friendsPanel != null) friendsPanel.SetActive(false);
+            if (coopLobbyPanel != null) coopLobbyPanel.SetActive(true);
+        }
+
+        private void OpenFriendsPanel()
+        {
+            if (newGamePanel != null) newGamePanel.SetActive(false);
+            if (settingsPanel != null) settingsPanel.SetActive(false);
+            if (coopLobbyPanel != null) coopLobbyPanel.SetActive(false);
+            if (friendsPanel != null) friendsPanel.SetActive(true);
         }
 
         private void OpenSettingsPanel()
         {
             if (newGamePanel != null) newGamePanel.SetActive(false);
+            if (coopLobbyPanel != null) coopLobbyPanel.SetActive(false);
+            if (friendsPanel != null) friendsPanel.SetActive(false);
             if (settingsPanel != null) settingsPanel.SetActive(true);
             RefreshControlModeLabel();
         }

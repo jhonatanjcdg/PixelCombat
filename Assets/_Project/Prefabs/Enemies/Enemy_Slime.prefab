@@ -14,6 +14,8 @@ GameObject:
   - component: {fileID: 6820829247417617106}
   - component: {fileID: 4558708289717139925}
   - component: {fileID: 9204536237319262698}
+  - component: {fileID: 3550901017214236105}
+  - component: {fileID: 8499961561361306096}
   m_Layer: 10
   m_Name: Enemy_Slime
   m_TagString: Untagged
@@ -223,6 +225,48 @@ MonoBehaviour:
   cycleSpeed: 5.5
   squashAmount: 0.12
   bobHeight: 0.08
+--- !u!114 &3550901017214236105
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 544067865484519601}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
+  GlobalObjectIdHash: 0
+  InScenePlacedSourceGlobalObjectIdHash: 0
+  m_InScenePlacedDisabledByDefault: 0
+  DeferredDespawnTick: 0
+  Ownership: 1
+  AlwaysReplicateAsRoot: 0
+  SynchronizeTransform: 1
+  m_InScenePlaced: 0
+  ActiveSceneSynchronization: 0
+  SceneMigrationSynchronization: 1
+  SpawnWithObservers: 1
+  DontDestroyWithOwner: 0
+  AutoObjectParentSync: 1
+  SyncOwnerTransformWhenParented: 1
+  AllowOwnerToParent: 0
+--- !u!114 &8499961561361306096
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 544067865484519601}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e1b7c6a6229f1324c9f293f8e6821dab, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PixelFrontier.Multiplayer::PixelFrontier.Multiplayer.NetworkEnemySync
+  ShowTopMostFoldoutHeaderGroup: 1
+  sendIntervalSeconds: 0.05
+  clientLerpSpeed: 16
 --- !u!1 &2496370296715988255
 GameObject:
   m_ObjectHideFlags: 0

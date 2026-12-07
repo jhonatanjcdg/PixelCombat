@@ -95,7 +95,7 @@ namespace PixelFrontier.Player
                 }
             }
 
-            if (_stats == null || !_stats.IsAlive || _cooldownTimer > 0f)
+            if (CoopRuntimeBridge.IsLocalInputPaused || _stats == null || !_stats.IsAlive || _cooldownTimer > 0f)
             {
                 return;
             }
@@ -125,7 +125,7 @@ namespace PixelFrontier.Player
 
         public bool TryPerformAttack()
         {
-            if (_stats == null || !_stats.IsAlive || _cooldownTimer > 0f)
+            if (CoopRuntimeBridge.IsLocalInputPaused || _stats == null || !_stats.IsAlive || _cooldownTimer > 0f)
             {
                 return false;
             }

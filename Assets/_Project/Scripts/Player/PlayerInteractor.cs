@@ -12,6 +12,7 @@ namespace PixelFrontier.Player
         [SerializeField] private LayerMask interactableLayers = ~0;
 
         private InputAction _interactAction;
+        private PlayerStats _stats;
         private readonly Collider2D[] _buffer = new Collider2D[12];
         private IInteractable _currentTarget;
         private string _lastPrompt = string.Empty;
@@ -21,6 +22,7 @@ namespace PixelFrontier.Player
 
         private void Awake()
         {
+            _stats = GetComponent<PlayerStats>();
             _interactAction = new InputAction("Interact", InputActionType.Button);
             _interactAction.AddBinding("<Keyboard>/e");
             _interactAction.AddBinding("<Gamepad>/buttonNorth");
@@ -44,6 +46,13 @@ namespace PixelFrontier.Player
 
         private void Update()
         {
+            if (CoopRuntimeBridge.IsLocalInputPaused || (_stats != null && !_stats.IsAlive))
+            {
+                _currentTarget = null;
+                if (_lastVisible) PublishPrompt(false, string.Empty);
+                return;
+            }
+
             FindNearestInteractable();
 
             if (_interactAction != null && _interactAction.WasPressedThisFrame())

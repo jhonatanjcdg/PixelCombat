@@ -95,12 +95,23 @@ namespace PixelFrontier.UI
         private void OnEnable()
         {
             if (helpPanel != null) helpPanel.SetActive(false);
-            if (statusText != null) statusText.text = string.Empty;
 
             IsPaused = true;
-            if (Application.isPlaying)
+            CoopRuntimeBridge.IsLocalInputPaused = true;
+
+            if (CoopRuntimeBridge.IsCoopSessionActive)
             {
-                Time.timeScale = 0f;
+                // Keep NGO & Relay ticks alive in Co-op so pausing never causes a timeout disconnect!
+                if (Time.timeScale == 0f) Time.timeScale = 1f;
+                if (statusText != null) statusText.text = "Pausa local (Co-op activo — el mundo sigue sincronizado)";
+            }
+            else
+            {
+                if (statusText != null) statusText.text = string.Empty;
+                if (Application.isPlaying)
+                {
+                    Time.timeScale = 0f;
+                }
             }
 
             touchControls?.ReleaseAllInputs();
@@ -111,6 +122,7 @@ namespace PixelFrontier.UI
         private void OnDisable()
         {
             IsPaused = false;
+            CoopRuntimeBridge.IsLocalInputPaused = false;
             if (Application.isPlaying && Time.timeScale == 0f)
             {
                 Time.timeScale = 1f;
@@ -139,7 +151,7 @@ namespace PixelFrontier.UI
             {
                 gameObject.SetActive(true);
             }
-            else
+            if (!IsPaused)
             {
                 OnEnable();
             }
@@ -149,6 +161,7 @@ namespace PixelFrontier.UI
         {
             if (helpPanel != null) helpPanel.SetActive(false);
             IsPaused = false;
+            CoopRuntimeBridge.IsLocalInputPaused = false;
             Time.timeScale = 1f;
             touchControls?.ReleaseAllInputs();
             gameObject.SetActive(false);
@@ -263,6 +276,7 @@ namespace PixelFrontier.UI
         private void SaveAndLoadScene(string sceneName)
         {
             if (helpPanel != null) helpPanel.SetActive(false);
+            CoopRuntimeBridge.IsLocalInputPaused = false;
             Time.timeScale = 1f;
             touchControls?.ReleaseAllInputs();
 
@@ -290,6 +304,27 @@ namespace PixelFrontier.UI
             SaveAllSystemsNow(overrideLastScene);
             gameObject.SetActive(false);
 
+            if (CoopRuntimeBridge.IsCoopSessionActive)
+            {
+                if (sceneName == "02_TownHub")
+                {
+                    if (CoopRuntimeBridge.IsCoopHost && CoopRuntimeBridge.OnHostRequestPortalTransition != null &&
+                        CoopRuntimeBridge.OnHostRequestPortalTransition(string.Empty, 0, "02_TownHub"))
+                    {
+                        return;
+                    }
+                    if (CoopRuntimeBridge.IsCoopClient && CoopRuntimeBridge.OnClientLeaveCoopAndReturnSolo != null &&
+                        CoopRuntimeBridge.OnClientLeaveCoopAndReturnSolo())
+                    {
+                        return;
+                    }
+                }
+                else if (sceneName == "01_MainMenu")
+                {
+                    CoopRuntimeBridge.OnLeaveCoopSessionSilent?.Invoke();
+                }
+            }
+
             if (SceneLoader.Instance != null)
             {
                 SceneLoader.Instance.LoadScene(sceneName, useFade: true);
@@ -302,9 +337,14 @@ namespace PixelFrontier.UI
 
         private void HandleQuitClicked()
         {
+            CoopRuntimeBridge.IsLocalInputPaused = false;
             Time.timeScale = 1f;
             touchControls?.ReleaseAllInputs();
             SaveAllSystemsNow();
+            if (CoopRuntimeBridge.IsCoopSessionActive)
+            {
+                CoopRuntimeBridge.OnLeaveCoopSessionSilent?.Invoke();
+            }
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.isPlaying = false;
 #else

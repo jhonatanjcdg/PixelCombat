@@ -37,6 +37,8 @@ namespace PixelFrontier.UI
             EventBus.Subscribe<PickupCollectedEvent>(HandlePickup);
             EventBus.Subscribe<QuestsUpdatedEvent>(HandleQuestUpdated);
             EventBus.Subscribe<CombinationResultEvent>(HandleCombination);
+            EventBus.Subscribe<CoopToastMessageEvent>(HandleCoopToast);
+            EventBus.Subscribe<CoopTeamWipeEvent>(HandleCoopTeamWipe);
         }
 
         private void OnDisable()
@@ -44,6 +46,8 @@ namespace PixelFrontier.UI
             EventBus.Unsubscribe<PickupCollectedEvent>(HandlePickup);
             EventBus.Unsubscribe<QuestsUpdatedEvent>(HandleQuestUpdated);
             EventBus.Unsubscribe<CombinationResultEvent>(HandleCombination);
+            EventBus.Unsubscribe<CoopToastMessageEvent>(HandleCoopToast);
+            EventBus.Unsubscribe<CoopTeamWipeEvent>(HandleCoopTeamWipe);
         }
 
         private void Update()
@@ -117,6 +121,22 @@ namespace PixelFrontier.UI
             if (!string.IsNullOrEmpty(evt.NotificationMessage))
             {
                 EnqueueMessage(evt.NotificationMessage);
+            }
+        }
+
+        private void HandleCoopToast(CoopToastMessageEvent evt)
+        {
+            if (!string.IsNullOrEmpty(evt.Message))
+            {
+                EnqueueMessage(evt.Message);
+            }
+        }
+
+        private void HandleCoopTeamWipe(CoopTeamWipeEvent evt)
+        {
+            if (!string.IsNullOrEmpty(evt.Message))
+            {
+                EnqueueMessage(evt.Message);
             }
         }
 

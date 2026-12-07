@@ -1,0 +1,19 @@
+{
+    "name": "PixelFrontier.CloudSave.Ugs",
+    "rootNamespace": "PixelFrontier.Core.CloudSave",
+    "references": [
+        "PixelFrontier.Core",
+        "Unity.Services.Core",
+        "Unity.Services.Authentication",
+        "Unity.Services.CloudSave"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -5,7 +5,10 @@
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
         "PixelFrontier.Core",
-        "PixelFrontier.Gameplay"
+        "PixelFrontier.Gameplay",
+        "PixelFrontier.CloudSave.Ugs",
+        "PixelFrontier.Multiplayer",
+        "Unity.Netcode.Runtime"
     ],
     "includePlatforms": [
         "Editor"

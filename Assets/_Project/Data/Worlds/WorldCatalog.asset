@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e13f396cdbcd362439fae3dbde900a69, type: 3}
+  m_Name: WorldCatalog
+  m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.World.WorldCatalogSO
+  worlds:
+  - {fileID: 11400000, guid: 3dee072c21290aa43b539f4d26eac26f, type: 2}
+  - {fileID: 11400000, guid: 62be01562a0683b4c859e73f69a26b90, type: 2}
+  - {fileID: 11400000, guid: bc7e2fd0f250b0846a95124320cad417, type: 2}
+  - {fileID: 11400000, guid: efaf7280f5b5214488ed995d6e4a5559, type: 2}
+  - {fileID: 11400000, guid: 65c28b346e6d258498557827d2da5e2f, type: 2}
+  - {fileID: 11400000, guid: 63f76f81b5e659b4e9bfd5395c396017, type: 2}
+  - {fileID: 11400000, guid: 21241e4f63498774f8563798720c2291, type: 2}
+  - {fileID: 11400000, guid: 1839073b0a39756469e28e0bf77d67d8, type: 2}

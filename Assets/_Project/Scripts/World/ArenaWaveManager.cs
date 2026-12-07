@@ -12,6 +12,7 @@ namespace PixelFrontier.World
         [SerializeField] private GameObject[] waveEnemyPrefabs;
         [SerializeField] private GameObject bossPrefab;
         [SerializeField] private GameObject returnPortal;
+        [SerializeField] private WorldCatalogSO worldCatalog;
 
         private float _remainingTime;
         private float _spawnTimer;
@@ -25,9 +26,30 @@ namespace PixelFrontier.World
         public bool BossSpawned => _bossSpawned;
         public bool Victory => _victory;
 
+        private void OnEnable()
+        {
+            EventBus.Subscribe<CoopArenaStateSyncedEvent>(HandleCoopArenaSynced);
+        }
+
+        private void OnDisable()
+        {
+            EventBus.Unsubscribe<CoopArenaStateSyncedEvent>(HandleCoopArenaSynced);
+        }
+
         private void Start()
         {
+            if (worldCatalog != null && worldCatalog.worlds != null)
+            {
+                CoopCombatRegistry.RegisterWorlds(worldCatalog.worlds);
+            }
+
             WorldConfigSO cfg = WorldSelectionState.SelectedWorld;
+            if (cfg == null && CoopRuntimeBridge.IsCoopSessionActive && !string.IsNullOrEmpty(CoopRuntimeBridge.ActiveWorldId))
+            {
+                cfg = worldCatalog != null
+                    ? worldCatalog.FindById(CoopRuntimeBridge.ActiveWorldId)
+                    : CoopCombatRegistry.ResolveWorldById(CoopRuntimeBridge.ActiveWorldId);
+            }
             if (cfg != null && cfg.mode == GameModeType.Arena && cfg.bossPrefab != null)
             {
                 bossPrefab = cfg.bossPrefab;
@@ -44,6 +66,9 @@ namespace PixelFrontier.World
         {
             if (_victory) return;
 
+            // Clients never advance local Arena timers or spawn local waves; Host NetworkSessionState drives clock & NGO enemies.
+            if (CoopRuntimeBridge.IsCoopClient) return;
+
             float dt = Time.deltaTime;
             if (!_bossSpawned)
             {
@@ -56,6 +81,16 @@ namespace PixelFrontier.World
                     SpawnWaveEnemy();
                 }
             }
+        }
+
+        private void HandleCoopArenaSynced(CoopArenaStateSyncedEvent evt)
+        {
+            if (!CoopRuntimeBridge.IsCoopClient) return;
+            _remainingTime = evt.RemainingSeconds;
+            _bossSpawned = evt.BossSpawned;
+            _victory = evt.Victory;
+            if (returnPortal != null) returnPortal.SetActive(_victory);
+            PublishTimer();
         }
 
         public void InitializeForTests(float duration, GameObject testBossPrefab, GameObject portal)
@@ -94,23 +129,36 @@ namespace PixelFrontier.World
 
         private void SpawnWaveEnemy()
         {
+            if (CoopRuntimeBridge.IsCoopClient) return;
             if (waveEnemyPrefabs == null || waveEnemyPrefabs.Length == 0) return;
             GameObject prefab = waveEnemyPrefabs[Random.Range(0, waveEnemyPrefabs.Length)];
             if (prefab == null) return;
 
             float side = Random.value < 0.5f ? -1f : 1f;
-            Instantiate(prefab, new Vector3(side * spawnOffsetX, 0.05f, 0f), Quaternion.identity);
+            Vector3 pos = new(side * spawnOffsetX, 0.05f, 0f);
+            if (CoopRuntimeBridge.IsCoopHost && CoopRuntimeBridge.OnHostSpawnNetworkEnemy != null)
+            {
+                CoopRuntimeBridge.OnHostSpawnNetworkEnemy(prefab, pos, Quaternion.identity);
+            }
+            else
+            {
+                Instantiate(prefab, pos, Quaternion.identity);
+            }
         }
 
         private void SpawnBoss()
         {
+            if (CoopRuntimeBridge.IsCoopClient) return;
             _bossSpawned = true;
             PublishTimer();
 
             if (bossPrefab != null)
             {
-                GameObject bossGo = Instantiate(bossPrefab, new Vector3(spawnOffsetX * 0.7f, 0.1f, 0f), Quaternion.identity);
-                if (bossGo.TryGetComponent(out BossAI boss))
+                Vector3 pos = new(spawnOffsetX * 0.7f, 0.1f, 0f);
+                GameObject bossGo = (CoopRuntimeBridge.IsCoopHost && CoopRuntimeBridge.OnHostSpawnNetworkEnemy != null)
+                    ? CoopRuntimeBridge.OnHostSpawnNetworkEnemy(bossPrefab, pos, Quaternion.identity)
+                    : Instantiate(bossPrefab, pos, Quaternion.identity);
+                if (bossGo != null && bossGo.TryGetComponent(out BossAI boss))
                 {
                     boss.OnBossDefeated += HandleBossDefeated;
                 }
@@ -135,6 +183,11 @@ namespace PixelFrontier.World
             _lastPublishedBoss = _bossSpawned;
             _lastPublishedVictory = _victory;
             EventBus.Publish(new ArenaTimerChangedEvent(_remainingTime, _bossSpawned, _victory));
+
+            if (CoopRuntimeBridge.IsCoopHost)
+            {
+                CoopRuntimeBridge.OnHostPublishArenaState?.Invoke(_remainingTime, _bossSpawned, _victory);
+            }
         }
     }
 }

@@ -1,3 +1,4 @@
+using PixelFrontier.Combat;
 using PixelFrontier.Core;
 using PixelFrontier.Crafting;
 using PixelFrontier.Inventory;
@@ -23,6 +24,7 @@ namespace PixelFrontier.UI
 
         private void Awake()
         {
+            CoopCombatRegistry.RegisterWorlds(availableWorlds);
             if (closeButton != null) closeButton.onClick.AddListener(() => gameObject.SetActive(false));
             if (activateButton != null) activateButton.onClick.AddListener(HandleActivateClicked);
 
@@ -84,6 +86,16 @@ namespace PixelFrontier.UI
         {
             if (_selectedWorld == null || string.IsNullOrEmpty(_selectedWorld.sceneName)) return;
 
+            if (CoopRuntimeBridge.IsCoopSessionActive && !CoopRuntimeBridge.IsHost)
+            {
+                if (selectedDetailsText != null)
+                {
+                    selectedDetailsText.text = "Solo el Host puede abrir portales";
+                }
+                EventBus.Publish(new CoopToastMessageEvent("Solo el Host puede abrir portales"));
+                return;
+            }
+
             WorldSelectionState.SelectedWorld = _selectedWorld;
             WorldSelectionState.SessionGoldEarned = 0;
 
@@ -100,6 +112,14 @@ namespace PixelFrontier.UI
                     save.lastSceneName = _selectedWorld.sceneName;
                 }
                 GameManager.Instance.SaveGame();
+            }
+
+            if (CoopRuntimeBridge.IsCoopSessionActive && CoopRuntimeBridge.IsHost &&
+                CoopRuntimeBridge.OnHostRequestPortalTransition != null &&
+                CoopRuntimeBridge.OnHostRequestPortalTransition(_selectedWorld.worldId, _selectedWorld.defaultSeed, _selectedWorld.sceneName))
+            {
+                gameObject.SetActive(false);
+                return;
             }
 
             if (SceneLoader.Instance != null)
