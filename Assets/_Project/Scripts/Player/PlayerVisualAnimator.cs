@@ -46,10 +46,12 @@ namespace PixelFrontier.Player
 
         private float _walkTimer;
         private float _idleTimer;
+        private Vector3 _baseScale = Vector3.one;
 
         private void Awake()
         {
             if (spriteRenderer == null) spriteRenderer = GetComponentInChildren<SpriteRenderer>();
+            if (spriteRenderer != null) _baseScale = spriteRenderer.transform.localScale;
             if (body == null) body = GetComponent<Rigidbody2D>();
             if (combat == null) combat = GetComponent<PlayerCombat>();
             if (controller == null) controller = GetComponent<PlayerController>();
@@ -93,6 +95,7 @@ namespace PixelFrontier.Player
             if (attackingNow && atk != null)
             {
                 spriteRenderer.sprite = atk;
+                spriteRenderer.transform.localScale = Vector3.Lerp(spriteRenderer.transform.localScale, new Vector3(_baseScale.x * 1.08f, _baseScale.y * 0.94f, _baseScale.z), Time.deltaTime * 22f);
                 return;
             }
 
@@ -103,21 +106,26 @@ namespace PixelFrontier.Player
                 if (vy > 0.35f && jumpSp != null)
                 {
                     spriteRenderer.sprite = jumpSp;
+                    spriteRenderer.transform.localScale = Vector3.Lerp(spriteRenderer.transform.localScale, new Vector3(_baseScale.x * 0.92f, _baseScale.y * 1.08f, _baseScale.z), Time.deltaTime * 16f);
                     return;
                 }
                 if (vy <= 0.35f && fallSp != null)
                 {
                     spriteRenderer.sprite = fallSp;
+                    spriteRenderer.transform.localScale = Vector3.Lerp(spriteRenderer.transform.localScale, new Vector3(_baseScale.x * 0.96f, _baseScale.y * 1.04f, _baseScale.z), Time.deltaTime * 14f);
                     return;
                 }
             }
+
+            spriteRenderer.transform.localScale = Vector3.Lerp(spriteRenderer.transform.localScale, _baseScale, Time.deltaTime * 16f);
 
             // 3. Fluid 6-frame Walk cycle
             float vx = body != null ? Mathf.Abs(body.linearVelocity.x) : 0f;
             if (vx > 0.2f)
             {
                 _idleTimer = 0f;
-                _walkTimer += Time.deltaTime * walkFrameRate;
+                float speedScale = Mathf.Clamp(vx / 4.5f, 0.75f, 1.45f);
+                _walkTimer += Time.deltaTime * walkFrameRate * speedScale;
                 if (walks != null && walks.Length > 0)
                 {
                     int idx = Mathf.FloorToInt(_walkTimer) % walks.Length;

@@ -62,6 +62,7 @@ namespace PixelFrontier.UI
 
         private void Awake()
         {
+            UIStyleToolkit.ApplyUniformModalTheme(this, 0.88f);
             if (closeButton != null) closeButton.onClick.AddListener(() => gameObject.SetActive(false));
             if (unlockTabGoldButton != null) unlockTabGoldButton.onClick.AddListener(HandleUnlockTabWithGold);
             if (unlockTabGemsButton != null) unlockTabGemsButton.onClick.AddListener(HandleUnlockTabWithGems);

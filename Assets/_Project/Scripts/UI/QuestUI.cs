@@ -33,8 +33,51 @@ namespace PixelFrontier.UI
 
         private void Awake()
         {
+            ApplyCompactWoodTheme();
+            UIStyleToolkit.ApplyUniformModalTheme(this, 0.88f);
             if (closeButton != null) closeButton.onClick.AddListener(() => gameObject.SetActive(false));
             if (claimButton != null) claimButton.onClick.AddListener(HandleClaimClicked);
+        }
+
+        private void ApplyCompactWoodTheme()
+        {
+            var rootRt = GetComponent<RectTransform>();
+            if (rootRt != null) rootRt.sizeDelta = new Vector2(820f, 500f);
+
+            var stepBox = transform.Find("StepByStepBox");
+            if (stepBox != null)
+            {
+                var img = stepBox.GetComponent<Image>();
+                if (img != null) img.color = UIStyleToolkit.WoodCardBg;
+                var rt = stepBox.GetComponent<RectTransform>();
+                if (rt != null)
+                {
+                    rt.anchoredPosition = new Vector2(0f, -192f);
+                    rt.sizeDelta = new Vector2(760f, 84f);
+                }
+            }
+
+            var whereBox = transform.Find("WhereToFindBox");
+            if (whereBox != null)
+            {
+                var img = whereBox.GetComponent<Image>();
+                if (img != null) img.color = UIStyleToolkit.WoodCardBg;
+                var rt = whereBox.GetComponent<RectTransform>();
+                if (rt != null)
+                {
+                    rt.anchoredPosition = new Vector2(0f, -284f);
+                    rt.sizeDelta = new Vector2(760f, 48f);
+                }
+            }
+
+            var prog = transform.Find("QuestProgress") as RectTransform;
+            if (prog != null) prog.anchoredPosition = new Vector2(0f, -338f);
+            var rew = transform.Find("QuestReward") as RectTransform;
+            if (rew != null) rew.anchoredPosition = new Vector2(0f, -366f);
+            var chips = transform.Find("QuestRewardChips") as RectTransform;
+            if (chips != null) chips.anchoredPosition = new Vector2(0f, 76f);
+            var claim = transform.Find("ClaimButton") as RectTransform;
+            if (claim != null) claim.anchoredPosition = new Vector2(0f, 22f);
         }
 
         private void OnEnable()

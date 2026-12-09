@@ -26,7 +26,12 @@ MonoBehaviour:
   - {fileID: 537916368840291075, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
   - {fileID: 9158010785124311841, guid: c5fddf811462cea4a909c824ddb56b7c, type: 3}
   - {fileID: 8202154967868455465, guid: 7827b23a71719774aa351c0a1ef2de86, type: 3}
-  bossPrefab: {fileID: 0}
+  bossPrefab: {fileID: 6909793356541425821, guid: 4821f1f61c9ea924c8e37303ca0093e5, type: 3}
   skyBackgroundSprite: {fileID: 21300000, guid: fac5613df899c284e925bf42c7b0349a, type: 3}
   farParallaxSprite: {fileID: 21300000, guid: d111af06e629c164cb366860e5dc4afa, type: 3}
   midParallaxSprite: {fileID: 21300000, guid: 84f033a65b42adb45856c1d004caa1bc, type: 3}
+  ambienceKind: 2
+  zoneCount: 4
+  zoneWidth: 34
+  endBossSpawnChance: 0.9
+  arenaWallTint: {r: 0.54, g: 0.58, b: 0.66, a: 1}

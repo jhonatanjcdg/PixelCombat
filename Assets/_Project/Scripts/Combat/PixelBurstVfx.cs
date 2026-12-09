@@ -61,6 +61,12 @@ namespace PixelFrontier.Combat
         {
             if (!Application.isPlaying) return;
 
+            if (VFXManager.Instance != null && Core.ObjectPool.Instance != null)
+            {
+                VFXManager.Instance.SpawnBurst(worldPos, primaryColor, secondaryColor, count, speed, gravity, lifetime, scale);
+                return;
+            }
+
             var root = new GameObject("PixelBurstVfx");
             root.transform.position = worldPos;
             var vfx = root.AddComponent<PixelBurstVfx>();

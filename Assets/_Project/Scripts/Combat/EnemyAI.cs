@@ -6,16 +6,8 @@ using UnityEngine;
 
 namespace PixelFrontier.Combat
 {
-    [RequireComponent(typeof(Rigidbody2D))]
-    public sealed class EnemyAI : MonoBehaviour, IDamageable
+    public sealed class EnemyAI : CombatEntityBase
     {
-        [Header("Stats")]
-        [SerializeField] private int maxHP = 30;
-        [SerializeField] private int defense = 1;
-        [SerializeField] private int attackDamage = 12;
-        [SerializeField] private float knockbackForce = 4.0f;
-        [SerializeField] private float knockbackResist = 0.1f;
-
         [Header("Movement & AI")]
         [SerializeField] private float patrolSpeed = 1.5f;
         [SerializeField] private float chaseSpeed = 2.5f;
@@ -31,11 +23,17 @@ namespace PixelFrontier.Combat
         [SerializeField] private float lungeSpeedMultiplier = 1.65f;
         [SerializeField] private float lungeCooldown = 4.0f;
 
-        [Header("Visuals & Drops")]
-        [SerializeField] private string enemyId = "slime";
-        [SerializeField] private SpriteRenderer spriteRenderer;
-        [SerializeField] private Material whiteFlashMaterial;
-        [SerializeField] private WorldHealthBar healthBar;
+        [Header("Smart Jump, Telegraph & Ranged (v0.8.0)")]
+        [SerializeField] private bool canSmartJump = true;
+        [SerializeField] private float jumpForce = 8.2f;
+        [SerializeField] private float smartJumpCooldown = 1.05f;
+        [SerializeField] private float meleeTelegraphDuration = 0.22f;
+        [SerializeField] private bool isRangedEnemy;
+        [SerializeField] private GameObject projectilePrefab;
+        [SerializeField] private float rangedAttackRange = 7.5f;
+        [SerializeField] private float projectileSpeed = 6.2f;
+
+        [Header("Drops")]
         [SerializeField] private GameObject pickupPrefab;
         [SerializeField] private int minDrops = 1;
         [SerializeField] private int maxDrops = 2;
@@ -47,72 +45,58 @@ namespace PixelFrontier.Combat
         [SerializeField] private GameObject eggPickupPrefab;
         [SerializeField] [Range(0f, 1f)] private float eggDropChance = 0.12f;
 
-        private Rigidbody2D _rb;
         private Transform _playerTransform;
         private IDamageable _playerDamageable;
         private Vector3 _spawnPosition;
-        private int _currentHP;
-        private int _scaledMaxHP;
-        private int _coopEntityKey;
         private int _patrolDirection = 1;
         private float _attackTimer;
         private float _hurtTimer;
-        private float _flashTimer;
         private float _lungeActiveTimer;
         private float _lungeCooldownTimer;
         private float _lungeDirection = 1f;
+        private float _smartJumpTimer;
+        private float _telegraphTimer;
+        private bool _isTelegraphing;
+        private bool _pendingRangedShot;
         private float _resolveRetryTimer;
-        private Color _originalColor = Color.white;
-        private Material _originalMaterial;
-        private EnemyVisualAnimator _visualAnimator;
-        private bool _isCoopClientPuppet;
-        private bool _isDeadProcessed;
-        private float _burnTimer;
-        private float _burnTickTimer;
-        private float _freezeTimer;
+        private bool _globalArenaChase;
 
-        public bool IsBurning => _burnTimer > 0f;
-        public bool IsFrozen => _freezeTimer > 0f;
+        public bool GlobalArenaChase => _globalArenaChase;
+        public override Vector3 HitPopupPosition => transform.position + new Vector3(0f, 1.0f, 0f);
 
-        public Func<int, float, float, float, bool> DirectNetworkDamageHandler { get; set; }
-        public Action<int, bool, bool> OnHostAuthoritativeHitApplied { get; set; }
+        private float EffectiveChaseSpeed => chaseSpeed * (1f + Mathf.Max(0, difficultyTier - 1) * 0.08f) * (_freezeTimer > 0f ? 0.45f : 1f);
+        private float EffectiveAttackCooldown => Mathf.Max(0.45f, attackCooldown * (1f - Mathf.Max(0, difficultyTier - 1) * 0.06f));
+        private float EffectiveDetectRange => _globalArenaChase ? float.PositiveInfinity : detectRange + Mathf.Max(0, difficultyTier - 1) * 0.65f;
 
-        public bool IsAlive => _currentHP > 0 && !_isDeadProcessed;
-        public int CurrentHP => _currentHP;
-        public int EffectiveMaxHP => _scaledMaxHP > 0 ? _scaledMaxHP : maxHP;
-        public int CoopEntityKey => _coopEntityKey;
-        public bool FacingLeft => spriteRenderer != null && spriteRenderer.flipX;
-        public int Defense => defense;
-        public float KnockbackResist => knockbackResist;
-        public DamageTargetType TargetType => DamageTargetType.Enemy;
-        public Vector3 HitPopupPosition => transform.position + new Vector3(0f, 1.0f, 0f);
+        public void SetGlobalArenaChase(bool enabled)
+        {
+            _globalArenaChase = enabled;
+        }
+
+        public void ConfigureRanged(bool ranged, GameObject projPrefab, float range = 7.5f, float speed = 6.2f)
+        {
+            isRangedEnemy = ranged;
+            projectilePrefab = projPrefab;
+            rangedAttackRange = range;
+            projectileSpeed = speed;
+        }
+
+        public bool CanDetectTargetAtDistance(float absDx, float absDy)
+        {
+            if (_globalArenaChase) return true;
+            return absDx <= EffectiveDetectRange && absDy <= 3.2f;
+        }
 
         private void Awake()
         {
-            _rb = GetComponent<Rigidbody2D>();
-            _rb.interpolation = RigidbodyInterpolation2D.Interpolate;
-            _rb.freezeRotation = true;
-
-            if (spriteRenderer == null)
-            {
-                spriteRenderer = GetComponentInChildren<SpriteRenderer>();
-            }
-            if (spriteRenderer != null)
-            {
-                _originalColor = spriteRenderer.color;
-                _originalMaterial = spriteRenderer.sharedMaterial;
-            }
-            _visualAnimator = GetComponent<EnemyVisualAnimator>();
-
+            InitializeCombatBase();
             _spawnPosition = transform.position;
-            _scaledMaxHP = CoopDifficultyScaler.ScaleMaxHPForCurrentSession(maxHP);
-            _currentHP = _scaledMaxHP;
-            healthBar?.SetHealth(_currentHP, _scaledMaxHP);
         }
 
         private void OnEnable()
         {
             _isDeadProcessed = false;
+            _isTelegraphing = false;
             _coopEntityKey = CoopCombatRegistry.RegisterEnemy(this);
             EventBus.Subscribe<CoopDifficultyScaleChangedEvent>(HandleCoopDifficultyChanged);
         }
@@ -124,127 +108,33 @@ namespace PixelFrontier.Combat
             _coopEntityKey = 0;
         }
 
-        private void HandleCoopDifficultyChanged(CoopDifficultyScaleChangedEvent evt)
-        {
-            ApplyCoopDifficultyScale(evt.ActivePlayerCount);
-        }
-
-        public void ApplyCoopDifficultyScale(int playerCount)
-        {
-            int newMax = CoopDifficultyScaler.ScaleMaxHP(maxHP, playerCount);
-            if (_scaledMaxHP <= 0)
-            {
-                _scaledMaxHP = newMax;
-                _currentHP = newMax;
-            }
-            else if (newMax != _scaledMaxHP)
-            {
-                float ratio = Mathf.Clamp01((float)_currentHP / _scaledMaxHP);
-                _scaledMaxHP = newMax;
-                if (IsAlive)
-                {
-                    _currentHP = Mathf.Max(1, Mathf.RoundToInt(_scaledMaxHP * ratio));
-                }
-            }
-            healthBar?.SetHealth(_currentHP, _scaledMaxHP);
-        }
-
         private void Start()
         {
             ResolvePlayerReference();
-        }
-
-        private float EffectiveChaseSpeed => chaseSpeed * (1f + Mathf.Max(0, difficultyTier - 1) * 0.08f) * (_freezeTimer > 0f ? 0.45f : 1f);
-        private float EffectiveAttackCooldown => Mathf.Max(0.45f, attackCooldown * (1f - Mathf.Max(0, difficultyTier - 1) * 0.06f));
-        private float EffectiveDetectRange => detectRange + Mathf.Max(0, difficultyTier - 1) * 0.65f;
-
-        public void ApplyElementalStatus(bool burn, bool freeze, float duration = 4f)
-        {
-            if (!IsAlive) return;
-            if (burn)
-            {
-                _burnTimer = Mathf.Max(_burnTimer, duration);
-                if (_burnTickTimer <= 0f) _burnTickTimer = 0.85f;
-            }
-            if (freeze)
-            {
-                _freezeTimer = Mathf.Max(_freezeTimer, duration);
-            }
         }
 
         private void Update()
         {
             float dt = Time.deltaTime;
 
-            if (_attackTimer > 0f)
-            {
-                _attackTimer -= dt;
-            }
+            if (_attackTimer > 0f) _attackTimer -= dt;
+            if (_hurtTimer > 0f) _hurtTimer -= dt;
+            if (_lungeActiveTimer > 0f) _lungeActiveTimer -= dt;
+            if (_lungeCooldownTimer > 0f) _lungeCooldownTimer -= dt;
+            if (_smartJumpTimer > 0f) _smartJumpTimer -= dt;
 
-            if (_hurtTimer > 0f)
+            if (_isTelegraphing)
             {
-                _hurtTimer -= dt;
-            }
-
-            if (_lungeActiveTimer > 0f)
-            {
-                _lungeActiveTimer -= dt;
-            }
-
-            if (_lungeCooldownTimer > 0f)
-            {
-                _lungeCooldownTimer -= dt;
-            }
-
-            if (_flashTimer > 0f)
-            {
-                _flashTimer -= dt;
-                if (_flashTimer <= 0f && spriteRenderer != null)
+                _telegraphTimer -= dt;
+                if (_telegraphTimer <= 0f)
                 {
-                    if (_originalMaterial != null) spriteRenderer.sharedMaterial = _originalMaterial;
-                    spriteRenderer.color = ResolveElementalTint();
-                }
-            }
-            else if (spriteRenderer != null && (_burnTimer > 0f || _freezeTimer > 0f))
-            {
-                spriteRenderer.color = ResolveElementalTint();
-            }
-
-            if (_freezeTimer > 0f)
-            {
-                _freezeTimer -= dt;
-                if (_freezeTimer <= 0f && _flashTimer <= 0f && spriteRenderer != null)
-                {
-                    spriteRenderer.color = ResolveElementalTint();
+                    _isTelegraphing = false;
+                    if (spriteRenderer != null) spriteRenderer.color = ResolveElementalTint();
+                    ExecuteTelegraphedStrike();
                 }
             }
 
-            if (_burnTimer > 0f && IsAlive)
-            {
-                _burnTimer -= dt;
-                _burnTickTimer -= dt;
-                if (_burnTickTimer <= 0f)
-                {
-                    _burnTickTimer = 1.0f;
-                    int burnDmg = Mathf.Max(4, Mathf.RoundToInt(EffectiveMaxHP * 0.06f));
-                    _currentHP = Mathf.Max(0, _currentHP - burnDmg);
-                    healthBar?.SetHealth(_currentHP, EffectiveMaxHP);
-                    EventBus.Publish(new DamageDealtEvent(HitPopupPosition, burnDmg, false, false));
-                    PixelBurstVfx.Spawn(HitPopupPosition, new Color(1f, 0.48f, 0.12f, 1f), new Color(1f, 0.88f, 0.25f, 1f), 5, 2.4f, -1.2f, 0.28f, 0.42f);
-                    if (_currentHP <= 0) Die();
-                }
-                if (_burnTimer <= 0f && _flashTimer <= 0f && spriteRenderer != null)
-                {
-                    spriteRenderer.color = ResolveElementalTint();
-                }
-            }
-        }
-
-        private Color ResolveElementalTint()
-        {
-            if (_freezeTimer > 0f) return new Color(0.55f, 0.88f, 1f, 1f);
-            if (_burnTimer > 0f) return new Color(1f, 0.64f, 0.42f, 1f);
-            return _originalColor;
+            TickCombatBaseTimers(dt, 0.06f, 4, suppressTintOverride: _isTelegraphing);
         }
 
         private void FixedUpdate()
@@ -264,8 +154,9 @@ namespace PixelFrontier.Combat
                 return;
             }
 
-            if (_hurtTimer > 0f)
+            if (_hurtTimer > 0f || _isTelegraphing)
             {
+                if (_isTelegraphing) _rb.linearVelocity = new Vector2(0f, _rb.linearVelocity.y);
                 return;
             }
 
@@ -289,15 +180,26 @@ namespace PixelFrontier.Combat
             if (playerValid)
             {
                 float dx = activeTargetTransform.position.x - transform.position.x;
-                float dy = Mathf.Abs(activeTargetTransform.position.y - transform.position.y);
+                float dySigned = activeTargetTransform.position.y - transform.position.y;
+                float dy = Mathf.Abs(dySigned);
                 float absDx = Mathf.Abs(dx);
 
-                if (absDx <= attackRange && dy <= 1.25f)
+                // Melee attack range check
+                if (absDx <= attackRange && dy <= 1.35f)
                 {
                     _lungeActiveTimer = 0f;
                     _rb.linearVelocity = new Vector2(0f, _rb.linearVelocity.y);
                     UpdateFacing(dx);
-                    TryAttackTarget(dx, activeTargetTransform, activeTargetDamageable);
+                    TryStartTelegraphAttack(isRanged: false);
+                    return;
+                }
+
+                // Ranged attack check (only when ranged is configured and target is within ranged line)
+                if (isRangedEnemy && projectilePrefab != null && absDx <= rangedAttackRange && absDx > attackRange * 1.15f && dy <= 3.5f && _attackTimer <= 0f)
+                {
+                    _rb.linearVelocity = new Vector2(0f, _rb.linearVelocity.y);
+                    UpdateFacing(dx);
+                    TryStartTelegraphAttack(isRanged: true);
                     return;
                 }
 
@@ -308,10 +210,10 @@ namespace PixelFrontier.Combat
                     return;
                 }
 
-                if (absDx <= EffectiveDetectRange && dy <= 3.2f)
+                if (CanDetectTargetAtDistance(absDx, dy))
                 {
-                    float chaseDir = Mathf.Sign(dx);
-                    if (canLungeOnAggro && _lungeCooldownTimer <= 0f && absDx > attackRange * 1.45f && absDx <= EffectiveDetectRange * 0.72f)
+                    float chaseDir = absDx > 0.05f ? Mathf.Sign(dx) : _patrolDirection;
+                    if (canLungeOnAggro && _lungeCooldownTimer <= 0f && absDx > attackRange * 1.45f && absDx <= 5.5f)
                     {
                         _lungeDirection = chaseDir;
                         _lungeActiveTimer = 0.28f;
@@ -321,6 +223,7 @@ namespace PixelFrontier.Combat
                         return;
                     }
 
+                    TrySmartJump(chaseDir, dySigned, absDx);
                     _rb.linearVelocity = new Vector2(chaseDir * EffectiveChaseSpeed, _rb.linearVelocity.y);
                     UpdateFacing(chaseDir);
                     return;
@@ -342,157 +245,115 @@ namespace PixelFrontier.Combat
             UpdateFacing(_patrolDirection);
         }
 
-        public void SetCoopClientPuppetMode(bool isClientPuppet)
+        private void TrySmartJump(float chaseDir, float dySigned, float absDx)
         {
-            _isCoopClientPuppet = isClientPuppet;
-            if (_rb != null)
+            if (!canSmartJump || _smartJumpTimer > 0f) return;
+            if (Mathf.Abs(_rb.linearVelocity.y) > 0.25f) return;
+
+            bool playerHigherOnPlatform = dySigned > 0.85f && absDx < 6.5f;
+            bool blockedByWall = false;
+            if (!playerHigherOnPlatform)
             {
-                _rb.bodyType = isClientPuppet ? RigidbodyType2D.Kinematic : RigidbodyType2D.Dynamic;
-                _rb.linearVelocity = Vector2.zero;
+                RaycastHit2D hit = Physics2D.Raycast(
+                    (Vector2)transform.position + new Vector2(0f, 0.35f),
+                    new Vector2(chaseDir, 0f),
+                    0.85f,
+                    1 << 8);
+                blockedByWall = hit.collider != null;
+            }
+
+            if (playerHigherOnPlatform || blockedByWall)
+            {
+                _smartJumpTimer = smartJumpCooldown;
+                _rb.linearVelocity = new Vector2(_rb.linearVelocity.x, jumpForce);
             }
         }
 
-        public void ApplyNetworkVisualState(bool flipX, int currentHp, int scaledMaxHp)
+        private void TryStartTelegraphAttack(bool isRanged)
         {
+            if (_attackTimer > 0f || _isTelegraphing) return;
+
+            _isTelegraphing = true;
+            _pendingRangedShot = isRanged;
+            _telegraphTimer = Mathf.Max(0.10f, meleeTelegraphDuration);
+            _attackTimer = EffectiveAttackCooldown;
+
             if (spriteRenderer != null)
             {
-                spriteRenderer.flipX = flipX;
+                spriteRenderer.color = isRanged
+                    ? new Color(0.82f, 0.48f, 1.0f, 1f)
+                    : new Color(1.0f, 0.72f, 0.32f, 1f);
             }
-            if (scaledMaxHp > 0) _scaledMaxHP = scaledMaxHp;
-            _currentHP = Mathf.Clamp(currentHp, 0, EffectiveMaxHP);
-            healthBar?.SetHealth(_currentHP, EffectiveMaxHP);
+            _visualAnimator?.TriggerHitPunch();
+        }
 
-            if (_currentHP <= 0 && !_isDeadProcessed)
+        private void ExecuteTelegraphedStrike()
+        {
+            if (!IsAlive || _isCoopClientPuppet || CoopRuntimeBridge.IsCoopClient) return;
+
+            if (!CoopCombatRegistry.FindClosestAlivePlayer(
+                transform.position,
+                _playerTransform,
+                _playerDamageable,
+                out Transform targetTransform,
+                out IDamageable targetDamageable) || targetDamageable == null || !targetDamageable.IsAlive)
             {
-                HideDeadVisualsOnly();
+                return;
+            }
+
+            float dx = targetTransform.position.x - transform.position.x;
+            float dy = Mathf.Abs(targetTransform.position.y - transform.position.y);
+
+            if (_pendingRangedShot && projectilePrefab != null)
+            {
+                if (Mathf.Abs(dx) <= rangedAttackRange + 1.5f)
+                {
+                    Vector3 origin = transform.position + new Vector3(Mathf.Sign(dx) * 0.45f, 0.65f, 0f);
+                    Vector2 toTarget = ((Vector2)targetTransform.position + new Vector2(0f, 0.45f)) - (Vector2)origin;
+                    if (toTarget.sqrMagnitude < 0.01f) toTarget = new Vector2(Mathf.Sign(dx), 0f);
+                    Vector2 vel = toTarget.normalized * projectileSpeed;
+                    GameObject projGo = Instantiate(projectilePrefab, origin, Quaternion.identity);
+                    if (projGo != null && projGo.TryGetComponent(out EnemyProjectile proj))
+                    {
+                        proj.Initialize(vel, EffectiveAttackDamage, knockbackForce * 0.65f, gameObject, 3.0f);
+                    }
+                }
+                return;
+            }
+
+            if (Mathf.Abs(dx) <= attackRange + 0.55f && dy <= 1.55f)
+            {
+                float hitDir = Mathf.Abs(dx) > 0.01f ? Mathf.Sign(dx) : _patrolDirection;
+                var info = new DamageInfo(EffectiveAttackDamage, 1f, hitDir, knockbackForce, gameObject);
+                targetDamageable.TakeDamage(in info);
+
+                if (inflictsStatus && targetTransform != null && UnityEngine.Random.value <= statusApplyChance)
+                {
+                    if (targetTransform.TryGetComponent(out StatusEffectHandler handler))
+                    {
+                        handler.ApplyEffect(statusEffectToInflict);
+                    }
+                }
             }
         }
 
-        public DamageResult TakeDamage(in DamageInfo damageInfo)
+        protected override void OnAfterAuthoritativeDamage(in DamageInfo damageInfo)
         {
-            if (!IsAlive)
-            {
-                return new DamageResult(0, false, false);
-            }
-
-            // Co-op client delegates authoritative enemy damage directly to this enemy's NetworkObject
-            if (_isCoopClientPuppet || CoopRuntimeBridge.IsCoopClient)
-            {
-                if (DirectNetworkDamageHandler != null)
-                {
-                    DirectNetworkDamageHandler(
-                        damageInfo.RawAttackerAtk,
-                        damageInfo.SkillMultiplier,
-                        damageInfo.HitDirection,
-                        damageInfo.KnockbackForce);
-                    return new DamageResult(1, false, false);
-                }
-
-                if (_coopEntityKey != 0 && CoopRuntimeBridge.OnClientRequestEnemyDamage != null)
-                {
-                    CoopRuntimeBridge.OnClientRequestEnemyDamage(
-                        _coopEntityKey,
-                        damageInfo.RawAttackerAtk,
-                        damageInfo.SkillMultiplier,
-                        damageInfo.HitDirection,
-                        damageInfo.KnockbackForce);
-                    return new DamageResult(1, false, false);
-                }
-            }
-
-            DamageCalculator.CalculationResult calc = DamageCalculator.Calculate(
-                damageInfo.RawAttackerAtk,
-                defense,
-                damageInfo.SkillMultiplier);
-
-            int maxHealth = EffectiveMaxHP;
-            _currentHP = Mathf.Max(0, _currentHP - calc.Damage);
-            healthBar?.SetHealth(_currentHP, maxHealth);
-
-            EventBus.Publish(new DamageDealtEvent(HitPopupPosition, calc.Damage, calc.IsCritical, false));
-
+            _isTelegraphing = false;
             _hurtTimer = hurtStunDuration;
             _rb.linearVelocity = DamageCalculator.CalculateKnockback(
                 damageInfo.HitDirection,
                 damageInfo.KnockbackForce,
                 knockbackResist);
-
-            PlayHitFeedback();
-
-            bool killed = _currentHP <= 0;
-            if (OnHostAuthoritativeHitApplied != null)
-            {
-                OnHostAuthoritativeHitApplied.Invoke(calc.Damage, calc.IsCritical, killed);
-            }
-            else if (CoopRuntimeBridge.IsCoopSessionActive && CoopRuntimeBridge.IsHost && _coopEntityKey != 0)
-            {
-                CoopRuntimeBridge.OnHostBroadcastEnemyDamage?.Invoke(
-                    _coopEntityKey, _currentHP, maxHealth, calc.Damage, calc.IsCritical, killed);
-            }
-
-            if (killed)
-            {
-                Die();
-            }
-
-            return new DamageResult(calc.Damage, calc.IsCritical, killed);
         }
 
-        public void ApplyNetworkDamageSnapshot(int newHp, int scaledMaxHp, int damageAmount, bool isCritical, bool killed)
+        protected override void OnPlayHitFeedback()
         {
-            if (scaledMaxHp > 0) _scaledMaxHP = scaledMaxHp;
-            _currentHP = Mathf.Clamp(newHp, 0, EffectiveMaxHP);
-            healthBar?.SetHealth(_currentHP, EffectiveMaxHP);
-
-            if (damageAmount > 0)
-            {
-                EventBus.Publish(new DamageDealtEvent(HitPopupPosition, damageAmount, isCritical, false));
-                PlayHitFeedback();
-            }
-
-            if (killed || _currentHP <= 0)
-            {
-                Die();
-            }
-        }
-
-        private void PlayHitFeedback()
-        {
-            if (spriteRenderer != null)
-            {
-                if (whiteFlashMaterial != null)
-                {
-                    spriteRenderer.sharedMaterial = whiteFlashMaterial;
-                }
-                spriteRenderer.color = whiteFlashMaterial != null ? Color.white : new Color(1f, 0.55f, 0.55f, 1f);
-                _flashTimer = 0.085f;
-            }
-            _visualAnimator?.TriggerHitPunch();
+            PlayWhiteHitFlash(!_isTelegraphing);
             PixelBurstSpawner.Instance?.SpawnEnemyHit(HitPopupPosition, enemyId);
         }
 
-        private void TryAttackTarget(float dx, Transform targetTransform, IDamageable targetDamageable)
-        {
-            if (_attackTimer > 0f || targetDamageable == null || !targetDamageable.IsAlive)
-            {
-                return;
-            }
-
-            _attackTimer = EffectiveAttackCooldown;
-            float hitDir = Mathf.Abs(dx) > 0.01f ? Mathf.Sign(dx) : _patrolDirection;
-            var info = new DamageInfo(attackDamage, 1f, hitDir, knockbackForce, gameObject);
-            targetDamageable.TakeDamage(in info);
-
-            if (inflictsStatus && targetTransform != null && UnityEngine.Random.value <= statusApplyChance)
-            {
-                if (targetTransform.TryGetComponent(out StatusEffectHandler handler))
-                {
-                    handler.ApplyEffect(statusEffectToInflict);
-                }
-            }
-        }
-
-        private void Die()
+        protected override void OnEntityDie()
         {
             if (_isDeadProcessed) return;
             _isDeadProcessed = true;
@@ -503,7 +364,6 @@ namespace PixelFrontier.Combat
 
             if (OnHostAuthoritativeHitApplied != null)
             {
-                // Keep NetworkObject active briefly so NetworkEnemySync finishes RPC delivery before Despawn.
                 HideDeadVisualsOnly();
             }
             else
@@ -512,21 +372,9 @@ namespace PixelFrontier.Combat
             }
         }
 
-        private void HideDeadVisualsOnly()
-        {
-            if (_rb != null) _rb.linearVelocity = Vector2.zero;
-            if (spriteRenderer != null) spriteRenderer.enabled = false;
-            if (healthBar != null) healthBar.gameObject.SetActive(false);
-            Collider2D[] cols = GetComponentsInChildren<Collider2D>();
-            for (int i = 0; i < cols.Length; i++) cols[i].enabled = false;
-        }
-
         private void SpawnDrops()
         {
-            if (ObjectPool.Instance == null)
-            {
-                return;
-            }
+            if (ObjectPool.Instance == null) return;
 
             if (pickupPrefab != null)
             {
@@ -560,14 +408,6 @@ namespace PixelFrontier.Combat
             {
                 _playerTransform = playerGo.transform;
                 _playerDamageable = playerGo.GetComponent<IDamageable>();
-            }
-        }
-
-        private void UpdateFacing(float dir)
-        {
-            if (spriteRenderer != null && Mathf.Abs(dir) > 0.01f)
-            {
-                spriteRenderer.flipX = dir < 0f;
             }
         }
     }

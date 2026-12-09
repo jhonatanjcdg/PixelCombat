@@ -60,6 +60,7 @@ namespace PixelFrontier.UI
 
         private void Awake()
         {
+            UIStyleToolkit.ApplyUniformModalTheme(this, 0.88f);
             if (closeButton != null) closeButton.onClick.AddListener(ClosePanel);
             if (currencyBoostButton != null) currencyBoostButton.onClick.AddListener(HandleCurrencyBoostClicked);
             if (searchInputField != null) searchInputField.onValueChanged.AddListener(SetSearchQuery);

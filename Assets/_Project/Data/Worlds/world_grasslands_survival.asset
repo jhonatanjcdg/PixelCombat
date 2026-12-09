@@ -29,3 +29,8 @@ MonoBehaviour:
   skyBackgroundSprite: {fileID: 21300000, guid: 91ec58405b9a28e4abde9acb9d907cd3, type: 3}
   farParallaxSprite: {fileID: 21300000, guid: c4a8d4eb3c19866408a95aa90295c5d3, type: 3}
   midParallaxSprite: {fileID: 21300000, guid: a2d597eab757275469efdb950de5ad0a, type: 3}
+  ambienceKind: 1
+  zoneCount: 4
+  zoneWidth: 34
+  endBossSpawnChance: 0.9
+  arenaWallTint: {r: 0.54, g: 0.58, b: 0.66, a: 1}

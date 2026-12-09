@@ -1,0 +1,123 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &152995809563664012
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 213047704706485111, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 213047704706485111, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 213047704706485111, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 213047704706485111, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 213047704706485111, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 213047704706485111, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 213047704706485111, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 213047704706485111, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 213047704706485111, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 213047704706485111, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1121837456186757455, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: m_InScenePlaced
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 1121837456186757455, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: GlobalObjectIdHash
+      value: 2626891905
+      objectReference: {fileID: 0}
+    - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: maxHP
+      value: 1280
+      objectReference: {fileID: 0}
+    - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: defense
+      value: 22
+      objectReference: {fileID: 0}
+    - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: enemyId
+      value: boss_inferno_lord
+      objectReference: {fileID: 0}
+    - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: bossName
+      value: "Se\xF1or Infernal"
+      objectReference: {fileID: 0}
+    - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: gemReward
+      value: 25
+      objectReference: {fileID: 0}
+    - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: goldReward
+      value: 600
+      objectReference: {fileID: 0}
+    - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: attackDamage
+      value: 58
+      objectReference: {fileID: 0}
+    - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: minionPrefab
+      value: 
+      objectReference: {fileID: 2726538913721223033, guid: 6a88fbd6419a5fd4ca0848cda48f2ffa, type: 3}
+    - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: rareDropPrefab
+      value: 
+      objectReference: {fileID: 4801489710288215270, guid: edff205356fc5c54a9bbb5d72b2d9c04, type: 3}
+    - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: furyAuraColor.b
+      value: 0.16078432
+      objectReference: {fileID: 0}
+    - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: furyAuraColor.g
+      value: 0.34509805
+      objectReference: {fileID: 0}
+    - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: furyAuraColor.r
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: projectilePrefab
+      value: 
+      objectReference: {fileID: 6096842964405063526, guid: 27cad7c732dfac14cb13b095b9612c27, type: 3}
+    - target: {fileID: 3547910035569897742, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: m_Name
+      value: Boss_InfernoLord
+      objectReference: {fileID: 0}
+    - target: {fileID: 7168929392059489708, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: m_Sprite
+      value: 
+      objectReference: {fileID: 21300000, guid: 800646147be8b5440867e5a35b932d24, type: 3}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}

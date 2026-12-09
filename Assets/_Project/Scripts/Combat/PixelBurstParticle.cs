@@ -17,6 +17,8 @@ namespace PixelFrontier.Combat
         private float _elapsed;
         private float _angularSpeed;
         private Color _baseColor = Color.white;
+        private float _defaultLifetime = -1f;
+        private float _defaultGravity = -1f;
 
         private void Awake()
         {
@@ -28,10 +30,14 @@ namespace PixelFrontier.Combat
             {
                 _baseColor = spriteRenderer.color;
             }
+            _defaultLifetime = lifetime;
+            _defaultGravity = gravity;
         }
 
         public void Launch(Vector2 velocity, Color tint, float angularSpeed = 180f)
         {
+            if (_defaultLifetime > 0f) lifetime = _defaultLifetime;
+            if (_defaultGravity >= 0f) gravity = _defaultGravity;
             _velocity = velocity;
             _elapsed = 0f;
             _angularSpeed = angularSpeed;
@@ -41,6 +47,31 @@ namespace PixelFrontier.Combat
                 spriteRenderer.color = tint;
             }
             transform.rotation = Quaternion.identity;
+            transform.localScale = Vector3.one;
+        }
+
+        public void Configure(
+            Vector2 velocity,
+            Color tint,
+            float angularSpeed,
+            float customLifetime,
+            float customGravity,
+            float customScale,
+            Sprite customSprite = null)
+        {
+            lifetime = Mathf.Max(0.08f, customLifetime);
+            gravity = customGravity;
+            _velocity = velocity;
+            _elapsed = 0f;
+            _angularSpeed = angularSpeed;
+            if (spriteRenderer != null)
+            {
+                if (customSprite != null) spriteRenderer.sprite = customSprite;
+                _baseColor = tint;
+                spriteRenderer.color = tint;
+            }
+            transform.rotation = Quaternion.identity;
+            transform.localScale = Vector3.one * customScale;
         }
 
         public void OnSpawnFromPool()

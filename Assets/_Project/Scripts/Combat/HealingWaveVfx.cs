@@ -64,6 +64,12 @@ namespace PixelFrontier.Combat
         {
             if (!Application.isPlaying) return;
 
+            if (VFXManager.Instance != null && Core.ObjectPool.Instance != null)
+            {
+                VFXManager.Instance.SpawnHealingWave(worldPos, maxScale);
+                return;
+            }
+
             var go = new GameObject("HealingWaveVfx");
             go.transform.position = worldPos + new Vector3(0f, 0.65f, 0f);
             var wave = go.AddComponent<HealingWaveVfx>();

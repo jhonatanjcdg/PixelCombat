@@ -13,11 +13,16 @@ MonoBehaviour:
   m_Name: WorldCatalog
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.World.WorldCatalogSO
   worlds:
-  - {fileID: 11400000, guid: 3dee072c21290aa43b539f4d26eac26f, type: 2}
-  - {fileID: 11400000, guid: 62be01562a0683b4c859e73f69a26b90, type: 2}
   - {fileID: 11400000, guid: bc7e2fd0f250b0846a95124320cad417, type: 2}
-  - {fileID: 11400000, guid: efaf7280f5b5214488ed995d6e4a5559, type: 2}
-  - {fileID: 11400000, guid: 65c28b346e6d258498557827d2da5e2f, type: 2}
+  - {fileID: 11400000, guid: 62be01562a0683b4c859e73f69a26b90, type: 2}
+  - {fileID: 11400000, guid: 3dee072c21290aa43b539f4d26eac26f, type: 2}
+  - {fileID: 11400000, guid: e142d5df5b8d7dc4eb7826af28f7105b, type: 2}
   - {fileID: 11400000, guid: 63f76f81b5e659b4e9bfd5395c396017, type: 2}
-  - {fileID: 11400000, guid: 21241e4f63498774f8563798720c2291, type: 2}
+  - {fileID: 11400000, guid: 8d5c7a7211cdd56429654e051713aa79, type: 2}
   - {fileID: 11400000, guid: 1839073b0a39756469e28e0bf77d67d8, type: 2}
+  - {fileID: 11400000, guid: c62d890fe6860ac41aa7ee1e1874a2fd, type: 2}
+  - {fileID: 11400000, guid: 21241e4f63498774f8563798720c2291, type: 2}
+  - {fileID: 11400000, guid: 6a64a9dce734e5c4097c9b9a3579bcfb, type: 2}
+  - {fileID: 11400000, guid: 65c28b346e6d258498557827d2da5e2f, type: 2}
+  - {fileID: 11400000, guid: 51e25df680668314bab2a837573a4cf5, type: 2}
+  - {fileID: 11400000, guid: efaf7280f5b5214488ed995d6e4a5559, type: 2}

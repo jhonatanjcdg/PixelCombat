@@ -81,6 +81,10 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 4801489710288215270, guid: edff205356fc5c54a9bbb5d72b2d9c04, type: 3}
     - target: {fileID: 4558708289717139925, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+      propertyPath: isRangedEnemy
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4558708289717139925, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
       propertyPath: attackCooldown
       value: 0.88
       objectReference: {fileID: 0}
@@ -101,6 +105,10 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 5340346418519453772, guid: 0a1fec5a00fa4104c845ee24237b0474, type: 3}
     - target: {fileID: 4558708289717139925, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+      propertyPath: projectilePrefab
+      value: 
+      objectReference: {fileID: 6096842964405063526, guid: 27cad7c732dfac14cb13b095b9612c27, type: 3}
+    - target: {fileID: 4558708289717139925, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
       propertyPath: statusApplyChance
       value: 0.65
       objectReference: {fileID: 0}
@@ -118,11 +126,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6820829247417617106, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
       propertyPath: m_SpriteTilingProperty.oldSize.x
-      value: 1.5
+      value: 1.75
       objectReference: {fileID: 0}
     - target: {fileID: 6820829247417617106, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
       propertyPath: m_SpriteTilingProperty.oldSize.y
-      value: 1.5
+      value: 1.75
       objectReference: {fileID: 0}
     - target: {fileID: 9204536237319262698, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
       propertyPath: animationKind
@@ -176,7 +184,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
-  GlobalObjectIdHash: 0
+  GlobalObjectIdHash: 320993600
   InScenePlacedSourceGlobalObjectIdHash: 0
   m_InScenePlacedDisabledByDefault: 0
   DeferredDespawnTick: 0

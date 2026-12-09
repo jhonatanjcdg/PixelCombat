@@ -16,9 +16,9 @@ MonoBehaviour:
   displayName: Arena de Praderas
   mode: 1
   sceneName: 04_Arena
-  recommendedLevel: 3
-  defaultSeed: 303
-  ambientColor: {r: 0.28, g: 0.42, b: 0.68, a: 1}
+  recommendedLevel: 2
+  defaultSeed: 2000
+  ambientColor: {r: 0.32, g: 0.58, b: 0.84, a: 1}
   enemyPool:
   - {fileID: 11400000, guid: 57abc7e0bd3f6cc4db048c46452053c2, type: 2}
   - {fileID: 11400000, guid: 7aae59c2141642643a8f858ab05fae40, type: 2}
@@ -27,3 +27,8 @@ MonoBehaviour:
   skyBackgroundSprite: {fileID: 21300000, guid: 91ec58405b9a28e4abde9acb9d907cd3, type: 3}
   farParallaxSprite: {fileID: 21300000, guid: c4a8d4eb3c19866408a95aa90295c5d3, type: 3}
   midParallaxSprite: {fileID: 21300000, guid: a2d597eab757275469efdb950de5ad0a, type: 3}
+  ambienceKind: 1
+  zoneCount: 1
+  zoneWidth: 34
+  endBossSpawnChance: 0.9
+  arenaWallTint: {r: 0.45490196, g: 0.5411765, b: 0.41568628, a: 1}

@@ -17,6 +17,7 @@ namespace PixelFrontier.Combat
         private int _damage = 14;
         private float _knockback = 4.5f;
         private float _lifeTimer = 3.2f;
+        private float _trailTimer;
         private GameObject _owner;
         private bool _initialized;
 
@@ -46,6 +47,13 @@ namespace PixelFrontier.Combat
                 spriteRenderer.transform.Rotate(0f, 0f, spinSpeedDeg * dt);
             }
 
+            _trailTimer -= dt;
+            if (_trailTimer <= 0f)
+            {
+                _trailTimer = 0.075f;
+                VFXManager.Instance?.SpawnProjectileTrail(transform.position, new Color(0.86f, 0.42f, 1f, 0.9f), new Color(1f, 0.72f, 0.32f, 0.85f));
+            }
+
             _lifeTimer -= dt;
             if (_lifeTimer <= 0f || transform.position.y < -2.0f)
             {
@@ -73,7 +81,14 @@ namespace PixelFrontier.Combat
                     float dir = Mathf.Abs(_velocity.x) > 0.05f ? Mathf.Sign(_velocity.x) : 1f;
                     var info = new DamageInfo(_damage, 1f, dir, _knockback, _owner != null ? _owner : gameObject);
                     damageable.TakeDamage(in info);
-                    PixelBurstSpawner.Instance?.SpawnEnemyHit(transform.position, "projectile", 5);
+                    if (VFXManager.Instance != null)
+                    {
+                        VFXManager.Instance.SpawnProjectileImpact(transform.position, new Color(0.92f, 0.42f, 1f, 1f), new Color(1f, 0.75f, 0.32f, 1f));
+                    }
+                    else
+                    {
+                        PixelBurstSpawner.Instance?.SpawnEnemyHit(transform.position, "projectile", 5);
+                    }
                     Destroy(gameObject);
                 }
             }

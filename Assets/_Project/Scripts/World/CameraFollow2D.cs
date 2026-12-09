@@ -55,6 +55,13 @@ namespace PixelFrontier.World
             }
         }
 
+        public void SetHorizontalBounds(float minX, float maxX)
+        {
+            useBounds = true;
+            minBounds.x = Mathf.Min(minX, maxX);
+            maxBounds.x = Mathf.Max(minX, maxX);
+        }
+
         public void TriggerShake(float amplitude, float duration)
         {
             if (amplitude > _shakeAmplitude || _shakeTimer <= 0f)

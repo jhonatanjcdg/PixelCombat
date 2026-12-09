@@ -28,6 +28,13 @@ namespace PixelFrontier.World
         public Sprite skyBackgroundSprite;
         public Sprite farParallaxSprite;
         public Sprite midParallaxSprite;
+
+        [Header("Multizone Exploration, Enclosed Arena & Ambience (v0.8.0)")]
+        public BiomeAmbienceKind ambienceKind = BiomeAmbienceKind.GrasslandsFireflies;
+        [Range(1, 6)] public int zoneCount = 4;
+        public float zoneWidth = 34f;
+        [Range(0f, 1f)] public float endBossSpawnChance = 0.90f;
+        public Color arenaWallTint = new(0.54f, 0.58f, 0.66f, 1f);
     }
 
     public static class WorldSelectionState

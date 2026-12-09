@@ -89,6 +89,8 @@ namespace PixelFrontier.Combat
             if (_lastPetId == evt.PetId && evt.Level > _lastPetLevel && _lastPetLevel > 0)
             {
                 AudioManager.Instance?.PlaySFX(SfxId.LevelUp, 1.0f);
+                GameObject p = GameObject.FindWithTag("Player");
+                if (p != null) VFXManager.Instance?.SpawnLevelUp(p.transform.position);
             }
             _lastPetId = evt.PetId;
             _lastPetLevel = evt.Level;

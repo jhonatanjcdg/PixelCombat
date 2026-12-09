@@ -16,6 +16,10 @@ PrefabInstance:
       propertyPath: m_Sprite
       value: 
       objectReference: {fileID: 21300000, guid: 9c8bd69fc8e16844482bee1652eba4e7, type: 3}
+    - target: {fileID: 3550901017214236105, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+      propertyPath: GlobalObjectIdHash
+      value: 1227345895
+      objectReference: {fileID: 0}
     - target: {fileID: 3638538703405353945, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0
@@ -85,6 +89,10 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 4558708289717139925, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+      propertyPath: isRangedEnemy
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4558708289717139925, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
       propertyPath: attackCooldown
       value: 0.8
       objectReference: {fileID: 0}
@@ -105,6 +113,10 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 0}
     - target: {fileID: 4558708289717139925, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+      propertyPath: projectilePrefab
+      value: 
+      objectReference: {fileID: 6096842964405063526, guid: 27cad7c732dfac14cb13b095b9612c27, type: 3}
+    - target: {fileID: 4558708289717139925, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
       propertyPath: statusApplyChance
       value: 0.65
       objectReference: {fileID: 0}
@@ -117,8 +129,12 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 6820829247417617106, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+      propertyPath: m_SpriteTilingProperty.oldSize.x
+      value: 1.75
+      objectReference: {fileID: 0}
+    - target: {fileID: 6820829247417617106, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
       propertyPath: m_SpriteTilingProperty.oldSize.y
-      value: 1.5
+      value: 1.75
       objectReference: {fileID: 0}
     - target: {fileID: 9204536237319262698, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
       propertyPath: animationKind

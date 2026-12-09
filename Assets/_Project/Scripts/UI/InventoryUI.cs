@@ -1,4 +1,4 @@
-using PixelFrontier.Combat;
+﻿using PixelFrontier.Combat;
 using PixelFrontier.Core;
 using PixelFrontier.Inventory;
 using PixelFrontier.Pets;
@@ -72,6 +72,7 @@ namespace PixelFrontier.UI
 
         public Button ActionEquipOrUseButton => actionEquipOrUseButton;
         public TextMeshProUGUI ActionEquipOrUseLabel => actionEquipOrUseLabel;
+        public Sprite[] GetEquipSilhouettes() => equipEmptySilhouettes;
 
         private InventoryManager ResolveInventory() => _overrideInventory != null ? _overrideInventory : InventoryManager.Instance;
         private EquipmentManager ResolveEquipment() => _overrideEquipment != null ? _overrideEquipment : EquipmentManager.Instance;
@@ -84,7 +85,15 @@ namespace PixelFrontier.UI
 
         private void Awake()
         {
-            if (closeButton != null) closeButton.onClick.AddListener(() => gameObject.SetActive(false));
+            ApplyMobileResponsiveLayout();
+            if (closeButton != null)
+            {
+                closeButton.onClick.AddListener(() =>
+                {
+                    if (UIModalManager.Instance != null) UIModalManager.Instance.CloseModal(gameObject);
+                    else gameObject.SetActive(false);
+                });
+            }
             if (actionEquipOrUseButton != null) actionEquipOrUseButton.onClick.AddListener(HandlePrimaryAction);
             if (splitStackButton != null) splitStackButton.onClick.AddListener(HandleSplitStackClicked);
             if (dropItemButton != null) dropItemButton.onClick.AddListener(HandleDropItemClicked);
@@ -126,6 +135,147 @@ namespace PixelFrontier.UI
                     }
                 }
             }
+        }
+
+        private void ApplyMobileResponsiveLayout()
+        {
+            var rootRt = GetComponent<RectTransform>();
+            if (rootRt != null)
+            {
+                rootRt.sizeDelta = new Vector2(880f, 580f);
+            }
+            UIStyleToolkit.ApplyUniformModalTheme(this, 0.90f);
+
+            // Compact Left Equipment Column (2x4 centered 76x76 slots)
+            var eqCol = transform.Find("EquipmentColumn") as RectTransform;
+            if (eqCol != null)
+            {
+                eqCol.anchorMin = new Vector2(0f, 1f);
+                eqCol.anchorMax = new Vector2(0f, 1f);
+                eqCol.pivot = new Vector2(0f, 1f);
+                eqCol.anchoredPosition = new Vector2(16f, -50f);
+                eqCol.sizeDelta = new Vector2(240f, 416f);
+                var eqImg = eqCol.GetComponent<Image>();
+                if (eqImg != null) eqImg.color = UIStyleToolkit.WoodCardBg;
+                var eqHdr = eqCol.Find("EquipHeader")?.GetComponent<TextMeshProUGUI>();
+                if (eqHdr != null)
+                {
+                    eqHdr.text = "EQUIPO";
+                    eqHdr.alignment = TextAlignmentOptions.Center;
+                    eqHdr.textWrappingMode = TextWrappingModes.NoWrap;
+                    var hdrRt = eqHdr.GetComponent<RectTransform>();
+                    if (hdrRt != null)
+                    {
+                        hdrRt.anchorMin = new Vector2(0f, 1f);
+                        hdrRt.anchorMax = new Vector2(1f, 1f);
+                        hdrRt.pivot = new Vector2(0.5f, 1f);
+                        hdrRt.anchoredPosition = new Vector2(0f, -6f);
+                        hdrRt.sizeDelta = new Vector2(-16f, 28f);
+                    }
+                }
+            }
+
+            if (equipButtons != null)
+            {
+                const float eqSlot = 76f;
+                const float eqGapX = 12f;
+                const float eqGapY = 10f;
+                float eqStartX = (240f - (2f * eqSlot + eqGapX)) * 0.5f;
+                for (int i = 0; i < equipButtons.Length; i++)
+                {
+                    if (equipButtons[i] == null) continue;
+                    var img = equipButtons[i].GetComponent<Image>();
+                    if (img != null) img.color = UIStyleToolkit.ParchmentSlotBg;
+                    var rt = equipButtons[i].GetComponent<RectTransform>();
+                    if (rt != null)
+                    {
+                        rt.anchorMin = new Vector2(0f, 1f);
+                        rt.anchorMax = new Vector2(0f, 1f);
+                        rt.pivot = new Vector2(0f, 1f);
+                        int col = i % 2;
+                        int row = i / 2;
+                        rt.sizeDelta = new Vector2(eqSlot, eqSlot);
+                        rt.anchoredPosition = new Vector2(eqStartX + col * (eqSlot + eqGapX), -42f - row * (eqSlot + eqGapY));
+                    }
+                }
+            }
+
+            // Backpack 5x5 Grid directly adjacent to Equipment Column (balanced margins, larger 68x68 slots)
+            var bpCol = transform.Find("BackpackColumn") as RectTransform;
+            if (bpCol != null)
+            {
+                bpCol.anchorMin = new Vector2(0f, 1f);
+                bpCol.anchorMax = new Vector2(0f, 1f);
+                bpCol.pivot = new Vector2(0f, 1f);
+                bpCol.anchoredPosition = new Vector2(268f, -50f);
+                bpCol.sizeDelta = new Vector2(596f, 416f);
+            }
+
+            if (backpackButtons != null && backpackButtons.Length > 0 && backpackButtons[0] != null)
+            {
+                var gridRt = backpackButtons[0].transform.parent as RectTransform;
+                var grid = gridRt != null ? gridRt.GetComponent<GridLayoutGroup>() : null;
+                const float cell = 68f;
+                const float gap = 7f;
+                if (grid != null)
+                {
+                    grid.cellSize = new Vector2(cell, cell);
+                    grid.spacing = new Vector2(gap, gap);
+                    grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+                    grid.constraintCount = 5;
+                    grid.childAlignment = TextAnchor.MiddleCenter;
+                }
+
+                float totalW = 5f * cell + 4f * gap;
+                float startX = -totalW * 0.5f + cell * 0.5f;
+                for (int i = 0; i < backpackButtons.Length; i++)
+                {
+                    if (backpackButtons[i] == null) continue;
+                    var img = backpackButtons[i].GetComponent<Image>();
+                    if (img != null) img.color = UIStyleToolkit.ParchmentSlotBg;
+                    if (grid == null)
+                    {
+                        var rt = backpackButtons[i].GetComponent<RectTransform>();
+                        if (rt != null)
+                        {
+                            int c = i % 5;
+                            int r = i / 5;
+                            rt.anchorMin = new Vector2(0.5f, 1f);
+                            rt.anchorMax = new Vector2(0.5f, 1f);
+                            rt.pivot = new Vector2(0.5f, 1f);
+                            rt.sizeDelta = new Vector2(cell, cell);
+                            rt.anchoredPosition = new Vector2(startX + c * (cell + gap), -38f - r * (cell + gap));
+                        }
+                    }
+                }
+            }
+
+            // Compact Bottom Detail Bar
+            var detailBar = transform.Find("DetailBar") as RectTransform;
+            if (detailBar != null)
+            {
+                detailBar.anchorMin = new Vector2(0.5f, 0f);
+                detailBar.anchorMax = new Vector2(0.5f, 0f);
+                detailBar.pivot = new Vector2(0.5f, 0f);
+                detailBar.anchoredPosition = new Vector2(0f, 12f);
+                detailBar.sizeDelta = new Vector2(848f, 100f);
+                var dbImg = detailBar.GetComponent<Image>();
+                if (dbImg != null) dbImg.color = UIStyleToolkit.WoodCardBg;
+            }
+
+            if (trashSellButton != null)
+            {
+                var rt = trashSellButton.GetComponent<RectTransform>();
+                if (rt != null) rt.sizeDelta = new Vector2(92f, 74f);
+            }
+
+            if (closeButton != null)
+            {
+                var rt = closeButton.GetComponent<RectTransform>();
+                if (rt != null) rt.sizeDelta = new Vector2(50f, 42f);
+            }
+
+            UIStyleToolkit.NormalizeTypography(transform);
         }
 
         private void OnEnable()
@@ -280,7 +430,8 @@ namespace PixelFrontier.UI
             InventoryManager inv = ResolveInventory();
             if (bagHeaderText != null)
             {
-                bagHeaderText.text = $"MOCHILA ({InventoryManager.BackpackSize} RANURAS) · FILA 1 (1-5) = HOTBAR";
+                bagHeaderText.text = "MOCHILA (FILA 1 = HOTBAR)";
+                bagHeaderText.textWrappingMode = TextWrappingModes.NoWrap;
             }
 
             int count = backpackButtons != null ? backpackButtons.Length : 0;
@@ -477,7 +628,11 @@ namespace PixelFrontier.UI
                 if (splitStackButton != null) splitStackButton.interactable = false;
                 if (dropItemButton != null) dropItemButton.interactable = false;
                 if (trashSellButton != null) trashSellButton.interactable = false;
-                if (trashSellLabel != null) trashSellLabel.text = "VENDER\n(Arrastra)";
+                if (trashSellLabel != null)
+                {
+                    trashSellLabel.text = "VENDER";
+                    trashSellLabel.textWrappingMode = TextWrappingModes.NoWrap;
+                }
                 return;
             }
 
@@ -536,7 +691,8 @@ namespace PixelFrontier.UI
             if (trashSellButton != null) trashSellButton.interactable = true;
             if (trashSellLabel != null)
             {
-                trashSellLabel.text = quickGold > 0 ? $"VENDER\n+{quickGold} Oro" : "DESCARTAR";
+                trashSellLabel.text = "VENDER";
+                trashSellLabel.textWrappingMode = TextWrappingModes.NoWrap;
             }
         }
 

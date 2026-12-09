@@ -129,6 +129,35 @@ namespace PixelFrontier.Crafting
                 missingRequiredBook: requiresBook && !bookMatches);
         }
 
+        public CombinationAttemptResult TryDirectCraft(InventoryManager inventory, CombinationRecipeSO recipe)
+        {
+            if (inventory == null || recipe == null || recipe.resultItem == null || recipe.ingredients == null)
+            {
+                return new CombinationAttemptResult(false, false, null, 0, 0, 0, "Receta o inventario no disponible.");
+            }
+
+            _tempProvided.Clear();
+            CollectNonNull(recipe.ingredients, _tempProvided);
+            if (_tempProvided.Count == 0 || !HasAllIngredients(inventory, _tempProvided))
+            {
+                return new CombinationAttemptResult(false, false, recipe.resultItem, 0, 0, 100, "Faltan materiales.");
+            }
+
+            for (int i = 0; i < _tempProvided.Count; i++)
+            {
+                inventory.RemoveItem(_tempProvided[i], 1);
+            }
+
+            int qty = Mathf.Max(1, recipe.resultQuantity);
+            inventory.AddItem(recipe.resultItem, qty);
+            RecordDiscoveredRecipe(recipe.recipeId);
+
+            string msg = $"¡Creaste {qty}x {recipe.resultItem.displayName}!";
+            string activeBook = inventory.ActiveCombinationBookId;
+            EventBus.Publish(new CombinationResultEvent(true, recipe.resultItem.displayName, qty, msg, recipe.resultItem.itemId, activeBook));
+            return new CombinationAttemptResult(true, true, recipe.resultItem, qty, 0, 100, msg);
+        }
+
         public CombinationAttemptResult TryCombine(
             InventoryManager inventory,
             ItemDataSO[] ingredients,

@@ -36,6 +36,7 @@ namespace PixelFrontier.UI
 
         private void Awake()
         {
+            UIStyleToolkit.ApplyUniformModalTheme(this, 0.88f);
             if (closeButton != null) closeButton.onClick.AddListener(() => gameObject.SetActive(false));
             if (sellSelectedButton != null) sellSelectedButton.onClick.AddListener(HandleSellFirstMaterial);
 

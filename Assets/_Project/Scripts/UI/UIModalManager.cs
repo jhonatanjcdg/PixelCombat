@@ -217,16 +217,69 @@ namespace PixelFrontier.UI
 
         private void PositionBackdropAndModalOnTop(GameObject modal)
         {
+            if (modal == null) return;
+
+            // Ensure the modal's container hierarchy fills the screen and sits ABOVE all HUD buttons, Hotbar, and TouchControls
+            Transform ancestor = modal.transform.parent;
+            while (ancestor != null && ancestor.GetComponent<Canvas>() == null)
+            {
+                var ancRt = ancestor as RectTransform;
+                if (ancRt != null)
+                {
+                    ancRt.anchorMin = Vector2.zero;
+                    ancRt.anchorMax = Vector2.one;
+                    ancRt.offsetMin = Vector2.zero;
+                    ancRt.offsetMax = Vector2.zero;
+                }
+                ancestor.SetAsLastSibling();
+                ancestor = ancestor.parent;
+            }
+
+            EnsureBackdropConfigured(modal.transform.parent);
+
             if (backdropScrim != null)
             {
-                if (backdropScrim.transform.parent == modal.transform.parent)
+                if (backdropScrim.transform.parent != modal.transform.parent && modal.transform.parent != null)
                 {
-                    backdropScrim.transform.SetAsLastSibling();
+                    backdropScrim.transform.SetParent(modal.transform.parent, false);
                 }
+                backdropScrim.transform.SetAsLastSibling();
                 backdropScrim.SetActive(true);
             }
 
             modal.transform.SetAsLastSibling();
+        }
+
+        private void EnsureBackdropConfigured(Transform targetParent)
+        {
+            if (backdropScrim == null && targetParent != null)
+            {
+                backdropScrim = new GameObject("ModalBackdrop", typeof(RectTransform), typeof(Image), typeof(Button));
+                backdropScrim.transform.SetParent(targetParent, false);
+            }
+            if (backdropScrim == null) return;
+
+            var rt = backdropScrim.GetComponent<RectTransform>();
+            if (rt != null)
+            {
+                rt.anchorMin = Vector2.zero;
+                rt.anchorMax = Vector2.one;
+                rt.offsetMin = Vector2.zero;
+                rt.offsetMax = Vector2.zero;
+                rt.localScale = Vector3.one;
+            }
+
+            var img = backdropScrim.GetComponent<Image>();
+            if (img == null) img = backdropScrim.AddComponent<Image>();
+            img.color = new Color(0f, 0f, 0f, 0.65f);
+            img.raycastTarget = true;
+
+            var btn = backdropScrim.GetComponent<Button>();
+            if (btn == null) btn = backdropScrim.AddComponent<Button>();
+            btn.transition = Selectable.Transition.None;
+            btn.targetGraphic = img;
+            btn.onClick.RemoveListener(CloseAllModals);
+            btn.onClick.AddListener(CloseAllModals);
         }
 
         private void RefreshBackdropVisibility()

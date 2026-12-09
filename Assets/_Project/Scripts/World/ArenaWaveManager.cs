@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using PixelFrontier.Combat;
 using PixelFrontier.Core;
 using UnityEngine;
@@ -10,10 +11,12 @@ namespace PixelFrontier.World
         [SerializeField] private float waveSpawnInterval = 4.2f;
         [SerializeField] private int maxActiveWaveEnemies = 12;
         [SerializeField] private float spawnOffsetX = 9.5f;
+        [SerializeField] private float arenaHalfWidth = 12.5f;
         [SerializeField] private GameObject[] waveEnemyPrefabs;
         [SerializeField] private GameObject bossPrefab;
         [SerializeField] private GameObject returnPortal;
         [SerializeField] private WorldCatalogSO worldCatalog;
+        [SerializeField] private SpriteRenderer[] arenaWallRenderers;
 
         private float _remainingTime;
         private float _spawnTimer;
@@ -45,15 +48,23 @@ namespace PixelFrontier.World
             }
 
             WorldConfigSO cfg = WorldSelectionState.SelectedWorld;
-            if (cfg == null && CoopRuntimeBridge.IsCoopSessionActive && !string.IsNullOrEmpty(CoopRuntimeBridge.ActiveWorldId))
+            if ((cfg == null || cfg.mode != GameModeType.Arena) &&
+                CoopRuntimeBridge.IsCoopSessionActive &&
+                !string.IsNullOrEmpty(CoopRuntimeBridge.ActiveWorldId))
             {
                 cfg = worldCatalog != null
                     ? worldCatalog.FindById(CoopRuntimeBridge.ActiveWorldId)
                     : CoopCombatRegistry.ResolveWorldById(CoopRuntimeBridge.ActiveWorldId);
             }
-            if (cfg != null && cfg.mode == GameModeType.Arena && cfg.bossPrefab != null)
+
+            if (cfg != null && cfg.mode == GameModeType.Arena)
             {
-                bossPrefab = cfg.bossPrefab;
+                ApplyArenaBiomeConfig(cfg);
+            }
+
+            if (Camera.main != null && Camera.main.TryGetComponent(out CameraFollow2D camFollow))
+            {
+                camFollow.SetHorizontalBounds(-arenaHalfWidth + 6f, arenaHalfWidth - 6f);
             }
 
             _remainingTime = arenaDurationSeconds;
@@ -63,11 +74,75 @@ namespace PixelFrontier.World
             PublishTimer();
         }
 
+        private void ApplyArenaBiomeConfig(WorldConfigSO cfg)
+        {
+            if (cfg.bossPrefab != null)
+            {
+                bossPrefab = cfg.bossPrefab;
+            }
+
+            if (cfg.enemyPool != null && cfg.enemyPool.Length > 0)
+            {
+                var list = new List<GameObject>(cfg.enemyPool.Length);
+                for (int i = 0; i < cfg.enemyPool.Length; i++)
+                {
+                    if (cfg.enemyPool[i] != null && cfg.enemyPool[i].prefab != null)
+                    {
+                        list.Add(cfg.enemyPool[i].prefab);
+                    }
+                }
+                if (list.Count > 0)
+                {
+                    waveEnemyPrefabs = list.ToArray();
+                }
+            }
+
+            if (Camera.main != null)
+            {
+                Camera.main.backgroundColor = cfg.ambientColor;
+            }
+
+            if (arenaWallRenderers != null)
+            {
+                for (int i = 0; i < arenaWallRenderers.Length; i++)
+                {
+                    if (arenaWallRenderers[i] != null)
+                    {
+                        arenaWallRenderers[i].color = cfg.arenaWallTint;
+                    }
+                }
+            }
+
+            ParallaxBackground2D[] parallaxLayers = FindObjectsByType<ParallaxBackground2D>(FindObjectsInactive.Include);
+            for (int i = 0; i < parallaxLayers.Length; i++)
+            {
+                if (parallaxLayers[i] != null && parallaxLayers[i].TryGetComponent(out SpriteRenderer sr))
+                {
+                    if (parallaxLayers[i].name.Contains("Sky") && cfg.skyBackgroundSprite != null)
+                    {
+                        sr.sprite = cfg.skyBackgroundSprite;
+                        sr.color = Color.white;
+                    }
+                    else if (parallaxLayers[i].name.Contains("Mountains") && cfg.farParallaxSprite != null)
+                    {
+                        sr.sprite = cfg.farParallaxSprite;
+                        sr.color = Color.white;
+                    }
+                    else if (parallaxLayers[i].name.Contains("Trees") && cfg.midParallaxSprite != null)
+                    {
+                        sr.sprite = cfg.midParallaxSprite;
+                        sr.color = Color.white;
+                    }
+                }
+            }
+
+            VFXManager.Instance?.SetBiomeAmbience(cfg.ambienceKind);
+        }
+
         private void Update()
         {
             if (_victory) return;
 
-            // Clients never advance local Arena timers or spawn local waves; Host NetworkSessionState drives clock & NGO enemies.
             if (CoopRuntimeBridge.IsCoopClient) return;
 
             float dt = Time.deltaTime;
@@ -153,21 +228,23 @@ namespace PixelFrontier.World
             int spawnCount = Mathf.Min(budget, ComputeCurrentWaveSpawnCount());
             if (spawnCount <= 0) return;
 
+            float clampedOffset = Mathf.Min(spawnOffsetX, arenaHalfWidth - 2.2f);
             for (int i = 0; i < spawnCount; i++)
             {
                 GameObject prefab = waveEnemyPrefabs[Random.Range(0, waveEnemyPrefabs.Length)];
                 if (prefab == null) continue;
 
                 float side = (i % 2 == 0) ? (Random.value < 0.5f ? -1f : 1f) : -1f;
-                float jitter = Random.Range(-0.9f, 0.9f);
-                Vector3 pos = new(side * spawnOffsetX + jitter, 0.05f, 0f);
-                if (CoopRuntimeBridge.IsCoopHost && CoopRuntimeBridge.OnHostSpawnNetworkEnemy != null)
+                float jitter = Random.Range(-0.8f, 0.8f);
+                float spawnX = Mathf.Clamp(side * clampedOffset + jitter, -arenaHalfWidth + 1.8f, arenaHalfWidth - 1.8f);
+                Vector3 pos = new(spawnX, 0.05f, 0f);
+                GameObject spawned = (CoopRuntimeBridge.IsCoopHost && CoopRuntimeBridge.OnHostSpawnNetworkEnemy != null)
+                    ? CoopRuntimeBridge.OnHostSpawnNetworkEnemy(prefab, pos, Quaternion.identity)
+                    : Instantiate(prefab, pos, Quaternion.identity);
+
+                if (spawned != null && spawned.TryGetComponent(out EnemyAI enemy))
                 {
-                    CoopRuntimeBridge.OnHostSpawnNetworkEnemy(prefab, pos, Quaternion.identity);
-                }
-                else
-                {
-                    Instantiate(prefab, pos, Quaternion.identity);
+                    enemy.SetGlobalArenaChase(true);
                 }
             }
         }
@@ -180,7 +257,8 @@ namespace PixelFrontier.World
 
             if (bossPrefab != null)
             {
-                Vector3 pos = new(spawnOffsetX * 0.7f, 0.1f, 0f);
+                float clampedX = Mathf.Min(spawnOffsetX * 0.7f, arenaHalfWidth - 3.0f);
+                Vector3 pos = new(clampedX, 0.1f, 0f);
                 GameObject bossGo = (CoopRuntimeBridge.IsCoopHost && CoopRuntimeBridge.OnHostSpawnNetworkEnemy != null)
                     ? CoopRuntimeBridge.OnHostSpawnNetworkEnemy(bossPrefab, pos, Quaternion.identity)
                     : Instantiate(bossPrefab, pos, Quaternion.identity);

@@ -24,6 +24,7 @@ namespace PixelFrontier.UI
 
         private void Awake()
         {
+            UIStyleToolkit.ApplyUniformModalTheme(this, 0.88f);
             CoopCombatRegistry.RegisterWorlds(availableWorlds);
             if (closeButton != null) closeButton.onClick.AddListener(() => gameObject.SetActive(false));
             if (activateButton != null) activateButton.onClick.AddListener(HandleActivateClicked);
@@ -43,6 +44,7 @@ namespace PixelFrontier.UI
 
         private void OnEnable()
         {
+            UIModalManager.Instance?.NotifyModalEnabled(gameObject);
             RefreshList();
             if (availableWorlds != null && availableWorlds.Length > 0)
             {
@@ -62,12 +64,12 @@ namespace PixelFrontier.UI
                     WorldConfigSO w = availableWorlds[i];
                     string modeTag = w.mode switch
                     {
-                        GameModeType.Exploration => "Exploración",
-                        GameModeType.Arena => "Arena",
-                        GameModeType.Survival => "Supervivencia",
-                        _ => "Modo"
+                        GameModeType.Exploration => "<color=#66E088>[Exploración]</color>",
+                        GameModeType.Arena => "<color=#FF9966>[Arena]</color>",
+                        GameModeType.Survival => "<color=#77CCFF>[Supervivencia]</color>",
+                        _ => "[Modo]"
                     };
-                    worldButtonLabels[i].text = $"[{modeTag}] {w.displayName} (Nv.{w.recommendedLevel})";
+                    worldButtonLabels[i].text = $"{modeTag} {w.displayName} (Nv.{w.recommendedLevel})";
                 }
             }
         }

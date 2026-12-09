@@ -6,6 +6,7 @@ using NUnit.Framework;
 using PixelFrontier.Combat;
 using PixelFrontier.Core;
 using PixelFrontier.Core.CloudSave;
+using PixelFrontier.Crafting;
 using PixelFrontier.Inventory;
 using PixelFrontier.Multiplayer;
 using PixelFrontier.Pets;
@@ -1605,6 +1606,203 @@ namespace PixelFrontier.Tests.EditMode
             storageUi.SelectStorageTab(2);
             Assert.AreEqual(2, storageUi.ActiveStorageTab);
             Assert.AreEqual(50, storageUi.ToGlobalStorageIndex(0));
+        }
+
+        [Test]
+        public void SmeltingSystem_UpgradeLevels1To5_ScalesSpeedParallelQueuesDoubleIngotAndPersists()
+        {
+            var stone = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+            stone.itemId = "stone"; stone.displayName = "Piedra"; stone.maxStack = 99;
+            var copperOre = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+            copperOre.itemId = "copper_ore"; copperOre.displayName = "Mena de Cobre"; copperOre.maxStack = 99;
+            var coal = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+            coal.itemId = "coal"; coal.displayName = "Carbón"; coal.maxStack = 99;
+            var copperIngot = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+            copperIngot.itemId = "copper_ingot"; copperIngot.displayName = "Lingote de Cobre"; copperIngot.maxStack = 99;
+            var ironIngot = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+            ironIngot.itemId = "iron_ingot"; ironIngot.displayName = "Lingote de Hierro"; ironIngot.maxStack = 99;
+            var goldOre = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+            goldOre.itemId = "gold_ore"; goldOre.displayName = "Mena de Oro"; goldOre.maxStack = 99;
+
+            var itemDb = Track(ScriptableObject.CreateInstance<ItemDatabaseSO>());
+            itemDb.items = new List<ItemDataSO> { stone, copperOre, coal, copperIngot, ironIngot, goldOre };
+            itemDb.RebuildLookup();
+
+            var smeltRec = Track(ScriptableObject.CreateInstance<SmeltingRecipeSO>());
+            smeltRec.recipeId = "smelt_copper";
+            smeltRec.oreItem = copperOre; smeltRec.oreQuantity = 5;
+            smeltRec.coalItem = coal; smeltRec.coalQuantity = 1;
+            smeltRec.resultItem = copperIngot; smeltRec.resultQuantity = 1;
+            smeltRec.smeltDurationSeconds = 10f;
+
+            var recDb = Track(ScriptableObject.CreateInstance<RecipeDatabaseSO>());
+            recDb.smeltingRecipes = new List<SmeltingRecipeSO> { smeltRec };
+
+            var invGo = Track(new GameObject("InvSmeltTest"));
+            var inv = invGo.AddComponent<InventoryManager>();
+            inv.InitializeForTests(itemDb);
+            inv.AddItem(stone, 20);
+            inv.AddItem(copperIngot, 10);
+            inv.AddItem(ironIngot, 10);
+            inv.AddItem(goldOre, 20);
+            inv.AddItem(copperOre, 30);
+            inv.AddItem(coal, 10);
+
+            var smeltGo = Track(new GameObject("SmeltSysTest"));
+            var sys = smeltGo.AddComponent<SmeltingSystem>();
+            sys.InitializeForTests(recDb, 1);
+
+            var save = PlayerSaveData.CreateDefault();
+            save.gold = 3000;
+
+            Assert.AreEqual(1, sys.SmelterLevel);
+            Assert.AreEqual(1, sys.MaxParallelSlots);
+            Assert.AreEqual(1.0f, sys.SpeedMultiplier, 0.01f);
+
+            // Upgrade 1 -> 2 -> 3 -> 4 -> 5
+            for (int target = 2; target <= 5; target++)
+            {
+                Assert.IsTrue(sys.TryUpgradeSmelter(save, inv, out _), $"Upgrade to level {target} failed.");
+                Assert.AreEqual(target, sys.SmelterLevel);
+                Assert.AreEqual(target, sys.MaxParallelSlots);
+            }
+            Assert.AreEqual(3.0f, sys.SpeedMultiplier, 0.01f);
+            Assert.AreEqual(0.25f, sys.DoubleIngotChance, 0.01f);
+
+            // Start 3 parallel copper smelts (each 10s base -> at 3.0x speed, 3.5s tick completes ALL 3 in parallel!)
+            int ingotsBefore = inv.GetItemCount("copper_ingot");
+            Assert.IsTrue(sys.StartSmelt(smeltRec, inv));
+            Assert.IsTrue(sys.StartSmelt(smeltRec, inv));
+            Assert.IsTrue(sys.StartSmelt(smeltRec, inv));
+            sys.Tick(3.5f, inv, () => 0.05f); // 0.05 < 0.25 -> triggers double ingot on all 3 (3 * 2 = 6)!
+
+            Assert.AreEqual(0, sys.Queue.Count);
+            Assert.AreEqual(ingotsBefore + 6, inv.GetItemCount("copper_ingot"));
+
+            // Persist & reload smelterLevel
+            sys.SaveToPlayerData(save);
+            Assert.AreEqual(5, save.smelterLevel);
+            sys.InitializeForTests(recDb, 1);
+            sys.LoadFromPlayerData(save);
+            Assert.AreEqual(5, sys.SmelterLevel);
+        }
+
+        [Test]
+        public void CombinationUI_BuildSortedFilteredRecipes_SortsCraftableFirstAndFiltersBySearchAndReadyOnly()
+        {
+            var wood = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+            wood.itemId = "wood"; wood.displayName = "Madera"; wood.maxStack = 99;
+            var stone = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+            stone.itemId = "stone"; stone.displayName = "Piedra"; stone.maxStack = 99;
+            var diamond = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+            diamond.itemId = "diamond"; diamond.displayName = "Diamante"; diamond.maxStack = 99;
+
+            var resLocked = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+            resLocked.itemId = "aaa_locked"; resLocked.displayName = "AAA Espada Diamante";
+            var resReady = Track(ScriptableObject.CreateInstance<ItemDataSO>());
+            resReady.itemId = "zzz_ready"; resReady.displayName = "ZZZ Antorcha Madera";
+
+            var recLocked = Track(ScriptableObject.CreateInstance<CombinationRecipeSO>());
+            recLocked.recipeId = "r_locked"; recLocked.resultItem = resLocked;
+            recLocked.ingredients = new[] { diamond, stone };
+
+            var recReady = Track(ScriptableObject.CreateInstance<CombinationRecipeSO>());
+            recReady.recipeId = "r_ready"; recReady.resultItem = resReady;
+            recReady.ingredients = new[] { wood, stone };
+
+            var itemDb = Track(ScriptableObject.CreateInstance<ItemDatabaseSO>());
+            itemDb.items = new List<ItemDataSO> { wood, stone, diamond, resLocked, resReady };
+            itemDb.RebuildLookup();
+
+            var recDb = Track(ScriptableObject.CreateInstance<RecipeDatabaseSO>());
+            recDb.combinationRecipes = new List<CombinationRecipeSO> { recLocked, recReady };
+
+            var invGo = Track(new GameObject("InvSortTest"));
+            var inv = invGo.AddComponent<InventoryManager>();
+            inv.InitializeForTests(itemDb);
+            inv.AddItem(wood, 5);
+            inv.AddItem(stone, 5);
+
+            // Even though "AAA..." is alphabetically before "ZZZ...", ready recipe MUST be first!
+            List<CombinationRecipeSO> sorted = CombinationUI.BuildSortedFilteredRecipes(
+                recDb, inv, string.Empty, string.Empty, false, out HashSet<CombinationRecipeSO> readySet);
+
+            Assert.AreEqual(2, sorted.Count);
+            Assert.AreSame(recReady, sorted[0], "Craftable recipe must sort to top before locked recipes.");
+            Assert.IsTrue(readySet.Contains(recReady));
+
+            // readyOnly = true returns only craftable recipes
+            List<CombinationRecipeSO> onlyReady = CombinationUI.BuildSortedFilteredRecipes(
+                recDb, inv, string.Empty, string.Empty, true, out _);
+            Assert.AreEqual(1, onlyReady.Count);
+            Assert.AreSame(recReady, onlyReady[0]);
+
+            // Search query filters by name or ingredient
+            List<CombinationRecipeSO> search = CombinationUI.BuildSortedFilteredRecipes(
+                recDb, inv, string.Empty, "Diamante", false, out _);
+            Assert.AreEqual(1, search.Count);
+            Assert.AreSame(recLocked, search[0]);
+        }
+
+        [Test]
+        public void WorldGenerator_GenerateMultizoneLayout_CreatesProgressiveZonesAndEndBossInFinalZone()
+        {
+            GeneratedWorldLayout layout = WorldGenerator.GenerateMultizoneLayout(
+                seed: 12345, zoneCount: 4, zoneWidth: 34f, resourcePoolLength: 3, enemyPoolLength: 3, endBossSpawnChance: 1.0f);
+
+            Assert.AreEqual(4, layout.ZoneCount);
+            Assert.GreaterOrEqual(layout.EndX - layout.StartX, 130f);
+            Assert.IsTrue(layout.HasEndBoss);
+            Assert.Greater(layout.EndBossX, layout.StartX + 3f * 34f);
+
+            int zone0Enemies = 0;
+            int zone3Enemies = 0;
+            for (int i = 0; i < layout.Enemies.Count; i++)
+            {
+                if (layout.Enemies[i].ZoneIndex == 0) zone0Enemies++;
+                if (layout.Enemies[i].ZoneIndex == 3) zone3Enemies++;
+            }
+            Assert.Greater(zone3Enemies, zone0Enemies, "Final zone should have higher enemy density than Zone 0.");
+        }
+
+        [Test]
+        public void EnemyAI_GlobalArenaChase_DetectsPlayerAtInfiniteDistance()
+        {
+            var go = Track(new GameObject("EnemyGlobalTest", typeof(Rigidbody2D), typeof(EnemyAI)));
+            var enemy = go.GetComponent<EnemyAI>();
+
+            enemy.SetGlobalArenaChase(false);
+            Assert.IsFalse(enemy.CanDetectTargetAtDistance(50f, 12f), "Normal mode should not detect player 50 units away.");
+
+            enemy.SetGlobalArenaChase(true);
+            Assert.IsTrue(enemy.GlobalArenaChase);
+            Assert.IsTrue(enemy.CanDetectTargetAtDistance(999f, 50f), "Arena GlobalChase must detect player at any distance.");
+        }
+
+        [Test]
+        public void BossAI_PhaseTwoAtHalfHP_ActivatesEnrageAndCyclesFourTelegraphedPatterns()
+        {
+            var go = Track(new GameObject("BossPhase2Test", typeof(Rigidbody2D), typeof(BossAI)));
+            var boss = go.GetComponent<BossAI>();
+            boss.InitializeForTests(200);
+
+            int phaseEventVal = 1;
+            boss.OnPhaseChanged += p => phaseEventVal = p;
+
+            Assert.AreEqual(1, boss.CurrentPhase);
+            Assert.IsFalse(boss.IsPhaseTwo);
+
+            var heavyHit = new DamageInfo(150, 1.0f, 1f, 0f, null);
+            boss.TakeDamage(in heavyHit);
+
+            Assert.AreEqual(2, boss.CurrentPhase);
+            Assert.IsTrue(boss.IsPhaseTwo);
+            Assert.AreEqual(2, phaseEventVal);
+
+            Assert.AreEqual(BossAttackPattern.HeavyDashSlam, boss.SelectNextPattern(1.5f, true, 0, true, true));
+            Assert.AreEqual(BossAttackPattern.SeismicJumpSlam, boss.SelectNextPattern(1.5f, true, 1, true, true));
+            Assert.AreEqual(BossAttackPattern.ProjectileVolley, boss.SelectNextPattern(4.0f, true, 2, true, true));
+            Assert.AreEqual(BossAttackPattern.MinionSummon, boss.SelectNextPattern(3.0f, true, 3, true, true));
         }
     }
 }

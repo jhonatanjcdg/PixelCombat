@@ -58,6 +58,7 @@ namespace PixelFrontier.UI
 
         private void Awake()
         {
+            UIStyleToolkit.ApplyUniformModalTheme(this, 0.86f);
             if (resumeButton != null) resumeButton.onClick.AddListener(ResumeGame);
             if (closeButton != null) closeButton.onClick.AddListener(ResumeGame);
             if (saveButton != null) saveButton.onClick.AddListener(HandleSaveClicked);

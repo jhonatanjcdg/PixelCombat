@@ -36,6 +36,7 @@ namespace PixelFrontier.UI
 
         private void Awake()
         {
+            UIStyleToolkit.ApplyUniformModalTheme(this, 0.88f);
             _system = new TownChestSystem(lootConfig);
 
             if (closeButton != null) closeButton.onClick.AddListener(() => gameObject.SetActive(false));
@@ -135,6 +136,11 @@ namespace PixelFrontier.UI
             _bouncingCardIndex = (int)tier;
             _bounceTimer = 0.35f;
             AudioManager.Instance?.PlaySFX(SfxId.ChestOpen, 1.0f);
+            GameObject p = GameObject.FindWithTag("Player");
+            if (p != null)
+            {
+                VFXManager.Instance?.SpawnChestOpen(p.transform.position, _flashColor);
+            }
         }
 
         private void ResetCardScales()

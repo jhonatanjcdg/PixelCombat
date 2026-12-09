@@ -132,6 +132,7 @@ namespace PixelFrontier.Core
         public int highestBiomeUnlocked = 1;
         public int highestSurvivalDay;
         public bool smelterUnlocked = true; // v0.7.0: Unlocked by default from minute 1
+        public int smelterLevel = 1; // v0.8.0: Upgradable furnace level 1..5 (shared Town progression)
         public bool secondaryWeaponUnlocked; // v0.7.0: Unlocked account-wide by defeating Inferno Depths boss
         public bool secretWallBroken;
         public bool secretChestOpened;
@@ -172,6 +173,7 @@ namespace PixelFrontier.Core
                 highestBiomeUnlocked = 1,
                 highestSurvivalDay = 0,
                 smelterUnlocked = true,
+                smelterLevel = 1,
                 secondaryWeaponUnlocked = false,
                 secretWallBroken = false,
                 secretChestOpened = false,
@@ -226,6 +228,7 @@ namespace PixelFrontier.Core
 
             activeCharacterSlot = Math.Clamp(activeCharacterSlot, 0, MaxCharacterSlots - 1);
             unlockedBackpackTabs = Math.Clamp(unlockedBackpackTabs < 2 ? 2 : unlockedBackpackTabs, 2, 6);
+            smelterLevel = Math.Clamp(smelterLevel < 1 ? 1 : smelterLevel, 1, 5);
 
             // Migrate legacy single-character saves into Slot 0 transparently
             bool anyCreated = false;

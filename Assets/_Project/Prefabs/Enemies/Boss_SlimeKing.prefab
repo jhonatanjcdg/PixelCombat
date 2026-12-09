@@ -87,7 +87,7 @@ SpriteRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 6
   m_MaskInteraction: 0
-  m_Sprite: {fileID: 21300000, guid: fdd8b8811633a4849b6c40864aa5efd6, type: 3}
+  m_Sprite: {fileID: 21300000, guid: f096aed4b2b667a47b55b4ca03043d21, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
@@ -162,7 +162,7 @@ BoxCollider2D:
   m_Offset: {x: 0, y: 1.1}
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
-    pivot: {x: 0.5, y: 0}
+    pivot: {x: 0.5, y: 0.08}
     oldSize: {x: 3, y: 3}
     newSize: {x: 3, y: 3}
     adaptiveTilingThreshold: 0.5
@@ -183,30 +183,34 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 42b52a40d0b8c724b84c4fd8b88fb142, type: 3}
   m_Name: 
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Combat.BossAI
-  enemyId: boss_slime_king
-  bossName: Rey Slime de Praderas
-  maxHP: 340
+  maxHP: 220
   defense: 4
-  attackDamage: 38
+  attackDamage: 18
+  knockbackForce: 6
+  knockbackResist: 0.65
+  enemyId: boss_slime_king
+  spriteRenderer: {fileID: 7168929392059489708}
+  whiteFlashMaterial: {fileID: 2100000, guid: 5d6636b73eff06c449fb35d016083afa, type: 2}
+  healthBar: {fileID: 0}
+  bossName: Rey Slime
   moveSpeed: 2.95
   attackRange: 2
   telegraphDuration: 0.6
   attackCooldown: 1.95
-  knockbackForce: 6
-  knockbackResist: 0.65
   goldReward: 100
   gemReward: 5
-  rareDropPrefab: {fileID: 4993512720091260731, guid: 70388df463d60a141b0a0199fe4e1c3b, type: 3}
+  rareDropPrefab: {fileID: 5074029331351981086, guid: 43672f871ad2acb4cb82ae4037ab2369, type: 3}
   projectilePrefab: {fileID: 6346221460122535230, guid: c383de8db8ad844428e7e28fb2c9ff7e, type: 3}
+  minionPrefab: {fileID: 544067865484519601, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
   rangedAttackRange: 9.5
   dashLungeSpeed: 10.6
   dashLungeDuration: 0.34
+  seismicJumpForce: 11.2
+  seismicShockwaveRadius: 3.4
   volleyCount: 3
   projectileSpeed: 6.2
   enrageHpThreshold: 0.5
-  spriteRenderer: {fileID: 7168929392059489708}
-  whiteFlashMaterial: {fileID: 2100000, guid: 5d6636b73eff06c449fb35d016083afa, type: 2}
-  healthBar: {fileID: 0}
+  furyAuraColor: {r: 0.32941177, g: 0.9607843, b: 0.44705883, a: 1}
 --- !u!114 &1607414395295021441
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -236,16 +240,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
-  GlobalObjectIdHash: 0
-  InScenePlacedSourceGlobalObjectIdHash: 0
+  GlobalObjectIdHash: 2999148525
+  InScenePlacedSourceGlobalObjectIdHash: 1671990230
   m_InScenePlacedDisabledByDefault: 0
   DeferredDespawnTick: 0
   Ownership: 1
   AlwaysReplicateAsRoot: 0
   SynchronizeTransform: 1
-  m_InScenePlaced: 0
+  m_InScenePlaced: 1
   ActiveSceneSynchronization: 0
-  SceneMigrationSynchronization: 1
+  SceneMigrationSynchronization: 0
   SpawnWithObservers: 1
   DontDestroyWithOwner: 0
   AutoObjectParentSync: 1

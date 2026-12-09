@@ -78,6 +78,7 @@ namespace PixelFrontier.World
             }
 
             AudioManager.Instance?.PlaySFX(SfxId.ChestOpen, 1.0f);
+            VFXManager.Instance?.SpawnChestOpen(transform.position, new Color(1.0f, 0.86f, 0.30f, 1f));
             GameManager.Instance?.SaveGame();
         }
     }
