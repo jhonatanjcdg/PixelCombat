@@ -73,6 +73,7 @@ namespace PixelFrontier.UI
             infoCardRoot.SetActive(open);
             if (open)
             {
+                UIStyleToolkit.ApplyModalTheme(infoCardRoot.transform);
                 infoCardRoot.transform.SetAsLastSibling();
                 Refresh();
             }

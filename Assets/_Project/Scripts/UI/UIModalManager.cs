@@ -9,7 +9,7 @@ namespace PixelFrontier.UI
     /// <summary>
     /// Central per-scene modal panel coordinator ensuring strict mutual exclusivity across all menus:
     /// opening any registered modal automatically closes all other open modals, places a full-screen
-    /// dark click-blocking backdrop (alpha 0.78) underneath, and brings the active modal to front.
+    /// dark click-blocking backdrop underneath and brings the active modal to front.
     /// </summary>
     public sealed class UIModalManager : MonoBehaviour
     {
@@ -23,6 +23,10 @@ namespace PixelFrontier.UI
         private readonly List<GameObject> _modals = new();
         private bool _isSwitching;
         private bool _isShuttingDown;
+        private RectTransform _displayedPanel;
+        private RectTransform _displayedParent;
+        private Vector2 _lastParentSize;
+        private Vector2 _lastPanelSize;
 
         public GameObject ActiveModal { get; private set; }
         public GameObject BackdropScrim => backdropScrim;
@@ -53,6 +57,29 @@ namespace PixelFrontier.UI
         private void OnEnable()
         {
             _isShuttingDown = false;
+        }
+
+        private void LateUpdate()
+        {
+            if (!HasOpenModal) return;
+
+            if (_displayedPanel == null || _displayedPanel.gameObject != ActiveModal)
+            {
+                _displayedPanel = ActiveModal.transform as RectTransform;
+                _displayedParent = _displayedPanel != null ? _displayedPanel.parent as RectTransform : null;
+                _lastParentSize = Vector2.zero;
+                _lastPanelSize = Vector2.zero;
+                UIStyleToolkit.ApplyModalTheme(ActiveModal.transform);
+            }
+
+            if (_displayedParent == null) return;
+            Vector2 parentSize = _displayedParent.rect.size;
+            Vector2 panelSize = _displayedPanel.rect.size;
+            if (parentSize == _lastParentSize && panelSize == _lastPanelSize) return;
+
+            UIStyleToolkit.ApplyMobileModalLayout(_displayedPanel);
+            _lastParentSize = parentSize;
+            _lastPanelSize = panelSize;
         }
 
         private void OnDestroy()
@@ -218,19 +245,12 @@ namespace PixelFrontier.UI
         private void PositionBackdropAndModalOnTop(GameObject modal)
         {
             if (modal == null) return;
+            _displayedPanel = null;
 
-            // Ensure the modal's container hierarchy fills the screen and sits ABOVE all HUD buttons, Hotbar, and TouchControls
+            // Move the container forward while preserving its safe-area anchors.
             Transform ancestor = modal.transform.parent;
             while (ancestor != null && ancestor.GetComponent<Canvas>() == null)
             {
-                var ancRt = ancestor as RectTransform;
-                if (ancRt != null)
-                {
-                    ancRt.anchorMin = Vector2.zero;
-                    ancRt.anchorMax = Vector2.one;
-                    ancRt.offsetMin = Vector2.zero;
-                    ancRt.offsetMax = Vector2.zero;
-                }
                 ancestor.SetAsLastSibling();
                 ancestor = ancestor.parent;
             }
@@ -271,7 +291,7 @@ namespace PixelFrontier.UI
 
             var img = backdropScrim.GetComponent<Image>();
             if (img == null) img = backdropScrim.AddComponent<Image>();
-            img.color = new Color(0f, 0f, 0f, 0.65f);
+            img.color = new Color32(12, 10, 22, 198);
             img.raycastTarget = true;
 
             var btn = backdropScrim.GetComponent<Button>();

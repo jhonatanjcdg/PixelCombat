@@ -36,11 +36,19 @@ namespace PixelFrontier.UI
         private int _lastDisplayedSeconds = -1;
         private bool _navigatingAway;
         private bool _isTeamWipe;
+        private RectTransform _deathCard;
+        private Vector2 _lastOverlaySize;
 
         private void Awake()
         {
             if (returnTownButton != null) returnTownButton.onClick.AddListener(HandleReturnToTownClicked);
             if (mainMenuButton != null) mainMenuButton.onClick.AddListener(HandleMainMenuClicked);
+            if (panelRoot != null && titleText != null && titleText.transform.parent is RectTransform card
+                && card.parent == panelRoot.transform)
+            {
+                _deathCard = card;
+                ModalVisualTheme.ApplyOverlay(panelRoot.transform, card);
+            }
             if (panelRoot != null) panelRoot.SetActive(false);
         }
 
@@ -117,10 +125,17 @@ namespace PixelFrontier.UI
 
         private void Update()
         {
-            if (panelRoot == null || !panelRoot.activeSelf || _navigatingAway)
+            if (panelRoot == null || !panelRoot.activeSelf)
             {
                 return;
             }
+
+            if (_deathCard != null && panelRoot.transform is RectTransform overlay && overlay.rect.size != _lastOverlaySize)
+            {
+                UIStyleToolkit.ApplyMobileModalLayout(_deathCard);
+                _lastOverlaySize = overlay.rect.size;
+            }
+            if (_navigatingAway) return;
 
             PlayerStats stats = ResolvePlayerStats();
             if (stats != null && stats.IsAlive)

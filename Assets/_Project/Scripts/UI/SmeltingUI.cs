@@ -49,8 +49,9 @@ namespace PixelFrontier.UI
 
         private void Awake()
         {
-            UIStyleToolkit.ApplyUniformModalTheme(this, 0.88f);
+            ApplyCompactLayout();
             RelocateStatusTextToHeader();
+            UIStyleToolkit.ApplyUniformModalTheme(this);
             if (closeButton != null)
             {
                 closeButton.onClick.AddListener(() =>
@@ -71,6 +72,110 @@ namespace PixelFrontier.UI
             if (upgradeButton != null) upgradeButton.onClick.AddListener(HandleUpgradeClicked);
         }
 
+        private void ApplyCompactLayout()
+        {
+            if (transform is not RectTransform root) return;
+            root.sizeDelta = new Vector2(960f, 500f);
+            var left = transform.Find("LeftColumn") as RectTransform;
+            var right = transform.Find("RightColumn") as RectTransform;
+            if (left != null)
+            {
+                SetRegion(left, Vector2.zero, new Vector2(0.46f, 1f), new Vector2(16f, 16f), new Vector2(-4f, -56f));
+                var resources = left.Find("ResourceChips");
+                PlaceTop(resources, 15f, 38f, 66f, 12f);
+                if (resources != null)
+                {
+                    if (resources.TryGetComponent<LayoutGroup>(out var resourceLayout)) resourceLayout.enabled = false;
+                    for (int i = 0; i < resources.childCount; i++)
+                    {
+                        float start = (float)i / resources.childCount;
+                        float end = (float)(i + 1) / resources.childCount;
+                        SetRegion(resources.GetChild(i) as RectTransform, new Vector2(start, 0f),
+                            new Vector2(end, 1f), new Vector2(3f, 1f), new Vector2(-3f, -1f));
+                    }
+                }
+                PlaceTop(left.Find("CopperCard"), 68f, 165f, 12f, 12f);
+                PlaceTop(left.Find("IronCard"), 245f, 165f, 12f, 12f);
+                foreach (var label in left.GetComponentsInChildren<TextMeshProUGUI>(true))
+                {
+                    if (label.text is "+" or "->" or ">" or "→") SetTextSize(label, 12f, 17f);
+                }
+                if (furnaceFlameImage != null)
+                {
+                    SetRegion(furnaceFlameImage.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+                        new Vector2(14f, -57f), new Vector2(60f, -11f));
+                    furnaceFlameImage.preserveAspect = true;
+                }
+            }
+
+            if (right == null) return;
+            SetRegion(right, new Vector2(0.46f, 0f), Vector2.one, new Vector2(4f, 16f), new Vector2(-16f, -56f));
+            PlaceTop(right.Find("QueueSummary"), 8f, 28f, 12f, 12f);
+            PlaceTop(right.Find("MainProgress"), 38f, 7f, 12f, 12f);
+            SetTextSize(queueText, 13f, 18f);
+
+            var queues = right.Find("ParallelQueues");
+            PlaceTop(queues, 53f, 224f, 12f, 12f);
+            if (queues != null && queues.TryGetComponent<LayoutGroup>(out var group)) group.enabled = false;
+            if (queueSlotRoots != null)
+            {
+                for (int i = 0; i < queueSlotRoots.Length; i++)
+                {
+                    if (queueSlotRoots[i] == null) continue;
+                    queueSlotRoots[i].SetActive(true);
+                    var row = queueSlotRoots[i].transform;
+                    PlaceTop(row, i * 45f, 41f, 0f, 0f);
+                    if (row.TryGetComponent<Image>(out var rowImage)) ModalVisualTheme.ApplyMaterialChip(rowImage);
+                    if (row.Find("Icon") is RectTransform icon)
+                        SetRegion(icon, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+                            new Vector2(8f, -12f), new Vector2(32f, 12f));
+                    PlaceTop(row.Find("Label"), 2f, 25f, 42f, 8f);
+                    PlaceTop(row.Find("Bar"), 31f, 5f, 42f, 8f);
+                    if (queueSlotLabels != null && i < queueSlotLabels.Length)
+                        SetTextSize(queueSlotLabels[i], 13f, 17f);
+                }
+            }
+
+            var upgrade = right.Find("UpgradeCard") as RectTransform;
+            if (upgrade != null)
+            {
+                SetRegion(upgrade, Vector2.zero, Vector2.right, new Vector2(12f, 12f), new Vector2(-12f, 140f));
+                PlaceTop(levelBadgeText != null ? levelBadgeText.rectTransform : null, 6f, 24f, 10f, 10f);
+                PlaceTop(currentStatsText != null ? currentStatsText.rectTransform : null, 32f, 24f, 10f, 10f);
+                PlaceTop(upgradeCostText != null ? upgradeCostText.rectTransform : null, 57f, 28f, 10f, 10f);
+                if (upgradeButton != null)
+                    SetRegion(upgradeButton.transform as RectTransform, Vector2.zero, Vector2.right,
+                        new Vector2(10f, 7f), new Vector2(-10f, 39f));
+                SetTextSize(currentStatsText, 13f, 17f);
+                SetTextSize(upgradeCostText, 13f, 17f);
+            }
+        }
+
+        private static void PlaceTop(Transform target, float top, float height, float left, float right)
+        {
+            SetRegion(target as RectTransform, Vector2.up, Vector2.one,
+                new Vector2(left, -top - height), new Vector2(-right, -top));
+        }
+
+        private static void SetRegion(RectTransform rect, Vector2 min, Vector2 max, Vector2 offsetMin, Vector2 offsetMax)
+        {
+            if (rect == null) return;
+            rect.anchorMin = min;
+            rect.anchorMax = max;
+            rect.offsetMin = offsetMin;
+            rect.offsetMax = offsetMax;
+        }
+
+        private static void SetTextSize(TextMeshProUGUI text, float min, float max)
+        {
+            if (text == null) return;
+            text.color = new Color32(248, 231, 205, 255);
+            text.enableAutoSizing = true;
+            text.fontSizeMin = min;
+            text.fontSizeMax = max;
+            text.overflowMode = TextOverflowModes.Truncate;
+        }
+
         private void RelocateStatusTextToHeader()
         {
             if (statusText == null) return;
@@ -88,6 +193,7 @@ namespace PixelFrontier.UI
             statusText.textWrappingMode = TextWrappingModes.NoWrap;
             statusText.overflowMode = TextOverflowModes.Truncate;
             statusText.text = string.Empty;
+            SetTextSize(statusText, 13f, 17f);
         }
 
         private void OnEnable()
@@ -268,8 +374,6 @@ namespace PixelFrontier.UI
             {
                 bool unlocked = i < maxParallel;
                 bool hasJob = sys != null && i < totalJobs;
-                if (queueSlotRoots[i] != null) queueSlotRoots[i].SetActive(unlocked || hasJob);
-
                 if (queueSlotIcons != null && i < queueSlotIcons.Length && queueSlotIcons[i] != null)
                 {
                     Sprite sp = hasJob && sys.Queue[i].Recipe != null && sys.Queue[i].Recipe.resultItem != null
@@ -287,6 +391,9 @@ namespace PixelFrontier.UI
 
                 if (queueSlotLabels != null && i < queueSlotLabels.Length && queueSlotLabels[i] != null)
                 {
+                    queueSlotLabels[i].color = unlocked || hasJob
+                        ? new Color32(248, 231, 205, 255)
+                        : new Color32(166, 154, 181, 255);
                     if (!unlocked)
                     {
                         queueSlotLabels[i].text = $"Ranura {i + 1} (Bloqueada)";

@@ -24,7 +24,7 @@ namespace PixelFrontier.UI
 
         private void Awake()
         {
-            UIStyleToolkit.ApplyUniformModalTheme(this, 0.88f);
+            UIStyleToolkit.ApplyUniformModalTheme(this);
             CoopCombatRegistry.RegisterWorlds(availableWorlds);
             if (closeButton != null) closeButton.onClick.AddListener(() => gameObject.SetActive(false));
             if (activateButton != null) activateButton.onClick.AddListener(HandleActivateClicked);

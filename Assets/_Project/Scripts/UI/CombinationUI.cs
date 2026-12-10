@@ -6,6 +6,7 @@ using PixelFrontier.Crafting;
 using PixelFrontier.Inventory;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace PixelFrontier.UI
@@ -99,6 +100,9 @@ namespace PixelFrontier.UI
         private Image _trashToggleBg;
         private readonly List<GameObject> _ingredientChips = new();
         private readonly List<CombinationRecipeSO> _categoryRecipes = new();
+        private RectTransform _recipePreview;
+        private GridLayoutGroup _craftGrid;
+        private Sprite _trashIcon;
         private Sprite[] _equipSilhouettes;
 
         private void Awake()
@@ -106,7 +110,7 @@ namespace PixelFrontier.UI
             _system = new CombinationSystem(recipeDatabase);
             ResolveSharedAssets();
             BuildCreationTableLayout();
-            UIStyleToolkit.ApplyUniformModalTheme(this, 0.90f);
+            UIStyleToolkit.ApplyUniformModalTheme(this);
         }
 
         private void OnEnable()
@@ -115,17 +119,21 @@ namespace PixelFrontier.UI
             _trashMode = false;
             UIModalManager.Instance?.NotifyModalEnabled(gameObject);
             EventBus.Subscribe<InventoryChangedEvent>(OnInventoryChanged);
+            EventBus.Subscribe<EquipmentChangedEvent>(OnEquipmentChanged);
             EventBus.Subscribe<ActiveBookChangedEvent>(OnBookChanged);
             RefreshAll();
         }
 
         private void OnDisable()
         {
+            InventoryDragController.Instance?.EndDrag();
             EventBus.Unsubscribe<InventoryChangedEvent>(OnInventoryChanged);
+            EventBus.Unsubscribe<EquipmentChangedEvent>(OnEquipmentChanged);
             EventBus.Unsubscribe<ActiveBookChangedEvent>(OnBookChanged);
         }
 
         private void OnInventoryChanged(InventoryChangedEvent evt) => RefreshAll();
+        private void OnEquipmentChanged(EquipmentChangedEvent evt) => RefreshEquipmentColumn();
         private void OnBookChanged(ActiveBookChangedEvent evt) => RefreshAll();
 
         private void ResolveSharedAssets()
@@ -144,6 +152,8 @@ namespace PixelFrontier.UI
             if (invUi != null)
             {
                 _equipSilhouettes = invUi.GetEquipSilhouettes();
+                var icon = invUi.transform.Find("DetailBar/TrashSellZone/TrashIcon")?.GetComponent<Image>();
+                if (icon != null) _trashIcon = icon.sprite;
             }
         }
 
@@ -155,11 +165,13 @@ namespace PixelFrontier.UI
             // Remove all old combination-era children (MAT 1/2/3, Scroll, Limpiar, Search, etc.)
             for (int i = transform.childCount - 1; i >= 0; i--)
             {
-                Destroy(transform.GetChild(i).gameObject);
+                var legacy = transform.GetChild(i).gameObject;
+                legacy.SetActive(false);
+                Destroy(legacy);
             }
 
             var rootRt = GetComponent<RectTransform>();
-            rootRt.sizeDelta = new Vector2(920f, 560f);
+            rootRt.sizeDelta = new Vector2(960f, 500f);
             var rootImg = GetComponent<Image>();
             if (rootImg != null) UIStyleToolkit.ApplySlicedSprite(rootImg, cardFrameSprite, UIStyleToolkit.WoodOuterBg, 1.25f);
 
@@ -177,19 +189,32 @@ namespace PixelFrontier.UI
             hRt.anchoredPosition = new Vector2(0f, -6f);
             hRt.sizeDelta = new Vector2(-20f, 38f);
 
-            var titleTmp = CreateText("Title", header.transform, "MESA DE CREACIÓN", 18f, FontStyles.Bold, UIStyleToolkit.GoldHeaderText, TextAlignmentOptions.MidlineLeft);
+            var titleTmp = CreateText("Title", header.transform, "MESA DE CREACIÓN", 24f, FontStyles.Bold, UIStyleToolkit.GoldHeaderText, TextAlignmentOptions.MidlineLeft);
             var tRt = titleTmp.GetComponent<RectTransform>();
             tRt.anchorMin = new Vector2(0f, 0f);
             tRt.anchorMax = new Vector2(0.45f, 1f);
             tRt.offsetMin = new Vector2(6f, 0f);
             tRt.offsetMax = Vector2.zero;
 
-            _statusBannerText = CreateText("StatusBanner", header.transform, "Toca una receta para crear al 100%", 13f, FontStyles.Normal, UIStyleToolkit.ParchmentBright, TextAlignmentOptions.MidlineRight);
+            _statusBannerText = CreateText("StatusBanner", header.transform, "Selecciona una receta", 17f, FontStyles.Normal, UIStyleToolkit.ParchmentBright, TextAlignmentOptions.MidlineRight);
             var sbRt = _statusBannerText.GetComponent<RectTransform>();
             sbRt.anchorMin = new Vector2(0.45f, 0f);
             sbRt.anchorMax = new Vector2(1f, 1f);
             sbRt.offsetMin = Vector2.zero;
-            sbRt.offsetMax = new Vector2(-6f, 0f);
+            sbRt.offsetMax = new Vector2(-58f, 0f);
+
+            closeButton = UIStyleToolkit.CreateStyledButton(
+                "CloseXBtn", header.transform, mutedButtonSprite != null ? mutedButtonSprite : cardFrameSprite,
+                new Color32(180, 36, 36, 255), "X", sharedFont, 18f, out _);
+            var closeRt = (RectTransform)closeButton.transform;
+            closeRt.anchorMin = closeRt.anchorMax = closeRt.pivot = new Vector2(1f, 0.5f);
+            closeRt.anchoredPosition = new Vector2(-2f, 0f);
+            closeRt.sizeDelta = new Vector2(44f, 38f);
+            closeButton.onClick.AddListener(() =>
+            {
+                if (UIModalManager.Instance != null) UIModalManager.Instance.CloseModal(gameObject);
+                else gameObject.SetActive(false);
+            });
 
             // Main body container (below header)
             var body = CreateEmpty("Body", innerPlate.transform);
@@ -212,59 +237,72 @@ namespace PixelFrontier.UI
             lbRt.offsetMin = Vector2.zero;
             lbRt.offsetMax = new Vector2(-4f, 0f);
 
-            // Narrow equipment + Trash/Close column on far left
+            var backpackTitle = CreateText("BackpackHeader", leftBlock.transform, "MOCHILA Y EQUIPO", 19f,
+                FontStyles.Bold, UIStyleToolkit.GoldHeaderText, TextAlignmentOptions.MidlineLeft);
+            var titleRt = backpackTitle.rectTransform;
+            titleRt.anchorMin = new Vector2(0f, 1f);
+            titleRt.anchorMax = Vector2.one;
+            titleRt.pivot = new Vector2(0.5f, 1f);
+            titleRt.anchoredPosition = new Vector2(0f, -8f);
+            titleRt.sizeDelta = new Vector2(-24f, 24f);
+
+            // Narrow equipment and discard controls beside the backpack.
             var equipCol = CreateEmpty("EquipAndActions", leftBlock.transform);
             var ecRt = equipCol.GetComponent<RectTransform>();
             ecRt.anchorMin = new Vector2(0f, 0f);
             ecRt.anchorMax = new Vector2(0f, 1f);
             ecRt.pivot = new Vector2(0f, 0.5f);
-            ecRt.anchoredPosition = new Vector2(8f, 0f);
-            ecRt.sizeDelta = new Vector2(54f, -14f);
+            ecRt.anchoredPosition = new Vector2(10f, -13f);
+            ecRt.sizeDelta = new Vector2(56f, -48f);
 
             for (int i = 0; i < 7; i++)
             {
                 int slotIdx = i;
                 var slotGo = UIStyleToolkit.CreateSquareSlot(
-                    $"Equip_{i}", equipCol.transform, 48f, cardFrameSprite, sharedFont,
+                    $"Equip_{i}", equipCol.transform, 44f, cardFrameSprite, sharedFont,
                     out Button btn, out Image iconImg, out TextMeshProUGUI cntTmp, UIStyleToolkit.ParchmentSlotBg);
                 var sRt = slotGo.GetComponent<RectTransform>();
                 sRt.anchorMin = new Vector2(0.5f, 1f);
                 sRt.anchorMax = new Vector2(0.5f, 1f);
                 sRt.pivot = new Vector2(0.5f, 1f);
-                sRt.anchoredPosition = new Vector2(0f, -i * 52f);
+                sRt.anchoredPosition = new Vector2(0f, -i * 49f);
                 if (cntTmp != null) cntTmp.gameObject.SetActive(false);
 
                 _equipButtons[i] = btn;
                 _equipIcons[i] = iconImg;
+                btn.gameObject.AddComponent<InventorySlotDragHandler>().Configure(DragSlotKind.Equipment, i);
                 btn.onClick.AddListener(() => HandleEquipClicked(slotIdx));
             }
 
-            // Bottom-left Trash + Close (X) square buttons
             _trashToggleBtn = UIStyleToolkit.CreateStyledButton(
                 "TrashBtn", equipCol.transform, mutedButtonSprite != null ? mutedButtonSprite : cardFrameSprite,
-                new Color32(0xB8, 0x4A, 0x1E, 0xFF), "TIRAR", sharedFont, 12f, out _);
+                new Color32(0xB8, 0x4A, 0x1E, 0xFF), _trashIcon != null ? "" : "TIRAR", sharedFont, 12f, out _);
             var trRt = _trashToggleBtn.GetComponent<RectTransform>();
             trRt.anchorMin = new Vector2(0.5f, 0f);
             trRt.anchorMax = new Vector2(0.5f, 0f);
             trRt.pivot = new Vector2(0.5f, 0f);
-            trRt.anchoredPosition = new Vector2(0f, 46f);
-            trRt.sizeDelta = new Vector2(50f, 40f);
+            trRt.anchoredPosition = Vector2.zero;
+            trRt.sizeDelta = new Vector2(56f, 34f);
             _trashToggleBg = _trashToggleBtn.GetComponent<Image>();
             _trashToggleBtn.onClick.AddListener(ToggleTrashMode);
-
-            closeButton = UIStyleToolkit.CreateStyledButton(
-                "CloseXBtn", equipCol.transform, mutedButtonSprite != null ? mutedButtonSprite : cardFrameSprite,
-                new Color32(0xB4, 0x24, 0x24, 0xFF), "X", sharedFont, 14f, out _);
-            var clRt = closeButton.GetComponent<RectTransform>();
-            clRt.anchorMin = new Vector2(0.5f, 0f);
-            clRt.anchorMax = new Vector2(0.5f, 0f);
-            clRt.pivot = new Vector2(0.5f, 0f);
-            clRt.anchoredPosition = new Vector2(0f, 2f);
-            clRt.sizeDelta = new Vector2(50f, 40f);
-            closeButton.onClick.AddListener(() =>
+            if (_trashIcon != null)
             {
-                if (UIModalManager.Instance != null) UIModalManager.Instance.CloseModal(gameObject);
-                else gameObject.SetActive(false);
+                var trashIcon = new GameObject("TrashIcon", typeof(RectTransform), typeof(Image));
+                trashIcon.transform.SetParent(_trashToggleBtn.transform, false);
+                StretchFull((RectTransform)trashIcon.transform, 6f, 4f);
+                var image = trashIcon.GetComponent<Image>();
+                image.sprite = _trashIcon;
+                image.preserveAspect = true;
+                image.raycastTarget = false;
+            }
+            BindDragEvent(_trashToggleBtn.gameObject.AddComponent<EventTrigger>(), EventTriggerType.Drop, _ =>
+            {
+                var drag = InventoryDragController.Instance;
+                if (drag == null || !drag.IsDragging) return;
+                drag.MarkDropHandled();
+                if (drag.SourceKind == DragSlotKind.Backpack) DiscardBackpackSlot(drag.SourceIndex);
+                else if (drag.SourceKind == DragSlotKind.Equipment && _statusBannerText != null)
+                    _statusBannerText.text = "Mueve el equipo a la mochila antes de descartarlo.";
             });
 
             // 5x5 Backpack Grid
@@ -272,15 +310,15 @@ namespace PixelFrontier.UI
             var bpRt = bpContainer.GetComponent<RectTransform>();
             bpRt.anchorMin = new Vector2(0f, 0f);
             bpRt.anchorMax = new Vector2(1f, 1f);
-            bpRt.offsetMin = new Vector2(68f, 10f);
-            bpRt.offsetMax = new Vector2(-8f, -10f);
+            bpRt.offsetMin = new Vector2(76f, 12f);
+            bpRt.offsetMax = new Vector2(-12f, -38f);
 
             var grid = bpContainer.AddComponent<GridLayoutGroup>();
-            grid.cellSize = new Vector2(64f, 64f);
             grid.spacing = new Vector2(6f, 6f);
+            grid.cellSize = (bpRt.rect.size - grid.spacing * 4f) / 5f;
             grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
             grid.constraintCount = 5;
-            grid.childAlignment = TextAnchor.MiddleCenter;
+            grid.childAlignment = TextAnchor.UpperLeft;
 
             for (int i = 0; i < 25; i++)
             {
@@ -292,6 +330,7 @@ namespace PixelFrontier.UI
                 _backpackButtons[i] = btn;
                 _backpackIcons[i] = iconImg;
                 _backpackCounts[i] = cntTmp;
+                btn.gameObject.AddComponent<InventorySlotDragHandler>().Configure(DragSlotKind.Backpack, i);
                 btn.onClick.AddListener(() => HandleBackpackSlotClicked(slotIdx));
             }
         }
@@ -312,7 +351,7 @@ namespace PixelFrontier.UI
             tabsRt.anchorMax = new Vector2(1f, 1f);
             tabsRt.pivot = new Vector2(0.5f, 1f);
             tabsRt.anchoredPosition = new Vector2(0f, -8f);
-            tabsRt.sizeDelta = new Vector2(-16f, 44f);
+            tabsRt.sizeDelta = new Vector2(-24f, 48f);
 
             var tabsHlg = tabsRow.AddComponent<HorizontalLayoutGroup>();
             tabsHlg.spacing = 6f;
@@ -335,7 +374,7 @@ namespace PixelFrontier.UI
                 var iconGo = new GameObject("Icon", typeof(RectTransform), typeof(Image));
                 iconGo.transform.SetParent(tabGo.transform, false);
                 var icRt = iconGo.GetComponent<RectTransform>();
-                StretchFull(icRt, 6f, 6f);
+                StretchFull(icRt, 8f, 7f);
                 var icImg = iconGo.GetComponent<Image>();
                 icImg.preserveAspect = true;
                 icImg.raycastTarget = false;
@@ -352,15 +391,17 @@ namespace PixelFrontier.UI
             var gRt = gridGo.GetComponent<RectTransform>();
             gRt.anchorMin = new Vector2(0f, 0f);
             gRt.anchorMax = new Vector2(1f, 1f);
-            gRt.offsetMin = new Vector2(10f, 118f);
-            gRt.offsetMax = new Vector2(-10f, -58f);
+            gRt.offsetMin = new Vector2(12f, 94f);
+            gRt.offsetMax = new Vector2(-12f, -64f);
 
             var grid = gridGo.AddComponent<GridLayoutGroup>();
-            grid.cellSize = new Vector2(68f, 68f);
-            grid.spacing = new Vector2(8f, 8f);
+            _craftGrid = grid;
+            grid.spacing = new Vector2(6f, 6f);
+            grid.cellSize = new Vector2((gRt.rect.width - grid.spacing.x * 4f) / 5f,
+                (gRt.rect.height - grid.spacing.y * 3f) / 4f);
             grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
             grid.constraintCount = 5;
-            grid.childAlignment = TextAnchor.MiddleCenter;
+            grid.childAlignment = TextAnchor.UpperLeft;
 
             for (int i = 0; i < 20; i++)
             {
@@ -374,6 +415,18 @@ namespace PixelFrontier.UI
                 _recipeSlotBgs[i] = slotGo.GetComponent<Image>();
                 _recipeSlotIcons[i] = iconImg;
                 btn.onClick.AddListener(() => HandleRecipeSlotClicked(idx));
+                var trigger = slotGo.AddComponent<EventTrigger>();
+                BindDragEvent(trigger, EventTriggerType.BeginDrag, data =>
+                {
+                    if (_slotRecipes[idx] is CombinationRecipeSO recipe && data is PointerEventData pointer)
+                        InventoryDragController.Instance?.BeginDrag(DragSlotKind.CraftRecipe, idx, recipe.resultItem, 1, pointer);
+                });
+                BindDragEvent(trigger, EventTriggerType.Drag, data =>
+                {
+                    if (data is PointerEventData pointer) InventoryDragController.Instance?.UpdatePosition(pointer);
+                });
+                BindDragEvent(trigger, EventTriggerType.EndDrag, _ => InventoryDragController.Instance?.EndDrag());
+                BindDragEvent(trigger, EventTriggerType.Drop, _ => MatchDraggedIngredient(_slotRecipes[idx]));
             }
 
             // Bottom Strip: HorizontalLayoutGroup with Left (Name + 3 Ingredient Chips) & Right (Green CREAR Button)
@@ -383,12 +436,12 @@ namespace PixelFrontier.UI
             bbRt.anchorMax = new Vector2(1f, 0f);
             bbRt.pivot = new Vector2(0.5f, 0f);
             bbRt.anchoredPosition = new Vector2(0f, 8f);
-            bbRt.sizeDelta = new Vector2(-16f, 104f);
+            bbRt.sizeDelta = new Vector2(-24f, 78f);
 
             var bbHlg = bottomBar.AddComponent<HorizontalLayoutGroup>();
-            bbHlg.padding = new RectOffset(10, 10, 8, 8);
-            bbHlg.spacing = 10f;
-            bbHlg.childAlignment = TextAnchor.LowerLeft;
+            bbHlg.padding = new RectOffset(8, 8, 6, 6);
+            bbHlg.spacing = 8f;
+            bbHlg.childAlignment = TextAnchor.MiddleLeft;
             bbHlg.childControlWidth = true;
             bbHlg.childControlHeight = true;
             bbHlg.childForceExpandWidth = false;
@@ -398,31 +451,43 @@ namespace PixelFrontier.UI
             var leftInfo = CreateEmpty("CraftInfoCol", bottomBar.transform);
             var liLe = leftInfo.AddComponent<LayoutElement>();
             liLe.flexibleWidth = 1f;
-            liLe.preferredHeight = 88f;
-            liLe.minHeight = 88f;
+            liLe.preferredHeight = 66f;
+            liLe.minHeight = 66f;
             var liVlg = leftInfo.AddComponent<VerticalLayoutGroup>();
-            liVlg.spacing = 4f;
+            liVlg.spacing = 2f;
             liVlg.childAlignment = TextAnchor.UpperLeft;
             liVlg.childControlWidth = true;
             liVlg.childControlHeight = true;
             liVlg.childForceExpandWidth = true;
             liVlg.childForceExpandHeight = false;
 
-            _selectedResultIcon = null;
+            // Short categories have room for a larger preview of the selected result.
+            var preview = CreatePanel("RecipePreview", rightBlock.transform, UIStyleToolkit.WoodCardBg, cardFrameSprite);
+            _recipePreview = (RectTransform)preview.transform;
+            _recipePreview.anchorMin = Vector2.zero;
+            _recipePreview.anchorMax = Vector2.one;
+            _recipePreview.offsetMin = new Vector2(12f, 94f);
+            var previewIcon = new GameObject("ResultIcon", typeof(RectTransform), typeof(Image));
+            previewIcon.transform.SetParent(preview.transform, false);
+            StretchFull((RectTransform)previewIcon.transform, 20f, 20f);
+            _selectedResultIcon = previewIcon.GetComponent<Image>();
+            _selectedResultIcon.preserveAspect = true;
+            _selectedResultIcon.raycastTarget = false;
+            preview.SetActive(false);
 
             _selectedNameText = CreateText("SelectedName", leftInfo.transform, "Selecciona un objeto", 14f, FontStyles.Bold, UIStyleToolkit.GoldHeaderText, TextAlignmentOptions.MidlineLeft);
             _selectedNameText.textWrappingMode = TextWrappingModes.NoWrap;
-            _selectedNameText.overflowMode = TextOverflowModes.Ellipsis;
+            _selectedNameText.overflowMode = TextOverflowModes.Truncate;
             var snLe = _selectedNameText.gameObject.AddComponent<LayoutElement>();
-            snLe.preferredHeight = 24f;
-            snLe.minHeight = 24f;
+            snLe.preferredHeight = 22f;
+            snLe.minHeight = 22f;
 
             // Ingredients horizontal row (3 compact chips max, never overlapping CREAR)
             var ingRow = CreateEmpty("IngredientsRow", leftInfo.transform);
             _ingredientsRow = ingRow.transform;
             var irLe = ingRow.AddComponent<LayoutElement>();
-            irLe.preferredHeight = 60f;
-            irLe.minHeight = 60f;
+            irLe.preferredHeight = 42f;
+            irLe.minHeight = 42f;
             var irHlg = ingRow.AddComponent<HorizontalLayoutGroup>();
             irHlg.spacing = 8f;
             irHlg.childAlignment = TextAnchor.MiddleLeft;
@@ -443,6 +508,47 @@ namespace PixelFrontier.UI
             dcLe.minHeight = 60f;
             _directCraftBg = _directCraftButton.GetComponent<Image>();
             _directCraftButton.onClick.AddListener(HandleDirectCraftClicked);
+            BindDragEvent(_directCraftButton.gameObject.AddComponent<EventTrigger>(), EventTriggerType.Drop, _ =>
+            {
+                var drag = InventoryDragController.Instance;
+                if (drag == null || !drag.IsDragging || drag.SourceKind != DragSlotKind.CraftRecipe) return;
+                drag.MarkDropHandled();
+                int index = drag.SourceIndex;
+                if (index < 0 || index >= _slotRecipes.Length || _slotRecipes[index] == null
+                    || _slotRecipes[index].resultItem != drag.DraggedItem) return;
+                _selectedRecipe = _slotRecipes[index];
+                if (CanCraftRecipe(InventoryManager.Instance, _selectedRecipe)) HandleDirectCraftClicked();
+                else
+                {
+                    RefreshCategoryView();
+                    RefreshSelectedRecipeBar();
+                    if (_statusBannerText != null) _statusBannerText.text = "Faltan materiales para esta receta.";
+                }
+            });
+        }
+
+        private static void BindDragEvent(EventTrigger trigger, EventTriggerType type, UnityEngine.Events.UnityAction<BaseEventData> action)
+        {
+            var entry = new EventTrigger.Entry { eventID = type };
+            entry.callback.AddListener(action);
+            trigger.triggers.Add(entry);
+        }
+
+        private void MatchDraggedIngredient(CombinationRecipeSO recipe)
+        {
+            var drag = InventoryDragController.Instance;
+            if (drag == null || !drag.IsDragging || drag.SourceKind != DragSlotKind.Backpack || recipe == null) return;
+            drag.MarkDropHandled();
+            if (recipe.ingredients == null || Array.IndexOf(recipe.ingredients, drag.DraggedItem) < 0)
+            {
+                if (_statusBannerText != null) _statusBannerText.text = "Este material no forma parte de la receta.";
+                return;
+            }
+
+            _selectedRecipe = recipe;
+            RefreshCategoryView();
+            RefreshSelectedRecipeBar();
+            if (_statusBannerText != null) _statusBannerText.text = "Material reconocido. Pulsa CREAR para confirmar.";
         }
 
         private Sprite ResolveCategoryTabIcon(CreationCategory cat)
@@ -611,6 +717,7 @@ namespace PixelFrontier.UI
                     bool isSelected = _selectedRecipe == rec;
 
                     _recipeSlots[i].interactable = true;
+                    _recipeSlots[i].gameObject.SetActive(true);
                     if (_recipeSlotIcons[i] != null)
                     {
                         _recipeSlotIcons[i].sprite = rec.resultItem.icon;
@@ -628,9 +735,17 @@ namespace PixelFrontier.UI
                 {
                     _slotRecipes[i] = null;
                     _recipeSlots[i].interactable = false;
+                    _recipeSlots[i].gameObject.SetActive(false);
                     if (_recipeSlotIcons[i] != null) _recipeSlotIcons[i].enabled = false;
-                    if (_recipeSlotBgs[i] != null) _recipeSlotBgs[i].color = new Color32(0xC2, 0x8B, 0x56, 0x60);
+                    if (_recipeSlotBgs[i] != null) _recipeSlotBgs[i].color = new Color32(123, 109, 141, 80);
                 }
+            }
+
+            if (_recipePreview != null && _craftGrid != null)
+            {
+                int rowsUsed = (Mathf.Min(_categoryRecipes.Count, _recipeSlots.Length) + 4) / 5;
+                _recipePreview.offsetMax = new Vector2(-12f, -64f - rowsUsed * (_craftGrid.cellSize.y + _craftGrid.spacing.y));
+                _recipePreview.gameObject.SetActive(rowsUsed is 1 or 2);
             }
         }
 
@@ -638,7 +753,9 @@ namespace PixelFrontier.UI
         {
             for (int i = 0; i < _ingredientChips.Count; i++)
             {
-                if (_ingredientChips[i] != null) Destroy(_ingredientChips[i]);
+                if (_ingredientChips[i] == null) continue;
+                _ingredientChips[i].SetActive(false);
+                Destroy(_ingredientChips[i]);
             }
             _ingredientChips.Clear();
 
@@ -671,11 +788,15 @@ namespace PixelFrontier.UI
                 var (ing, need) = grouped[i];
                 int owned = inv != null ? inv.GetItemCount(ing) : 0;
                 var chip = CreateCompactMaterialChip(_ingredientsRow, ing.icon, owned, need);
+                BindDragEvent(chip.AddComponent<EventTrigger>(), EventTriggerType.Drop, _ =>
+                {
+                    if (InventoryDragController.Instance?.DraggedItem == ing) MatchDraggedIngredient(_selectedRecipe);
+                });
                 _ingredientChips.Add(chip);
             }
 
             if (_directCraftButton != null) _directCraftButton.interactable = canCraft;
-            if (_directCraftBg != null) _directCraftBg.color = canCraft ? UIStyleToolkit.ReadyGreenTint : UIStyleToolkit.MutedBtnTint;
+            if (_directCraftBg != null) _directCraftBg.color = canCraft ? Color.white : UIStyleToolkit.MutedBtnTint;
         }
 
         private GameObject CreateCompactMaterialChip(Transform parent, Sprite icon, int owned, int need)
@@ -683,44 +804,46 @@ namespace PixelFrontier.UI
             var go = new GameObject("MatChip", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
             go.transform.SetParent(parent, false);
             var goRt = go.GetComponent<RectTransform>();
-            goRt.sizeDelta = new Vector2(84f, 60f);
+            goRt.sizeDelta = new Vector2(92f, 42f);
             var le = go.GetComponent<LayoutElement>();
-            le.minWidth = 84f;
-            le.preferredWidth = 84f;
-            le.minHeight = 60f;
-            le.preferredHeight = 60f;
+            le.minWidth = 92f;
+            le.preferredWidth = 92f;
+            le.minHeight = 42f;
+            le.preferredHeight = 42f;
 
             var bg = go.GetComponent<Image>();
-            UIStyleToolkit.ApplySlicedSprite(bg, cardFrameSprite, UIStyleToolkit.ParchmentSlotBg, 1.2f);
+            ModalVisualTheme.ApplyMaterialChip(bg);
 
             var icGo = new GameObject("Icon", typeof(RectTransform), typeof(Image));
             icGo.transform.SetParent(go.transform, false);
             var icRt = icGo.GetComponent<RectTransform>();
-            icRt.anchorMin = new Vector2(0.5f, 1f);
-            icRt.anchorMax = new Vector2(0.5f, 1f);
-            icRt.pivot = new Vector2(0.5f, 1f);
-            icRt.anchoredPosition = new Vector2(0f, -4f);
-            icRt.sizeDelta = new Vector2(32f, 32f);
+            icRt.anchorMin = icRt.anchorMax = icRt.pivot = new Vector2(0f, 0.5f);
+            icRt.anchoredPosition = new Vector2(6f, 0f);
+            icRt.sizeDelta = new Vector2(27f, 27f);
             var icImg = icGo.GetComponent<Image>();
             icImg.sprite = icon;
             icImg.preserveAspect = true;
             icImg.enabled = icon != null;
 
             bool ok = owned >= need;
-            Color txtCol = ok ? new Color32(0x14, 0x6E, 0x22, 0xFF) : new Color32(0xB8, 0x1E, 0x1E, 0xFF);
-            var cnt = CreateText("Count", go.transform, $"{owned}/{need}", 13f, FontStyles.Bold, txtCol, TextAlignmentOptions.Center);
+            Color txtCol = ok ? new Color32(160, 237, 179, 255) : new Color32(255, 170, 155, 255);
+            var cnt = CreateText("Count", go.transform, $"{owned}/{need}", 16f, FontStyles.Bold, txtCol, TextAlignmentOptions.Center);
+            cnt.enableAutoSizing = true;
+            cnt.fontSizeMin = 12f;
+            cnt.fontSizeMax = 16f;
+            cnt.textWrappingMode = TextWrappingModes.NoWrap;
             var cRt = cnt.GetComponent<RectTransform>();
             cRt.anchorMin = new Vector2(0f, 0f);
-            cRt.anchorMax = new Vector2(1f, 0f);
-            cRt.pivot = new Vector2(0.5f, 0f);
-            cRt.anchoredPosition = new Vector2(0f, 3f);
-            cRt.sizeDelta = new Vector2(-6f, 20f);
+            cRt.anchorMax = Vector2.one;
+            cRt.offsetMin = new Vector2(35f, 3f);
+            cRt.offsetMax = new Vector2(-5f, -3f);
 
             return go;
         }
 
         private void HandleRecipeSlotClicked(int idx)
         {
+            if (InventoryDragController.ShouldSuppressClick) return;
             if (idx < 0 || idx >= _slotRecipes.Length) return;
             if (_slotRecipes[idx] == null) return;
             _selectedRecipe = _slotRecipes[idx];
@@ -748,6 +871,7 @@ namespace PixelFrontier.UI
 
         private void HandleBackpackSlotClicked(int slotIdx)
         {
+            if (InventoryDragController.ShouldSuppressClick) return;
             InventoryManager inv = InventoryManager.Instance;
             if (inv == null) return;
             InventorySlot slot = inv.GetSlot(InventoryContainerType.Backpack, slotIdx);
@@ -755,20 +879,7 @@ namespace PixelFrontier.UI
 
             if (_trashMode)
             {
-                PlayerSaveData save = GameManager.Instance != null ? GameManager.Instance.CurrentSaveData : null;
-                if (inv.TryTrashOrQuickSellSlot(InventoryContainerType.Backpack, slotIdx, save, out int goldEarned, out ItemDataSO soldItem, out int qty))
-                {
-                    if (save != null) EventBus.Publish(new EconomyChangedEvent(save.gold, save.survivalTokens, save.gems));
-                    _trashMode = false;
-                    if (_statusBannerText != null)
-                    {
-                        _statusBannerText.text = goldEarned > 0
-                            ? $"Vendido {qty}x {soldItem.displayName} (+{goldEarned} oro)"
-                            : $"Descartado {qty}x {soldItem.displayName}";
-                    }
-                    AudioManager.Instance?.PlaySFX(SfxId.Pickup, 0.85f);
-                    RefreshAll();
-                }
+                DiscardBackpackSlot(slotIdx);
             }
             else if (_statusBannerText != null)
             {
@@ -776,8 +887,26 @@ namespace PixelFrontier.UI
             }
         }
 
+        private void DiscardBackpackSlot(int slotIdx)
+        {
+            InventoryManager inv = InventoryManager.Instance;
+            PlayerSaveData save = GameManager.Instance?.CurrentSaveData;
+            if (inv == null || !inv.TryTrashOrQuickSellSlot(InventoryContainerType.Backpack, slotIdx, save,
+                    out int goldEarned, out ItemDataSO soldItem, out int qty)) return;
+
+            if (save != null) EventBus.Publish(new EconomyChangedEvent(save.gold, save.survivalTokens, save.gems));
+            _trashMode = false;
+            if (_statusBannerText != null)
+                _statusBannerText.text = goldEarned > 0
+                    ? $"Vendido {qty}x {soldItem.displayName} (+{goldEarned} oro)"
+                    : $"Descartado {qty}x {soldItem.displayName}";
+            AudioManager.Instance?.PlaySFX(SfxId.Pickup, 0.85f);
+            RefreshAll();
+        }
+
         private void HandleEquipClicked(int equipIdx)
         {
+            if (InventoryDragController.ShouldSuppressClick) return;
             EquipmentManager eq = EquipmentManager.Instance;
             ItemDataSO equipped = eq != null ? eq.GetEquipped((EquipmentSlot)equipIdx) : null;
             if (_statusBannerText != null)
@@ -788,12 +917,13 @@ namespace PixelFrontier.UI
 
         private void ToggleTrashMode()
         {
+            if (InventoryDragController.ShouldSuppressClick) return;
             _trashMode = !_trashMode;
             if (_statusBannerText != null)
             {
                 _statusBannerText.text = _trashMode
                     ? "Modo Basura activo: toca un ítem de la mochila para venderlo"
-                    : "Toca una receta para crear al 100%";
+                    : "Selecciona una receta";
             }
             RefreshBackpackGrid();
         }

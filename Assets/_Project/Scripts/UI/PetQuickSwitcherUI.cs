@@ -193,6 +193,21 @@ namespace PixelFrontier.UI
             {
                 if (rowRoots[i] != null) rowRoots[i].SetActive(false);
             }
+
+            if (transform is RectTransform panel)
+            {
+                if (visible == 0)
+                {
+                    panel.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, 220f);
+                }
+                else if (rowRoots[visible - 1] != null && rowRoots[visible - 1].transform is RectTransform lastRow && lastRow.parent == panel
+                    && Mathf.Approximately(lastRow.anchorMin.y, 1f) && Mathf.Approximately(lastRow.pivot.y, 1f))
+                {
+                    // Rows are anchored to the top. Leave a margin below the last visible row.
+                    float height = -lastRow.anchoredPosition.y + lastRow.rect.height + 20f;
+                    panel.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, height);
+                }
+            }
         }
     }
 }

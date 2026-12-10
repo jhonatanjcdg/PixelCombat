@@ -65,6 +65,7 @@ namespace PixelFrontier.UI
         [SerializeField] private PetQuickSwitcherUI petQuickSwitcher;
 
         private int _selectedBackpackIndex = -1;
+        private EquipmentSlot? _selectedEquipmentSlot;
         private string _statusMessage = string.Empty;
         private float _statusTimer;
         private InventoryManager _overrideInventory;
@@ -144,9 +145,9 @@ namespace PixelFrontier.UI
             {
                 rootRt.sizeDelta = new Vector2(880f, 580f);
             }
-            UIStyleToolkit.ApplyUniformModalTheme(this, 0.90f);
+            UIStyleToolkit.ApplyUniformModalTheme(this);
 
-            // Compact Left Equipment Column (2x4 centered 76x76 slots)
+            // Reserve separate rows below the equipment grid for stats and the pet card.
             var eqCol = transform.Find("EquipmentColumn") as RectTransform;
             if (eqCol != null)
             {
@@ -177,10 +178,9 @@ namespace PixelFrontier.UI
 
             if (equipButtons != null)
             {
-                const float eqSlot = 76f;
-                const float eqGapX = 12f;
-                const float eqGapY = 10f;
-                float eqStartX = (240f - (2f * eqSlot + eqGapX)) * 0.5f;
+                const float eqSlot = 66f;
+                const float eqGap = 6f;
+                float eqStartX = (240f - (3f * eqSlot + 2f * eqGap)) * 0.5f;
                 for (int i = 0; i < equipButtons.Length; i++)
                 {
                     if (equipButtons[i] == null) continue;
@@ -192,15 +192,15 @@ namespace PixelFrontier.UI
                         rt.anchorMin = new Vector2(0f, 1f);
                         rt.anchorMax = new Vector2(0f, 1f);
                         rt.pivot = new Vector2(0f, 1f);
-                        int col = i % 2;
-                        int row = i / 2;
+                        int col = i % 3;
+                        int row = i / 3;
                         rt.sizeDelta = new Vector2(eqSlot, eqSlot);
-                        rt.anchoredPosition = new Vector2(eqStartX + col * (eqSlot + eqGapX), -42f - row * (eqSlot + eqGapY));
+                        rt.anchoredPosition = new Vector2(eqStartX + col * (eqSlot + eqGap), -40f - row * (eqSlot + eqGap));
                     }
                 }
             }
 
-            // Backpack 5x5 Grid directly adjacent to Equipment Column (balanced margins, larger 68x68 slots)
+            // Fill the backpack's content area with five columns and five rows.
             var bpCol = transform.Find("BackpackColumn") as RectTransform;
             if (bpCol != null)
             {
@@ -215,19 +215,24 @@ namespace PixelFrontier.UI
             {
                 var gridRt = backpackButtons[0].transform.parent as RectTransform;
                 var grid = gridRt != null ? gridRt.GetComponent<GridLayoutGroup>() : null;
-                const float cell = 68f;
-                const float gap = 7f;
+                const int columns = 5;
+                const int rows = 5;
+                const int gap = 7;
+                var padding = new RectOffset(12, 12, 36, 12);
+                Vector2 area = gridRt != null ? gridRt.rect.size : new Vector2(596f, 416f);
+                Vector2 cell = new Vector2(
+                    (area.x - padding.horizontal - (columns - 1) * gap) / columns,
+                    (area.y - padding.vertical - (rows - 1) * gap) / rows);
                 if (grid != null)
                 {
-                    grid.cellSize = new Vector2(cell, cell);
+                    grid.padding = padding;
+                    grid.cellSize = cell;
                     grid.spacing = new Vector2(gap, gap);
                     grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-                    grid.constraintCount = 5;
-                    grid.childAlignment = TextAnchor.MiddleCenter;
+                    grid.constraintCount = columns;
+                    grid.childAlignment = TextAnchor.UpperLeft;
                 }
 
-                float totalW = 5f * cell + 4f * gap;
-                float startX = -totalW * 0.5f + cell * 0.5f;
                 for (int i = 0; i < backpackButtons.Length; i++)
                 {
                     if (backpackButtons[i] == null) continue;
@@ -238,13 +243,14 @@ namespace PixelFrontier.UI
                         var rt = backpackButtons[i].GetComponent<RectTransform>();
                         if (rt != null)
                         {
-                            int c = i % 5;
-                            int r = i / 5;
-                            rt.anchorMin = new Vector2(0.5f, 1f);
-                            rt.anchorMax = new Vector2(0.5f, 1f);
-                            rt.pivot = new Vector2(0.5f, 1f);
-                            rt.sizeDelta = new Vector2(cell, cell);
-                            rt.anchoredPosition = new Vector2(startX + c * (cell + gap), -38f - r * (cell + gap));
+                            int c = i % columns;
+                            int r = i / columns;
+                            rt.anchorMin = new Vector2(0f, 1f);
+                            rt.anchorMax = rt.anchorMin;
+                            rt.pivot = rt.anchorMin;
+                            rt.sizeDelta = cell;
+                            rt.anchoredPosition = new Vector2(padding.left + c * (cell.x + gap),
+                                -padding.top - r * (cell.y + gap));
                         }
                     }
                 }
@@ -275,7 +281,70 @@ namespace PixelFrontier.UI
                 if (rt != null) rt.sizeDelta = new Vector2(50f, 42f);
             }
 
+            var statsBox = totalStatsText != null ? totalStatsText.rectTransform.parent as RectTransform : null;
+            if (statsBox != null && statsBox.parent == eqCol)
+            {
+                statsBox.anchoredPosition = new Vector2(0f, -258f);
+                statsBox.sizeDelta = new Vector2(218f, 65f);
+                FitInventoryText(totalStatsText, new Vector2(7f, 4f), 15f, 18f);
+            }
+
+            if (activePetButton != null && activePetButton.transform is RectTransform petBox && petBox.parent == eqCol)
+            {
+                petBox.anchoredPosition = new Vector2(0f, -328f);
+                petBox.sizeDelta = new Vector2(218f, 78f);
+                if (activePetIcon != null)
+                {
+                    activePetIcon.rectTransform.anchoredPosition = new Vector2(6f, 0f);
+                    activePetIcon.rectTransform.sizeDelta = new Vector2(42f, 42f);
+                }
+                FitInventoryText(activePetSummaryText, new Vector2(53f, 5f), 14f, 18f);
+            }
+
+            if (selectedItemText != null)
+            {
+                selectedItemText.rectTransform.sizeDelta = new Vector2(350f, 62f);
+                SetInventoryTextSize(selectedItemText, 16f, 21f);
+            }
+            if (feedbackBannerText != null)
+            {
+                feedbackBannerText.rectTransform.sizeDelta = new Vector2(350f, 22f);
+                SetInventoryTextSize(feedbackBannerText, 15f, 18f);
+            }
+            if (trashSellLabel != null)
+            {
+                var label = trashSellLabel.rectTransform;
+                label.anchorMin = new Vector2(0f, 1f);
+                label.anchorMax = Vector2.one;
+                label.pivot = new Vector2(0.5f, 1f);
+                label.anchoredPosition = new Vector2(0f, -4f);
+                label.sizeDelta = new Vector2(-8f, 22f);
+                trashSellLabel.alignment = TextAlignmentOptions.Center;
+                SetInventoryTextSize(trashSellLabel, 14f, 17f);
+            }
+
             UIStyleToolkit.NormalizeTypography(transform);
+        }
+
+        private static void FitInventoryText(TextMeshProUGUI text, Vector2 inset, float min, float max)
+        {
+            if (text == null) return;
+            var rect = text.rectTransform;
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = inset;
+            rect.offsetMax = new Vector2(-7f, -inset.y);
+            text.alignment = TextAlignmentOptions.MidlineLeft;
+            SetInventoryTextSize(text, min, max);
+        }
+
+        private static void SetInventoryTextSize(TextMeshProUGUI text, float min, float max)
+        {
+            text.enableAutoSizing = true;
+            text.fontSizeMin = min;
+            text.fontSizeMax = max;
+            text.textWrappingMode = TextWrappingModes.Normal;
+            text.overflowMode = TextOverflowModes.Truncate;
         }
 
         private void OnEnable()
@@ -430,7 +499,7 @@ namespace PixelFrontier.UI
             InventoryManager inv = ResolveInventory();
             if (bagHeaderText != null)
             {
-                bagHeaderText.text = "MOCHILA (FILA 1 = HOTBAR)";
+                bagHeaderText.text = "MOCHILA";
                 bagHeaderText.textWrappingMode = TextWrappingModes.NoWrap;
             }
 
@@ -521,7 +590,9 @@ namespace PixelFrontier.UI
                 {
                     equipBorders[i].color = isLockedWeaponSlot
                         ? LockedEquipBorder
-                        : (hasItem ? Color.Lerp(ParchmentEmptyBorder, UIStylePalette.GetRarityColor(item.rarity), 0.22f) : ParchmentEmptyBorder);
+                        : _selectedEquipmentSlot == (EquipmentSlot)i
+                            ? ParchmentSelectedTint
+                            : (hasItem ? Color.Lerp(ParchmentEmptyBorder, UIStylePalette.GetRarityColor(item.rarity), 0.22f) : ParchmentEmptyBorder);
                 }
 
                 int cardsCount = hasItem && eq != null ? eq.GetSocketedCards((EquipmentSlot)i).Count : 0;
@@ -566,9 +637,10 @@ namespace PixelFrontier.UI
                 if (activePetSummaryText != null)
                 {
                     string evoTag = evolved ? " [EVO]" : string.Empty;
-                    string switchHint = ownedCount > 1 ? " <color=#FFD84D>[Cambiar]</color>" : string.Empty;
+                    string switchHint = ownedCount > 1 ? " <color=#FFD84D>›</color>" : string.Empty;
                     activePetSummaryText.text =
-                        $"<b>{data.GetNameForLevel(st.Level)}{evoTag}</b> Nv.{st.Level} ({st.XP}/{st.XpToNextLevel} XP){switchHint}\n" +
+                        $"<b>{data.GetNameForLevel(st.Level)}{evoTag}</b>{switchHint}\n" +
+                        $"Nv. {st.Level} · {st.XP}/{st.XpToNextLevel} XP\n" +
                         $"<color=#9BE7FF>ATK {data.GetAttackForLevel(st.Level)} · {data.GetPassiveSummaryForLevel(st.Level)}</color>";
                 }
             }
@@ -597,17 +669,21 @@ namespace PixelFrontier.UI
             float kb = playerCombat != null ? playerCombat.EffectiveKnockback : 4.5f;
 
             int boostTier = DamageCalculator.GetDefenseBoostTier(def);
-            string boostTag = boostTier == 2
-                ? " <color=#FFD84D>[DEF II]</color>"
-                : (boostTier == 1 ? " <color=#7EF0A8>[DEF I]</color>" : string.Empty);
+            string defense = boostTier == 2
+                ? $"<color=#FFD84D><nobr>DEF {def} II</nobr></color>"
+                : boostTier == 1
+                    ? $"<color=#7EF0A8><nobr>DEF {def} I</nobr></color>"
+                    : $"<nobr>DEF {def}</nobr>";
 
-            totalStatsText.text = $"HP: {hp}  |  DEF: {def}{boostTag}  |  ATK: {atk}\nMP: {mp}  |  SPD: {spd:F1}  |  KB: {kb:F1}";
+            totalStatsText.text = $"HP {hp} · MP {mp}\nATK {atk} · {defense}\nSPD {spd:F1} · KB {kb:F1}";
         }
 
         public void SelectBackpackSlot(int index)
         {
+            _selectedEquipmentSlot = null;
             _selectedBackpackIndex = index;
             RefreshBackpack();
+            RefreshEquipment();
             RefreshSelectionPanel();
         }
 
@@ -615,6 +691,11 @@ namespace PixelFrontier.UI
         {
             InventoryManager inv = ResolveInventory();
             EquipmentManager eq = ResolveEquipment();
+            if (_selectedEquipmentSlot is EquipmentSlot selectedSlot)
+            {
+                RefreshEquippedItemDetails(selectedSlot, eq, inv != null);
+                return;
+            }
             InventorySlot slot = (inv != null && _selectedBackpackIndex >= 0)
                 ? inv.GetSlot(InventoryContainerType.Backpack, _selectedBackpackIndex)
                 : default;
@@ -623,7 +704,7 @@ namespace PixelFrontier.UI
             {
                 if (selectedItemIcon != null) { selectedItemIcon.enabled = false; selectedItemIcon.sprite = null; }
                 if (selectedItemBorder != null) selectedItemBorder.color = ParchmentEmptyBorder;
-                if (selectedItemText != null) selectedItemText.text = "Arrastra ítems para ordenar, equipar o soltar afuera. Fila 1 (1-5) = Hotbar activa.";
+                if (selectedItemText != null) selectedItemText.text = "<b>Selecciona un objeto</b>\nArrastra para moverlo.";
                 if (actionEquipOrUseButton != null) actionEquipOrUseButton.gameObject.SetActive(false);
                 if (splitStackButton != null) splitStackButton.interactable = false;
                 if (dropItemButton != null) dropItemButton.interactable = false;
@@ -696,6 +777,65 @@ namespace PixelFrontier.UI
             }
         }
 
+        private void RefreshEquippedItemDetails(EquipmentSlot slot, EquipmentManager equipment, bool canUnequip)
+        {
+            bool locked = slot == EquipmentSlot.Weapon && equipment != null && equipment.IsSecondaryWeaponLocked;
+            ItemDataSO item = locked ? null : equipment?.GetEquipped(slot);
+            if (selectedItemIcon != null)
+            {
+                selectedItemIcon.sprite = item != null ? item.icon : null;
+                selectedItemIcon.enabled = selectedItemIcon.sprite != null;
+                selectedItemIcon.preserveAspect = true;
+            }
+            if (selectedItemBorder != null)
+                selectedItemBorder.color = item != null
+                    ? Color.Lerp(ParchmentEmptyBorder, UIStylePalette.GetRarityColor(item.rarity), 0.24f)
+                    : ParchmentEmptyBorder;
+
+            if (selectedItemText != null)
+            {
+                if (locked)
+                    selectedItemText.text = "<b>Arma secundaria bloqueada</b>\nVence al jefe de Profundidades Ígneas.";
+                else if (item == null)
+                    selectedItemText.text = $"<b>{GetSlotShortName(slot)}</b>\nRanura vacía.";
+                else
+                {
+                    int attack = item.bonusATK;
+                    int defense = item.bonusDEF;
+                    foreach (var card in equipment.GetSocketedCards(slot))
+                    {
+                        if (card == null) continue;
+                        attack += card.cardBonusATK;
+                        defense += card.cardBonusDEF;
+                    }
+
+                    var stats = new System.Text.StringBuilder();
+                    AppendDelta(stats, "ATK", attack);
+                    AppendDelta(stats, "DEF", defense);
+                    AppendDelta(stats, "HP", item.bonusHP);
+                    AppendDelta(stats, "MP", item.bonusMP);
+                    string attributes = stats.Length > 0 ? stats.ToString() : "Sin bonificaciones";
+                    string extra = item.category == ItemCategory.Weapon
+                        ? $"\nVel. {item.attackSpeed:0.0} · Empuje {item.knockback:0.0}"
+                        : item.toolTier > 0 ? $"\nNivel de herramienta {item.toolTier}" : string.Empty;
+                    selectedItemText.text = $"<b><color=#{UIStylePalette.GetRarityHex(item.rarity)}>{item.displayName}</color></b> · Equipado\n"
+                        + $"<color=#8FF2A6>{attributes}</color>{extra}";
+                }
+            }
+
+            if (actionEquipOrUseButton != null)
+            {
+                bool showUnequip = item != null && canUnequip;
+                actionEquipOrUseButton.gameObject.SetActive(showUnequip);
+                actionEquipOrUseButton.interactable = showUnequip;
+            }
+            if (actionEquipOrUseLabel != null) actionEquipOrUseLabel.text = "DESEQUIPAR";
+            if (splitStackButton != null) splitStackButton.interactable = false;
+            if (dropItemButton != null) dropItemButton.interactable = false;
+            if (trashSellButton != null) trashSellButton.interactable = false;
+            if (trashSellLabel != null) trashSellLabel.text = "VENDER";
+        }
+
         public static string FormatStatDeltaPreview(ItemDataSO candidate, EquipmentManager eq)
         {
             if (candidate == null || !candidate.IsEquippable) return string.Empty;
@@ -742,6 +882,19 @@ namespace PixelFrontier.UI
         {
             InventoryManager inv = ResolveInventory();
             EquipmentManager eq = ResolveEquipment();
+            if (_selectedEquipmentSlot is EquipmentSlot selectedSlot)
+            {
+                if (inv != null && eq != null && eq.GetEquipped(selectedSlot) != null)
+                {
+                    if (eq.UnequipToInventory(inv, selectedSlot))
+                    {
+                        AudioManager.Instance?.PlaySFX(SfxId.Pickup, 0.8f);
+                        RefreshAll();
+                    }
+                    else ShowStatusMessage("No se pudo desequipar. Revisa el espacio en la mochila.");
+                }
+                return;
+            }
             if (inv == null || _selectedBackpackIndex < 0) return;
 
             InventorySlot slot = inv.GetSlot(InventoryContainerType.Backpack, _selectedBackpackIndex);
@@ -846,20 +999,11 @@ namespace PixelFrontier.UI
 
         private void HandleEquipSlotClicked(EquipmentSlot slot)
         {
-            EquipmentManager eq = ResolveEquipment();
-            InventoryManager inv = ResolveInventory();
-            if (eq == null || inv == null) return;
-
-            if (slot == EquipmentSlot.Weapon && eq.IsSecondaryWeaponLocked)
-            {
-                string tip = "Arma Secundaria bloqueada — Desbloquea derrotando el nivel más difícil: Profundidades Ígneas. Usa tu arma principal en la Hotbar (Fila 1).";
-                if (selectedItemText != null) selectedItemText.text = $"<color=#FFD84D><b>ARMA SECUNDARIA (BLOQUEADA)</b></color>\n{tip}";
-                ShowStatusMessage("Desbloquea venciendo al jefe de Profundidades Ígneas.");
-                return;
-            }
-
-            eq.UnequipToInventory(inv, slot);
-            AudioManager.Instance?.PlaySFX(SfxId.Pickup, 0.8f);
+            _selectedEquipmentSlot = slot;
+            _selectedBackpackIndex = -1;
+            RefreshBackpack();
+            RefreshEquipment();
+            RefreshSelectionPanel();
         }
 
         private static string GetSlotShortName(EquipmentSlot slot)

@@ -11,7 +11,8 @@ namespace PixelFrontier.UI
     {
         Backpack = 0,
         Equipment = 1,
-        StorageVault = 2
+        StorageVault = 2,
+        CraftRecipe = 3
     }
 
     /// <summary>

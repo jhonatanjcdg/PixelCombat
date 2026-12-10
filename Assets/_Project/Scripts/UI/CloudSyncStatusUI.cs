@@ -140,6 +140,8 @@ namespace PixelFrontier.UI
         private void ShowConflictDialog(PlayerSaveData local, PlayerSaveData cloud, CloudConflictReport report)
         {
             if (conflictDialogRoot == null) return;
+            var root = conflictDialogRoot.transform;
+            ModalVisualTheme.ApplyOverlay(root, root.Find("ConflictCard") ?? root);
             conflictDialogRoot.SetActive(true);
             if (conflictReasonText != null) conflictReasonText.text = report.Reason;
             if (localSummaryText != null) localSummaryText.text = $"LOCAL\n{CloudSaveConflictResolver.FormatSummary(local)}";

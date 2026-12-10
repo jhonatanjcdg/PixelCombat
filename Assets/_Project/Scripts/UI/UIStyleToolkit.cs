@@ -10,14 +10,14 @@ namespace PixelFrontier.UI
     /// </summary>
     public static class UIStyleToolkit
     {
-        public static readonly Color WoodOuterBg = new Color32(0xC8, 0x5A, 0x17, 0xFF);       // #C85A17 warm orange-brown outer frame
-        public static readonly Color WoodInnerBg = new Color32(0x5A, 0x24, 0x08, 0xFA);       // #5A2408 dark warm wood inner frame
-        public static readonly Color WoodCardBg = new Color32(0x74, 0x32, 0x0E, 0xFA);        // warm wood card fill
+        public static readonly Color WoodOuterBg = new Color32(156, 83, 46, 255);
+        public static readonly Color WoodInnerBg = new Color32(49, 26, 27, 255);
+        public static readonly Color WoodCardBg = new Color32(78, 40, 34, 255);
         public static readonly Color ParchmentBright = new Color32(0xFC, 0xD8, 0xAE, 0xFF);
         public static readonly Color ParchmentSlotBg = new Color32(0xF8, 0xB8, 0x78, 0xFF);   // #F8B878 square parchment slot
         public static readonly Color ParchmentReadyRowBg = new Color32(0x88, 0xDE, 0x86, 0xFF);
         public static readonly Color ParchmentMutedRowBg = new Color32(0xD8, 0xA8, 0x78, 0xFF);
-        public static readonly Color GoldHeaderText = new Color32(0xFF, 0xF4, 0xD6, 0xFF);    // cream/white high contrast on dark wood
+        public static readonly Color GoldHeaderText = new Color32(255, 229, 163, 255);
         public static readonly Color InkDarkText = new Color32(0x2B, 0x14, 0x06, 0xFF);       // very dark brown on parchment
         public static readonly Color InkSubtleText = new Color32(0x4A, 0x24, 0x0E, 0xFF);
         public static readonly Color ReadyGreenTint = new Color32(0x28, 0xA8, 0x44, 0xFF);    // active green tab / craft button
@@ -29,47 +29,38 @@ namespace PixelFrontier.UI
         /// Scales a content-fitted modal panel cleanly to fit comfortably inside SafeAreaRoot
         /// without stretching its RectTransform away from its child layout (zero empty brown voids).
         /// </summary>
-        public static void ApplyMobileModalLayout(RectTransform panelRt, float maxFillRatio = 0.88f)
+        public static void ApplyMobileModalLayout(RectTransform panelRt)
         {
-            if (panelRt == null) return;
-            panelRt.anchorMin = new Vector2(0.5f, 0.5f);
-            panelRt.anchorMax = new Vector2(0.5f, 0.5f);
-            panelRt.pivot = new Vector2(0.5f, 0.5f);
+            if (panelRt == null || panelRt.parent is not RectTransform parent) return;
+            Vector2 panelSize = panelRt.rect.size;
+            Vector2 parentSize = parent.rect.size;
+            if (panelSize.x <= 1f || panelSize.y <= 1f || parentSize.x <= 1f || parentSize.y <= 1f) return;
+
+            // Keep stretched overlays responsive to their authored anchors and offsets.
+            if (panelRt.anchorMin != panelRt.anchorMax) return;
+
+            Vector2 center = new Vector2(0.5f, 0.5f);
+            panelRt.anchorMin = center;
+            panelRt.anchorMax = center;
+            panelRt.pivot = center;
             panelRt.anchoredPosition = Vector2.zero;
 
-            var parentRt = panelRt.parent as RectTransform;
-            if (parentRt != null && panelRt.sizeDelta.x > 10f && panelRt.sizeDelta.y > 10f)
-            {
-                float pw = parentRt.rect.width > 10f ? parentRt.rect.width : 1920f;
-                float ph = parentRt.rect.height > 10f ? parentRt.rect.height : 1080f;
-                float sx = (pw * maxFillRatio) / panelRt.sizeDelta.x;
-                float sy = (ph * maxFillRatio) / panelRt.sizeDelta.y;
-                float s = Mathf.Clamp(Mathf.Min(sx, sy), 0.75f, 1.35f);
-                panelRt.localScale = new Vector3(s, s, 1f);
-            }
-            else
-            {
-                panelRt.localScale = Vector3.one;
-            }
+            float fit = Mathf.Min(parentSize.x * 0.96f / panelSize.x, parentSize.y * 0.94f / panelSize.y);
+            float scale = Mathf.Min(2f, fit);
+            panelRt.localScale = new Vector3(scale, scale, 1f);
         }
 
-        public static void ApplyUniformModalTheme(MonoBehaviour modal, float maxFillRatio = 0.88f)
+        public static void ApplyUniformModalTheme(MonoBehaviour modal)
         {
             if (modal == null) return;
-            var rootRt = modal.GetComponent<RectTransform>();
-            ApplyMobileModalLayout(rootRt, maxFillRatio);
+            ApplyMobileModalLayout(modal.transform as RectTransform);
+            ApplyModalTheme(modal.transform);
+        }
 
-            var bg = modal.GetComponent<Image>();
-            if (bg != null) bg.color = WoodOuterBg;
-
-            var innerPlate = modal.transform.Find("_SolidInnerPlate");
-            if (innerPlate != null)
-            {
-                var innerImg = innerPlate.GetComponent<Image>();
-                if (innerImg != null) innerImg.color = WoodInnerBg;
-            }
-
-            NormalizeTypography(modal.transform);
+        internal static void ApplyModalTheme(Transform root)
+        {
+            NormalizeTypography(root);
+            ModalVisualTheme.Apply(root);
         }
 
         public static void NormalizeTypography(Transform root)
@@ -81,46 +72,60 @@ namespace PixelFrontier.UI
                 var t = texts[i];
                 if (t == null) continue;
                 string n = t.name.ToLowerInvariant();
-                bool isShortBtn = t.transform.parent != null && t.transform.parent.GetComponent<Button>() != null && t.text != null && t.text.Length <= 22;
+                bool isTitle = n.Contains("title") || n.Contains("header");
+                bool isValue = n.Contains("count") || n.Contains("qty") || n.Contains("badge")
+                    || n.Contains("price") || n.Contains("amount") || n.Contains("gold");
+                bool isButton = t.transform.parent != null && t.transform.parent.TryGetComponent<Button>(out _);
+                float currentMax = t.enableAutoSizing ? t.fontSizeMax : t.fontSize;
+                float target = isTitle ? 24f : isValue || isButton ? 18f : 17f;
 
-                if (n.Contains("title") || n.Contains("header"))
+                var rect = t.rectTransform;
+                if ((isValue || n == "resulttext") && rect.rect.height <= 1f
+                    && rect.parent is RectTransform container && container.rect.height >= 20f
+                    && rect.anchorMin == new Vector2(0f, 0.5f) && rect.anchorMax == new Vector2(1f, 0.5f))
                 {
-                    t.fontSize = Mathf.Clamp(t.fontSize + 3f, 16f, 18f);
-                    t.color = GoldHeaderText;
-                    t.textWrappingMode = TextWrappingModes.NoWrap;
+                    // These chips and result trays reserve the left side for an icon.
+                    float iconInset = rect.anchoredPosition.x;
+                    rect.anchorMin = Vector2.zero;
+                    rect.anchorMax = Vector2.one;
+                    rect.offsetMin = new Vector2(iconInset, 3f);
+                    rect.offsetMax = new Vector2(-6f, -3f);
+                    t.textWrappingMode = isValue ? TextWrappingModes.NoWrap : TextWrappingModes.Normal;
+                    t.enableAutoSizing = true;
+                    t.fontSizeMin = isValue ? 11f : 15f;
+                    t.fontSizeMax = isValue ? 18f : 21f;
                     t.overflowMode = TextOverflowModes.Truncate;
-                    TryApplyOutline(t, 0.16f, new Color32(28, 14, 6, 230));
                 }
-                else if (n.Contains("count") || n.Contains("qty") || n.Contains("badge"))
+
+                if (isTitle)
                 {
-                    t.fontSize = Mathf.Clamp(t.fontSize + 1.5f, 12f, 13f);
-                    t.textWrappingMode = TextWrappingModes.NoWrap;
-                    TryApplyOutline(t, 0.22f, new Color32(20, 10, 4, 240));
+                    t.color = GoldHeaderText;
                 }
-                else
+                if (isTitle || isValue || isButton)
                 {
-                    t.fontSize = Mathf.Clamp(t.fontSize + 2f, 13f, 14f);
-                    if (isShortBtn)
+                    t.fontStyle |= FontStyles.Bold;
+                }
+
+                // Layout-driven descriptions keep their font metrics so scroll extents stay stable.
+                if ((isTitle || isValue || isButton || t.textWrappingMode == TextWrappingModes.NoWrap)
+                    && t.GetComponent<ContentSizeFitter>() == null)
+                {
+                    if (!t.enableAutoSizing)
                     {
-                        t.textWrappingMode = TextWrappingModes.NoWrap;
-                        t.overflowMode = TextOverflowModes.Truncate;
+                        t.fontSizeMin = Mathf.Min(t.fontSize, target * 0.75f);
                     }
-                    float lum = 0.299f * t.color.r + 0.587f * t.color.g + 0.114f * t.color.b;
-                    if (lum > 0.55f)
-                    {
-                        TryApplyOutline(t, 0.15f, new Color32(28, 14, 6, 225));
-                    }
+                    t.fontSizeMax = Mathf.Max(currentMax, target);
+                    t.enableAutoSizing = true;
+                }
+
+                if ((isTitle || isValue) && t.color.grayscale > 0.55f)
+                {
+                    var shadow = t.GetComponent<Shadow>();
+                    if (shadow == null) shadow = t.gameObject.AddComponent<Shadow>();
+                    shadow.effectColor = new Color32(27, 15, 20, 225);
+                    shadow.effectDistance = new Vector2(1f, -1f);
                 }
             }
-        }
-
-        private static void TryApplyOutline(TextMeshProUGUI t, float width, Color32 color)
-        {
-            if (t == null) return;
-            var shadow = t.GetComponent<Shadow>();
-            if (shadow == null) shadow = t.gameObject.AddComponent<Shadow>();
-            shadow.effectColor = color;
-            shadow.effectDistance = new Vector2(1f, -1f);
         }
 
         public static void ApplySlicedSprite(Image img, Sprite sprite, Color tint, float ppuMultiplier = 1.25f)

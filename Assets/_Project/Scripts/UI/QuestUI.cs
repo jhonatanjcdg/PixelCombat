@@ -34,7 +34,7 @@ namespace PixelFrontier.UI
         private void Awake()
         {
             ApplyCompactWoodTheme();
-            UIStyleToolkit.ApplyUniformModalTheme(this, 0.88f);
+            UIStyleToolkit.ApplyUniformModalTheme(this);
             if (closeButton != null) closeButton.onClick.AddListener(() => gameObject.SetActive(false));
             if (claimButton != null) claimButton.onClick.AddListener(HandleClaimClicked);
         }

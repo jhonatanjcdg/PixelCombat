@@ -36,7 +36,7 @@ namespace PixelFrontier.UI
 
         private void Awake()
         {
-            UIStyleToolkit.ApplyUniformModalTheme(this, 0.88f);
+            UIStyleToolkit.ApplyUniformModalTheme(this);
             _system = new TownChestSystem(lootConfig);
 
             if (closeButton != null) closeButton.onClick.AddListener(() => gameObject.SetActive(false));

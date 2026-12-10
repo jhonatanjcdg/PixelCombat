@@ -58,7 +58,7 @@ namespace PixelFrontier.UI
 
         private void Awake()
         {
-            UIStyleToolkit.ApplyUniformModalTheme(this, 0.86f);
+            UIStyleToolkit.ApplyUniformModalTheme(this);
             if (resumeButton != null) resumeButton.onClick.AddListener(ResumeGame);
             if (closeButton != null) closeButton.onClick.AddListener(ResumeGame);
             if (saveButton != null) saveButton.onClick.AddListener(HandleSaveClicked);
@@ -221,7 +221,9 @@ namespace PixelFrontier.UI
 
         public void OpenHelpPanel()
         {
-            if (helpPanel != null) helpPanel.SetActive(true);
+            if (helpPanel == null) return;
+            UIStyleToolkit.ApplyModalTheme(helpPanel.transform);
+            helpPanel.SetActive(true);
         }
 
         public void CloseHelpPanel()

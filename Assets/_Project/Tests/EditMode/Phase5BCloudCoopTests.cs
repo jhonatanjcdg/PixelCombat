@@ -413,6 +413,27 @@ namespace PixelFrontier.Tests.EditMode
         }
 
         [Test]
+        public void UIModalLayout_FitsInsideParentAndRescalesWhenParentChanges()
+        {
+            var parent = (RectTransform)Track(new GameObject("SafeArea", typeof(RectTransform))).transform;
+            var panel = (RectTransform)Track(new GameObject("Modal", typeof(RectTransform))).transform;
+            panel.SetParent(parent, false);
+            panel.sizeDelta = new Vector2(920f, 560f);
+
+            parent.sizeDelta = new Vector2(1920f, 1080f);
+            UIStyleToolkit.ApplyMobileModalLayout(panel);
+            Assert.Greater(panel.localScale.x, 1.35f);
+
+            parent.sizeDelta = new Vector2(480f, 270f);
+            UIStyleToolkit.ApplyMobileModalLayout(panel);
+            Vector2 visibleSize = Vector2.Scale(panel.rect.size, (Vector2)panel.localScale);
+            Assert.LessOrEqual(visibleSize.x, parent.rect.width);
+            Assert.LessOrEqual(visibleSize.y, parent.rect.height);
+            Assert.AreEqual(panel.localScale.x, panel.localScale.y);
+            Assert.AreEqual(Vector2.zero, panel.anchoredPosition);
+        }
+
+        [Test]
         public void UIModalManager_OpenModal_EnforcesExclusivityBackdropAndFrontZOrder()
         {
             var canvasGo = Track(new GameObject("TestCanvas", typeof(RectTransform)));
