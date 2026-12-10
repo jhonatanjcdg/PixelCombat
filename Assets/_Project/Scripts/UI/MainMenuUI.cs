@@ -60,6 +60,14 @@ namespace PixelFrontier.UI
 
         private string _pendingCreateArchetype = "Vanguard";
         private int _pendingDeleteSlot = -1;
+        private RectTransform _menuCard;
+        private RectTransform _titleBanner;
+        private RectTransform _cloudBar;
+        private Vector2 _homeAreaSize;
+        private static readonly Color HomeGold = new Color32(248, 209, 133, 255);
+        private static readonly Color HomeInk = new Color32(19, 25, 41, 255);
+        private static readonly Color HomeSlate = new Color32(48, 60, 82, 255);
+        private static readonly Color HomePaper = new Color32(241, 234, 217, 255);
 
         private void Awake()
         {
@@ -115,6 +123,7 @@ namespace PixelFrontier.UI
 
         private void Start()
         {
+            StyleHomeMenu();
             if (newGamePanel != null) newGamePanel.SetActive(false);
             if (settingsPanel != null) settingsPanel.SetActive(false);
             if (coopLobbyPanel != null) coopLobbyPanel.SetActive(false);
@@ -149,6 +158,142 @@ namespace PixelFrontier.UI
             }
         }
 
+        private void StyleHomeMenu()
+        {
+            if (continueButton == null || continueButton.transform.parent is not RectTransform card)
+                return;
+
+            _menuCard = card;
+            card.anchoredPosition = new Vector2(0f, -28f);
+            _titleBanner = card.parent.Find("TitleBannerRoot") as RectTransform;
+            _cloudBar = card.parent.Find("CloudSyncBar") as RectTransform;
+
+            SetFlatImage(card.GetComponent<Image>(), new Color32(166, 128, 76, 255));
+            if (card.Find("Inner") is RectTransform inner)
+            {
+                inner.sizeDelta = new Vector2(-6f, -6f);
+                SetFlatImage(inner.GetComponent<Image>(), HomeInk);
+            }
+            if (_titleBanner != null)
+            {
+                var bannerImage = _titleBanner.GetComponent<Image>();
+                if (bannerImage != null)
+                    bannerImage.enabled = false;
+                var shadow = _titleBanner.Find("TitleShadow");
+                if (shadow != null)
+                    shadow.gameObject.SetActive(false);
+
+                var title = _titleBanner.Find("TitleMain")?.GetComponent<TMP_Text>();
+                if (title != null)
+                {
+                    title.color = HomeGold;
+                    title.enableAutoSizing = false;
+                    title.fontSize = 74f;
+                    title.overflowMode = TextOverflowModes.Overflow;
+                    title.characterSpacing = 5f;
+                    title.fontStyle |= FontStyles.Bold;
+                    title.rectTransform.anchoredPosition += Vector2.down * 22f;
+                }
+
+                var subtitle = _titleBanner.Find("TitleSub")?.GetComponent<TMP_Text>();
+                if (subtitle != null)
+                {
+                    subtitle.color = HomePaper;
+                    subtitle.characterSpacing = 9f;
+                    subtitle.rectTransform.anchoredPosition += Vector2.down * 22f;
+                }
+            }
+
+            SetFlatImage(_cloudBar != null ? _cloudBar.GetComponent<Image>() : null, HomeInk);
+            if (_cloudBar != null)
+                StyleHomeButton(_cloudBar.Find("CloudSyncBtn")?.GetComponent<Button>(), HomePaper);
+
+            if (continueInfoText != null)
+            {
+                continueInfoText.color = HomePaper;
+                continueInfoText.enableAutoSizing = true;
+                continueInfoText.fontSizeMin = 16f;
+                continueInfoText.fontSizeMax = 25f;
+                continueInfoText.textWrappingMode = TextWrappingModes.NoWrap;
+                continueInfoText.overflowMode = TextOverflowModes.Truncate;
+            }
+            if (continueCurrencyStrip != null)
+            {
+                foreach (Transform badge in continueCurrencyStrip.transform)
+                    SetFlatImage(badge.GetComponent<Image>(), HomeSlate);
+            }
+
+            var footer = card.Find("VersionFooter")?.GetComponent<TMP_Text>();
+            if (footer != null)
+            {
+                footer.text = $"v{Application.version}";
+                footer.color = new Color32(174, 185, 201, 255);
+                footer.characterSpacing = 3f;
+            }
+
+            StyleHomeButton(coopButton, HomePaper, labelText: "COOPERATIVO");
+            StyleHomeButton(friendsButton, HomePaper);
+            StyleHomeButton(settingsButton, HomePaper);
+            StyleHomeButton(quitButton, new Color32(231, 198, 192, 255));
+            FitHomeMenu();
+        }
+
+        private void LateUpdate() => FitHomeMenu();
+
+        private void FitHomeMenu()
+        {
+            if (_menuCard == null || _menuCard.parent is not RectTransform area)
+                return;
+
+            Vector2 size = area.rect.size;
+            if (size == _homeAreaSize)
+                return;
+
+            float scale = Mathf.Min(1f, size.x / 1080f, size.y / 860f);
+            if (scale <= 0f)
+                return;
+
+            _homeAreaSize = size;
+            _menuCard.localScale = new Vector3(scale, scale, 1f);
+            if (_titleBanner != null)
+                _titleBanner.localScale = _menuCard.localScale;
+            if (_cloudBar != null)
+                _cloudBar.localScale = _menuCard.localScale;
+        }
+
+        private static void SetFlatImage(Image image, Color color)
+        {
+            if (image == null)
+                return;
+
+            image.sprite = null;
+            image.color = color;
+        }
+
+        private static void StyleHomeButton(Button button, Color labelColor, bool primary = false, string labelText = null)
+        {
+            if (button == null)
+                return;
+
+            SetFlatImage(button.targetGraphic as Image, Color.white);
+            ColorBlock colors = button.colors;
+            colors.normalColor = primary ? HomeGold : HomeSlate;
+            colors.highlightedColor = primary ? new Color32(255, 228, 171, 255) : new Color32(69, 84, 111, 255);
+            colors.selectedColor = colors.highlightedColor;
+            colors.pressedColor = primary ? new Color32(222, 174, 100, 255) : HomeInk;
+            colors.disabledColor = new Color32(33, 41, 59, 255);
+            button.colors = colors;
+
+            var label = button.transform.Find("Label")?.GetComponent<TMP_Text>();
+            if (label != null)
+            {
+                label.color = primary ? HomeInk : labelColor;
+                label.fontStyle |= FontStyles.Bold;
+                if (labelText != null)
+                    label.text = labelText;
+            }
+        }
+
         public void RefreshContinueButton()
         {
             bool hasSave = GameManager.Instance != null &&
@@ -160,6 +305,8 @@ namespace PixelFrontier.UI
             {
                 continueButton.interactable = hasSave;
             }
+            StyleHomeButton(continueButton, new Color32(171, 184, 204, 255), hasSave, "CONTINUAR");
+            StyleHomeButton(newGameButton, HomePaper, !hasSave, hasSave ? "PERSONAJES" : "CREAR PERSONAJE");
             if (continueInfoText != null)
             {
                 if (hasSave && GameManager.Instance.CurrentSaveData != null)

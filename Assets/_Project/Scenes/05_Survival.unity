@@ -1442,7 +1442,7 @@ Transform:
   m_GameObject: {fileID: 98654523}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -24.5, y: 6, z: 0}
+  m_LocalPosition: {x: -72.5, y: 6, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -4181,8 +4181,8 @@ MonoBehaviour:
   lookAheadX: 1.2
   smoothTime: 0.16
   useBounds: 1
-  minBounds: {x: -11, y: 0.5}
-  maxBounds: {x: 11, y: 7}
+  minBounds: {x: -63.5, y: 0.5}
+  maxBounds: {x: 63.5, y: 7}
 --- !u!81 &196908623
 AudioListener:
   m_ObjectHideFlags: 0
@@ -20735,6 +20735,7 @@ MonoBehaviour:
   nightSpawnInterval: 3.5
   maxActiveNightEnemies: 14
   spawnEdgeOffsetX: 20
+  fieldHalfWidth: 72
   tokensPerNight: 5
   nightEnemyPrefabs:
   - {fileID: 544067865484519601, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
@@ -33522,7 +33523,7 @@ Transform:
   m_GameObject: {fileID: 1240231463}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 24.5, y: 6, z: 0}
+  m_LocalPosition: {x: 72.5, y: 6, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -50931,7 +50932,7 @@ BoxCollider2D:
     drawMode: 2
     adaptiveTiling: 0
   m_AutoTiling: 0
-  m_Size: {x: 48, y: 4}
+  m_Size: {x: 144, y: 4}
   m_EdgeRadius: 0
 --- !u!212 &1923569135
 SpriteRenderer:
@@ -50987,7 +50988,7 @@ SpriteRenderer:
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 2
-  m_Size: {x: 48, y: 4}
+  m_Size: {x: 144, y: 4}
   m_AdaptiveModeThreshold: 0.5
   m_SpriteTileMode: 0
   m_WasSpriteAssigned: 1

@@ -6,6 +6,8 @@ using PixelFrontier.World;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
+using Trim = PixelFrontier.UI.ModalVisualTheme.Trim;
 
 namespace PixelFrontier.UI
 {
@@ -232,10 +234,85 @@ namespace PixelFrontier.UI
 
         private void Start()
         {
+            StyleGameplayHud();
             if (playerCombat != null)
             {
                 UpdateAutoAttackVisual(playerCombat.IsAutoAttackEnabled);
             }
+        }
+
+        private void StyleGameplayHud()
+        {
+            if (hpFillImage != null) hpFillImage.color = new Color32(233, 77, 101, 255);
+            if (mpFillImage != null) mpFillImage.color = new Color32(79, 163, 249, 255);
+            StyleHudNumber(hpValueText, Color.white);
+            StyleHudNumber(mpValueText, Color.white);
+            StyleHudNumber(goldCountText, new Color32(255, 221, 144, 255));
+            StyleHudNumber(tokenCountText, new Color32(141, 242, 221, 255));
+            StyleHudNumber(gemCountText, new Color32(232, 176, 253, 255));
+            StyleHudNumber(woodCountText, Color.white);
+            StyleHudNumber(stoneCountText, Color.white);
+            StyleHudNumber(gelatinCountText, Color.white);
+            if (modeClockText != null && modeClockText.name == "TownClockLabel")
+            {
+                RectTransform label = modeClockText.rectTransform;
+                var badge = new GameObject("TownClockBacking", typeof(RectTransform), typeof(Image));
+                var rect = (RectTransform)badge.transform;
+                rect.SetParent(label.parent, false);
+                rect.SetSiblingIndex(label.GetSiblingIndex());
+                rect.anchorMin = label.anchorMin;
+                rect.anchorMax = label.anchorMax;
+                rect.pivot = label.pivot;
+                rect.anchoredPosition = label.anchoredPosition + Vector2.up * 4f;
+                rect.sizeDelta = new Vector2(284f, label.sizeDelta.y + 8f);
+                var backing = badge.GetComponent<Image>();
+                backing.raycastTarget = false;
+                ModalVisualTheme.ApplyHudFrame(backing, Trim.Brass);
+                modeClockText.color = new Color32(255, 226, 164, 255);
+            }
+            if (interactPromptText != null)
+            {
+                interactPromptText.color = new Color32(249, 242, 213, 255);
+                interactPromptText.fontStyle |= FontStyles.Bold;
+            }
+
+            foreach (Image image in GetComponentsInChildren<Image>(true))
+            {
+                switch (image.name)
+                {
+                    case "VitalsPanel":
+                    case "HudGoldChip":
+                    case "HudTokenChip":
+                    case "HudGemChip":
+                    case "TopRightPanel":
+                    case "ResourceCounters":
+                        ModalVisualTheme.ApplyHudFrame(image, Trim.Brass);
+                        break;
+                    case "CoopButton":
+                    case "FriendsButton":
+                        ModalVisualTheme.ApplyHudFrame(image, Trim.Azure, action: true);
+                        break;
+                    case "QuestsButton":
+                    case "InteractButton":
+                        ModalVisualTheme.ApplyHudFrame(image, Trim.Jade, action: true);
+                        break;
+                    case "InventoryButton":
+                    case "PauseButton":
+                        ModalVisualTheme.ApplyHudFrame(image, Trim.Brass, action: true);
+                        break;
+                }
+            }
+        }
+
+        private static void StyleHudNumber(TMP_Text label, Color color)
+        {
+            if (label == null) return;
+            label.color = color;
+            label.fontStyle |= FontStyles.Bold;
+            label.enableAutoSizing = true;
+            label.fontSizeMax = Mathf.Max(label.fontSize, label.fontSizeMax) * 1.15f;
+            label.fontSizeMin = Mathf.Min(label.fontSize, label.fontSizeMax) * 0.75f;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
         }
 
         private void HandleAutoAttackClicked()
@@ -436,7 +513,9 @@ namespace PixelFrontier.UI
         {
             if (autoAttackBackground != null)
             {
-                autoAttackBackground.color = enabled ? autoOnColor : autoOffColor;
+                ModalVisualTheme.ApplyHudFrame(autoAttackBackground, enabled ? Trim.Jade : Trim.Azure, action: true);
+                // Color remains a tint so combat mode is also distinguishable from adjacent buttons.
+                autoAttackBackground.color = Color.Lerp(Color.white, enabled ? autoOnColor : autoOffColor, 0.18f);
             }
             if (autoAttackLabel != null)
             {

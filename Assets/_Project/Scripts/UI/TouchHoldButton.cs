@@ -21,6 +21,14 @@ namespace PixelFrontier.UI
             {
                 backgroundImage = GetComponent<UnityEngine.UI.Image>();
             }
+            ModalVisualTheme.ApplyHudFrame(backgroundImage,
+                name == "Btn_Attack" ? ModalVisualTheme.Trim.Ember : ModalVisualTheme.Trim.Azure, action: true);
+            var label = GetComponentInChildren<TMPro.TMP_Text>();
+            if (label != null)
+            {
+                if (name == "Btn_Jump") label.text = "SALTO";
+                if (name == "Btn_Attack") label.text = "ATAQUE";
+            }
             ApplyVisualState(false);
         }
 
@@ -65,7 +73,10 @@ namespace PixelFrontier.UI
         {
             if (backgroundImage != null)
             {
-                backgroundImage.color = held ? pressedColor : normalColor;
+                Color tint = held ? pressedColor : normalColor;
+                Color face = Color.Lerp(Color.white, tint, held ? 0.18f : 0.25f);
+                face.a = tint.a;
+                backgroundImage.color = face;
             }
             float s = held ? pressedScale : 1f;
             transform.localScale = new Vector3(s, s, 1f);

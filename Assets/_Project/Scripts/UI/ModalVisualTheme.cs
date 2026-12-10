@@ -9,7 +9,7 @@ namespace PixelFrontier.UI
     /// <summary>Shared pixel-art frames and control treatments for the existing uGUI panels.</summary>
     internal static class ModalVisualTheme
     {
-        private enum Trim { Brass, Jade, Amethyst, Azure, Ember }
+        internal enum Trim { Brass, Jade, Amethyst, Azure, Ember }
         private enum Surface { Window, Inset, Button }
 
         private static readonly Dictionary<(Trim, Surface), Sprite> Frames = new();
@@ -114,6 +114,12 @@ namespace PixelFrontier.UI
         }
 
         public static void ApplyMaterialChip(Image image) => SetFrame(image, Trim.Brass, Surface.Inset);
+
+        internal static void ApplyHudFrame(Image image, Trim trim, bool action = false)
+        {
+            if (image == null) return;
+            SetFrame(image, trim, action ? Surface.Button : Surface.Inset);
+        }
 
         private static void SetFlatSurface(Image image, Color color)
         {

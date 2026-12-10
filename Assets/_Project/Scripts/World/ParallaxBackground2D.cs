@@ -16,6 +16,8 @@ namespace PixelFrontier.World
         private Vector3 _startPos;
         private Vector3 _camStartPos;
         private bool _initialized;
+        private SpriteRenderer _layer;
+        private Camera _camera;
 
         public float ParallaxFactorY => parallaxFactorY;
         public bool LockVerticalToHorizon => lockVerticalToHorizon;
@@ -28,6 +30,8 @@ namespace PixelFrontier.World
             }
             _startPos = transform.position;
             _camStartPos = cameraTransform != null ? cameraTransform.position : Vector3.zero;
+            _layer = GetComponent<SpriteRenderer>();
+            _camera = Camera.main;
             _initialized = true;
         }
 
@@ -52,6 +56,18 @@ namespace PixelFrontier.World
             }
 
             transform.position = ComputeParallaxPosition(_startPos, _camStartPos, cameraTransform.position);
+            // Keep long maps covered with more tiles at their original scale.
+            if (_layer == null || _layer.drawMode != SpriteDrawMode.Tiled || _camera == null || !_camera.orthographic)
+                return;
+
+            float scaleX = Mathf.Abs(transform.lossyScale.x);
+            if (scaleX <= 0f) return;
+
+            float halfView = _camera.orthographicSize * _camera.aspect;
+            float requiredWidth = 2f * (Mathf.Abs(cameraTransform.position.x - transform.position.x) + halfView) / scaleX;
+            Vector2 size = _layer.size;
+            if (requiredWidth > size.x)
+                _layer.size = new Vector2(Mathf.Ceil(requiredWidth / 32f) * 32f, size.y);
         }
     }
 }

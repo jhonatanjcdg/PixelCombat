@@ -24,6 +24,7 @@ namespace PixelFrontier.UI
 
         private void Awake()
         {
+            ModalVisualTheme.ApplyHudFrame(GetComponent<UnityEngine.UI.Image>(), ModalVisualTheme.Trim.Brass);
             if (slotButtons != null)
             {
                 for (int i = 0; i < slotButtons.Length; i++)
@@ -91,7 +92,10 @@ namespace PixelFrontier.UI
 
                 if (slotBackgrounds != null && i < slotBackgrounds.Length && slotBackgrounds[i] != null)
                 {
-                    slotBackgrounds[i].color = (i == _selectedSlotIndex) ? selectedSlotColor : defaultSlotColor;
+                    bool selected = i == _selectedSlotIndex;
+                    ModalVisualTheme.ApplyHudFrame(slotBackgrounds[i],
+                        selected ? ModalVisualTheme.Trim.Brass : ModalVisualTheme.Trim.Azure, action: selected);
+                    slotBackgrounds[i].color = Color.Lerp(Color.white, selected ? selectedSlotColor : defaultSlotColor, 0.22f);
                 }
             }
         }

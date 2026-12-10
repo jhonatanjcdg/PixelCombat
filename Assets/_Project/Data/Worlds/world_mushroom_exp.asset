@@ -30,7 +30,7 @@ MonoBehaviour:
   farParallaxSprite: {fileID: 21300000, guid: a31200b9b9d27c1408b5cc0491786899, type: 3}
   midParallaxSprite: {fileID: 21300000, guid: efd3313bd4cfe5d47806ffd67359458d, type: 3}
   ambienceKind: 3
-  zoneCount: 4
-  zoneWidth: 34
+  zoneCount: 12
+  zoneWidth: 40
   endBossSpawnChance: 0.9
   arenaWallTint: {r: 0.54, g: 0.58, b: 0.66, a: 1}

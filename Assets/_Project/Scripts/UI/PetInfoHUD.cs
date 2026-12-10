@@ -52,6 +52,10 @@ namespace PixelFrontier.UI
 
         private void Start()
         {
+            if (badgeButton != null)
+                ModalVisualTheme.ApplyHudFrame(badgeButton.targetGraphic as Image, ModalVisualTheme.Trim.Jade, action: true);
+            if (badgeXpFill != null)
+                badgeXpFill.color = new Color32(139, 223, 176, 255);
             Refresh();
         }
 

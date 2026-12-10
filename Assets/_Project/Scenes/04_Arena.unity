@@ -1879,7 +1879,7 @@ BoxCollider2D:
     drawMode: 2
     adaptiveTiling: 0
   m_AutoTiling: 0
-  m_Size: {x: 26, y: 4}
+  m_Size: {x: 84, y: 4}
   m_EdgeRadius: 0
 --- !u!212 &49313720
 SpriteRenderer:
@@ -1935,7 +1935,7 @@ SpriteRenderer:
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 2
-  m_Size: {x: 26, y: 4}
+  m_Size: {x: 84, y: 4}
   m_AdaptiveModeThreshold: 0.5
   m_SpriteTileMode: 0
   m_WasSpriteAssigned: 1
@@ -2870,7 +2870,7 @@ MonoBehaviour:
   waveSpawnInterval: 4.5
   maxActiveWaveEnemies: 12
   spawnOffsetX: 9.5
-  arenaHalfWidth: 12.5
+  arenaHalfWidth: 42
   waveEnemyPrefabs:
   - {fileID: 544067865484519601, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
   - {fileID: 8021220643130785254, guid: 79c7f45438150ae4cb0dc919bc1a86b1, type: 3}
@@ -13789,8 +13789,8 @@ MonoBehaviour:
   lookAheadX: 1.2
   smoothTime: 0.16
   useBounds: 1
-  minBounds: {x: -11, y: 0.5}
-  maxBounds: {x: 11, y: 7}
+  minBounds: {x: -33.5, y: 0.5}
+  maxBounds: {x: 33.5, y: 7}
 --- !u!81 &460728227
 AudioListener:
   m_ObjectHideFlags: 0
@@ -42762,7 +42762,7 @@ Transform:
   m_GameObject: {fileID: 1601773319}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 13.5, y: 6, z: 0}
+  m_LocalPosition: {x: 42.5, y: 6, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -45943,7 +45943,7 @@ Transform:
   m_GameObject: {fileID: 1760511444}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -13.5, y: 6, z: 0}
+  m_LocalPosition: {x: -42.5, y: 6, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []

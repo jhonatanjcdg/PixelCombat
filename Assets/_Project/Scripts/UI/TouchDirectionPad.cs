@@ -40,6 +40,10 @@ namespace PixelFrontier.UI
             {
                 padArea = transform as RectTransform;
             }
+            ModalVisualTheme.ApplyHudFrame(leftArrowImage, ModalVisualTheme.Trim.Azure, action: true);
+            ModalVisualTheme.ApplyHudFrame(rightArrowImage, ModalVisualTheme.Trim.Azure, action: true);
+            idleColor = new Color(0.86f, 0.91f, 1f, idleColor.a);
+            activeColor = new Color(0.77f, 0.91f, 1f, activeColor.a);
             ApplyVisualState(0f);
         }
 

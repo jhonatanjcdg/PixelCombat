@@ -229,6 +229,7 @@ namespace PixelFrontier.World
             if (spawnCount <= 0) return;
 
             float clampedOffset = Mathf.Min(spawnOffsetX, arenaHalfWidth - 2.2f);
+            float playerX = GameObject.FindWithTag("Player")?.transform.position.x ?? 0f;
             for (int i = 0; i < spawnCount; i++)
             {
                 GameObject prefab = waveEnemyPrefabs[Random.Range(0, waveEnemyPrefabs.Length)];
@@ -236,7 +237,7 @@ namespace PixelFrontier.World
 
                 float side = (i % 2 == 0) ? (Random.value < 0.5f ? -1f : 1f) : -1f;
                 float jitter = Random.Range(-0.8f, 0.8f);
-                float spawnX = Mathf.Clamp(side * clampedOffset + jitter, -arenaHalfWidth + 1.8f, arenaHalfWidth - 1.8f);
+                float spawnX = Mathf.Clamp(playerX + side * clampedOffset + jitter, -arenaHalfWidth + 1.8f, arenaHalfWidth - 1.8f);
                 Vector3 pos = new(spawnX, 0.05f, 0f);
                 GameObject spawned = (CoopRuntimeBridge.IsCoopHost && CoopRuntimeBridge.OnHostSpawnNetworkEnemy != null)
                     ? CoopRuntimeBridge.OnHostSpawnNetworkEnemy(prefab, pos, Quaternion.identity)
@@ -257,7 +258,10 @@ namespace PixelFrontier.World
 
             if (bossPrefab != null)
             {
-                float clampedX = Mathf.Min(spawnOffsetX * 0.7f, arenaHalfWidth - 3.0f);
+                float playerX = GameObject.FindWithTag("Player")?.transform.position.x ?? 0f;
+                float offset = Mathf.Min(spawnOffsetX * 0.7f, arenaHalfWidth - 3f);
+                float clampedX = playerX > 0f ? playerX - offset : playerX + offset;
+                clampedX = Mathf.Clamp(clampedX, -arenaHalfWidth + 3f, arenaHalfWidth - 3f);
                 Vector3 pos = new(clampedX, 0.1f, 0f);
                 GameObject bossGo = (CoopRuntimeBridge.IsCoopHost && CoopRuntimeBridge.OnHostSpawnNetworkEnemy != null)
                     ? CoopRuntimeBridge.OnHostSpawnNetworkEnemy(bossPrefab, pos, Quaternion.identity)

@@ -181,7 +181,7 @@ namespace PixelFrontier.World
             int enemyPoolLength,
             float endBossSpawnChance)
         {
-            int zones = Mathf.Clamp(zoneCount, 1, 6);
+            int zones = Mathf.Clamp(zoneCount, 1, WorldConfigSO.MaxZoneCount);
             float zWidth = Mathf.Max(22f, zoneWidth);
             var rng = new System.Random(seed);
 
@@ -232,7 +232,7 @@ namespace PixelFrontier.World
                 // Enemies per zone: increasing count rightward
                 if (enemyPoolLength > 0)
                 {
-                    int enemiesPerZone = 2 + z;
+                    int enemiesPerZone = 2 + Mathf.Min(z, 5);
                     for (int e = 0; e < enemiesPerZone; e++)
                     {
                         float ex = zStart + 4.5f + (float)(rng.NextDouble() * (zWidth - 9f));

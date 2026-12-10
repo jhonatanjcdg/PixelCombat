@@ -10,6 +10,7 @@ namespace PixelFrontier.World
         [SerializeField] private float nightSpawnInterval = 3.4f;
         [SerializeField] private int maxActiveNightEnemies = 14;
         [SerializeField] private float spawnEdgeOffsetX = 20f;
+        [SerializeField] private float fieldHalfWidth = 24f;
         [SerializeField] private int tokensPerNight = 5;
         [SerializeField] private GameObject[] nightEnemyPrefabs;
         [SerializeField] private GameObject[] dayResourcePrefabs;
@@ -101,7 +102,9 @@ namespace PixelFrontier.World
             }
 
             _bossSpawnedThisNight = true;
-            Vector3 pos = new(spawnEdgeOffsetX * 0.75f, 0.1f, 0f);
+            float playerX = GameObject.FindWithTag("Player")?.transform.position.x ?? 0f;
+            float offset = spawnEdgeOffsetX * 0.75f * (playerX > 0f ? -1f : 1f);
+            Vector3 pos = new(Mathf.Clamp(playerX + offset, -fieldHalfWidth + 3f, fieldHalfWidth - 3f), 0.1f, 0f);
             if (CoopRuntimeBridge.IsCoopHost && CoopRuntimeBridge.OnHostSpawnNetworkEnemy != null)
             {
                 return CoopRuntimeBridge.OnHostSpawnNetworkEnemy(nightBossPrefab, pos, Quaternion.identity);
@@ -155,6 +158,7 @@ namespace PixelFrontier.World
             int spawnCount = Mathf.Min(budget, ComputeEnemiesPerNightWave(dayNumber));
             if (spawnCount <= 0) return;
 
+            float playerX = GameObject.FindWithTag("Player")?.transform.position.x ?? 0f;
             for (int i = 0; i < spawnCount; i++)
             {
                 GameObject prefab = nightEnemyPrefabs[Random.Range(0, nightEnemyPrefabs.Length)];
@@ -162,7 +166,10 @@ namespace PixelFrontier.World
 
                 float side = (i % 2 == 0) ? -1f : 1f;
                 float jitter = Random.Range(-1.2f, 1.2f);
-                Vector3 pos = new(side * spawnEdgeOffsetX + jitter, 0.05f, 0f);
+                float spawnX = playerX + side * spawnEdgeOffsetX + jitter;
+                if (Mathf.Abs(spawnX) > fieldHalfWidth - 2f)
+                    spawnX = playerX - side * spawnEdgeOffsetX + jitter;
+                Vector3 pos = new(Mathf.Clamp(spawnX, -fieldHalfWidth + 2f, fieldHalfWidth - 2f), 0.05f, 0f);
                 if (CoopRuntimeBridge.IsCoopHost && CoopRuntimeBridge.OnHostSpawnNetworkEnemy != null)
                 {
                     CoopRuntimeBridge.OnHostSpawnNetworkEnemy(prefab, pos, Quaternion.identity);
@@ -178,7 +185,11 @@ namespace PixelFrontier.World
         {
             if (dayResourcePrefabs == null || dayResourcePrefabs.Length == 0) return;
 
-            float[] positions = { -14f, -10f, 10f, 14f };
+            float[] positions =
+            {
+                -fieldHalfWidth * 0.80f, -fieldHalfWidth * 0.45f, -10f,
+                10f, fieldHalfWidth * 0.45f, fieldHalfWidth * 0.80f
+            };
             for (int i = 0; i < positions.Length; i++)
             {
                 GameObject prefab = dayResourcePrefabs[i % dayResourcePrefabs.Length];
