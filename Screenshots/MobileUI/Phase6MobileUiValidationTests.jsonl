@@ -1,0 +1,14 @@
+{"fullName":"PixelFrontier.Tests.EditMode.Phase6MobileUiValidationTests.AccessibilitySettings_ClampsPersistsAndMirrorsLeftHandedControls","status":"Passed","duration":0.0044034,"message":null,"stackTrace":null}
+{"fullName":"PixelFrontier.Tests.EditMode.Phase6MobileUiValidationTests.AllPlayableScenes_UseConsistentCanvasScaler_SafeAreaFitter_AndSingleEventSystem","status":"Passed","duration":0.1076789,"message":null,"stackTrace":null}
+{"fullName":"PixelFrontier.Tests.EditMode.Phase6MobileUiValidationTests.GameplayHud_WidgetsClearCurrencyFpsAndMenu(\"02_TownHub\")","status":"Passed","duration":0.2353093,"message":null,"stackTrace":null}
+{"fullName":"PixelFrontier.Tests.EditMode.Phase6MobileUiValidationTests.GameplayHud_WidgetsClearCurrencyFpsAndMenu(\"03_Exploration\")","status":"Passed","duration":0.0739138,"message":null,"stackTrace":null}
+{"fullName":"PixelFrontier.Tests.EditMode.Phase6MobileUiValidationTests.GameplayHud_WidgetsClearCurrencyFpsAndMenu(\"04_Arena\")","status":"Passed","duration":0.0689479,"message":null,"stackTrace":null}
+{"fullName":"PixelFrontier.Tests.EditMode.Phase6MobileUiValidationTests.GameplayHud_WidgetsClearCurrencyFpsAndMenu(\"05_Survival\")","status":"Passed","duration":0.0790555,"message":null,"stackTrace":null}
+{"fullName":"PixelFrontier.Tests.EditMode.Phase6MobileUiValidationTests.HUDController_AndMinimap_ToggleVisibilityByGameModeAndNormalization","status":"Passed","duration":0.0014235,"message":null,"stackTrace":null}
+{"fullName":"PixelFrontier.Tests.EditMode.Phase6MobileUiValidationTests.InventoryUI_FormatStatDeltaPreview_IncludesNonColorComparisonArrows","status":"Passed","duration":0.0017729,"message":null,"stackTrace":null}
+{"fullName":"PixelFrontier.Tests.EditMode.Phase6MobileUiValidationTests.LiveScaling_UsesOriginalResolutionAndFontAcrossRepeatedChanges","status":"Passed","duration":0.0017614,"message":null,"stackTrace":null}
+{"fullName":"PixelFrontier.Tests.EditMode.Phase6MobileUiValidationTests.MobileModalScaling_FitsInsideNotchedSafeAreaAcrossAllAndroidAspects","status":"Passed","duration":0.0009659,"message":null,"stackTrace":null}
+{"fullName":"PixelFrontier.Tests.EditMode.Phase6MobileUiValidationTests.PlatformHints_AndRaritySymbols_StripKeyboardOnTouchAndProvideNonColorIcons","status":"Passed","duration":0.0006808,"message":null,"stackTrace":null}
+{"fullName":"PixelFrontier.Tests.EditMode.Phase6MobileUiValidationTests.PortalSelector_All13Worlds_GroupByModeAndBuildCompleteAdventureSummaries","status":"Passed","duration":0.0145097,"message":null,"stackTrace":null}
+{"fullName":"PixelFrontier.Tests.EditMode.Phase6MobileUiValidationTests.QuestUI_AndQuestTracker_FormatConciseStepsAndDirectionArrows","status":"Passed","duration":0.0011485,"message":null,"stackTrace":null}
+{"fullName":"PixelFrontier.Tests.EditMode.Phase6MobileUiValidationTests.TerminalModal_BlocksBackdropBackAndReplacementUntilResolved","status":"Passed","duration":0.0013398,"message":null,"stackTrace":null}

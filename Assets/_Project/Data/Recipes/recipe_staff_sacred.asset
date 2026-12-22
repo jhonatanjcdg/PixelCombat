@@ -21,4 +21,4 @@ MonoBehaviour:
   resultItem: {fileID: 11400000, guid: 46321a86a4c286c4c94816bf612fc9bb, type: 2}
   resultQuantity: 1
   baseSuccessRate: 56
-  requiredBookId: combo_book_2
+  requiredBookId: book_2

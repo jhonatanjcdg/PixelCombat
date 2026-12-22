@@ -50,6 +50,9 @@ namespace PixelFrontier.UI
         [SerializeField] private Sprite vanguardSprite;
         [SerializeField] private Sprite mysticSprite;
 
+        [Header("Data References")]
+        [SerializeField] private ItemDatabaseSO itemDatabase;
+
         [Header("Settings Panel")]
         [SerializeField] private GameObject settingsPanel;
         [SerializeField] private Slider musicVolumeSlider;
@@ -63,6 +66,20 @@ namespace PixelFrontier.UI
         private RectTransform _menuCard;
         private RectTransform _titleBanner;
         private RectTransform _cloudBar;
+        private RectTransform _heroShowcaseCard;
+        private Image _showcasePortrait;
+        private TextMeshProUGUI _showcaseNameText;
+        private TextMeshProUGUI _showcaseStatsText;
+        private TextMeshProUGUI _showcaseEquipText;
+        private GameObject _accessibilitySectionRoot;
+        private TextMeshProUGUI _uiScaleValueText;
+        private TextMeshProUGUI _textScaleValueText;
+        private TextMeshProUGUI _opacityValueText;
+        private TextMeshProUGUI _leftHandedLabel;
+        private TextMeshProUGUI _hapticsLabel;
+        private TextMeshProUGUI _shakeLabel;
+        private TextMeshProUGUI _colorblindLabel;
+        private TextMeshProUGUI _offsetLabel;
         private Vector2 _homeAreaSize;
         private static readonly Color HomeGold = new Color32(248, 209, 133, 255);
         private static readonly Color HomeInk = new Color32(19, 25, 41, 255);
@@ -109,6 +126,8 @@ namespace PixelFrontier.UI
             if (closeSettingsButton != null) closeSettingsButton.onClick.AddListener(() => { if (settingsPanel != null) settingsPanel.SetActive(false); });
             if (controlModeButton != null) controlModeButton.onClick.AddListener(ToggleControlMode);
 
+            UIStyleToolkit.AlignAudioSlider(musicVolumeSlider);
+            UIStyleToolkit.AlignAudioSlider(sfxVolumeSlider);
             if (musicVolumeSlider != null)
             {
                 musicVolumeSlider.SetValueWithoutNotify(PlayerPrefs.GetFloat(MusicVolumePrefKey, 0.7f));
@@ -132,12 +151,23 @@ namespace PixelFrontier.UI
             RefreshContinueButton();
             RefreshCharacterSlotsUI();
             RefreshControlModeLabel();
+            EnsureAccessibilitySettingsUI();
+            RefreshAccessibilityLabels();
+            UIAccessibilitySettings.OnSettingsChanged += HandleAccessibilityChanged;
+            UIAccessibilitySettings.ApplyAllToScene();
         }
 
         private void OnDestroy()
         {
+            UIAccessibilitySettings.OnSettingsChanged -= HandleAccessibilityChanged;
             if (musicVolumeSlider != null) musicVolumeSlider.onValueChanged.RemoveListener(HandleMusicVolumeChanged);
             if (sfxVolumeSlider != null) sfxVolumeSlider.onValueChanged.RemoveListener(HandleSfxVolumeChanged);
+        }
+
+        private void HandleAccessibilityChanged()
+        {
+            RefreshControlModeLabel();
+            RefreshAccessibilityLabels();
         }
 
         private void Update()
@@ -168,17 +198,37 @@ namespace PixelFrontier.UI
             _titleBanner = card.parent.Find("TitleBannerRoot") as RectTransform;
             _cloudBar = card.parent.Find("CloudSyncBar") as RectTransform;
 
-            SetFlatImage(card.GetComponent<Image>(), new Color32(166, 128, 76, 255));
-            if (card.Find("Inner") is RectTransform inner)
+            bool hasKit = UIStyleToolkit.GetKit()?.IsComplete == true;
+            if (!hasKit)
             {
-                inner.sizeDelta = new Vector2(-6f, -6f);
-                SetFlatImage(inner.GetComponent<Image>(), HomeInk);
+                SetFlatImage(card.GetComponent<Image>(), new Color32(166, 128, 76, 255));
+                if (card.Find("Inner") is RectTransform inner)
+                {
+                    inner.sizeDelta = new Vector2(-6f, -6f);
+                    SetFlatImage(inner.GetComponent<Image>(), HomeInk);
+                }
             }
+            else
+            {
+                UIStyleToolkit.ApplyPanelSurface(card.GetComponent<Image>(), UIStyleToolkit.PanelSurface.WindowMain);
+                if (card.Find("Inner")?.GetComponent<Image>() is Image innerImg) innerImg.enabled = false;
+            }
+
             if (_titleBanner != null)
             {
                 var bannerImage = _titleBanner.GetComponent<Image>();
                 if (bannerImage != null)
-                    bannerImage.enabled = false;
+                {
+                    if (hasKit)
+                    {
+                        _titleBanner.sizeDelta = new Vector2(880f, 150f);
+                        UIStyleToolkit.ApplyPanelSurface(bannerImage, UIStyleToolkit.PanelSurface.TitleBanner);
+                    }
+                    else
+                    {
+                        bannerImage.enabled = false;
+                    }
+                }
                 var shadow = _titleBanner.Find("TitleShadow");
                 if (shadow != null)
                     shadow.gameObject.SetActive(false);
@@ -186,55 +236,81 @@ namespace PixelFrontier.UI
                 var title = _titleBanner.Find("TitleMain")?.GetComponent<TMP_Text>();
                 if (title != null)
                 {
-                    title.color = HomeGold;
-                    title.enableAutoSizing = false;
-                    title.fontSize = 74f;
-                    title.overflowMode = TextOverflowModes.Overflow;
-                    title.characterSpacing = 5f;
+                    title.color = new Color32(255, 218, 112, 255);
+                    title.textWrappingMode = TextWrappingModes.NoWrap;
+                    title.enableAutoSizing = true;
+                    title.fontSizeMin = 38f;
+                    title.fontSizeMax = 66f;
+                    title.characterSpacing = 4f;
                     title.fontStyle |= FontStyles.Bold;
-                    title.rectTransform.anchoredPosition += Vector2.down * 22f;
+                    title.rectTransform.anchoredPosition = hasKit ? new Vector2(0f, -18f) : title.rectTransform.anchoredPosition + Vector2.down * 22f;
+                    var titleShadow = title.GetComponent<Shadow>() ?? title.gameObject.AddComponent<Shadow>();
+                    titleShadow.effectColor = new Color32(18, 10, 14, 245);
+                    titleShadow.effectDistance = new Vector2(2f, -2f);
                 }
 
                 var subtitle = _titleBanner.Find("TitleSub")?.GetComponent<TMP_Text>();
                 if (subtitle != null)
                 {
-                    subtitle.color = HomePaper;
-                    subtitle.characterSpacing = 9f;
-                    subtitle.rectTransform.anchoredPosition += Vector2.down * 22f;
+                    subtitle.color = new Color32(255, 242, 208, 255);
+                    subtitle.textWrappingMode = TextWrappingModes.NoWrap;
+                    subtitle.enableAutoSizing = true;
+                    subtitle.fontSizeMin = 14f;
+                    subtitle.fontSizeMax = 22f;
+                    subtitle.characterSpacing = 6f;
+                    subtitle.rectTransform.anchoredPosition = hasKit ? new Vector2(0f, -92f) : subtitle.rectTransform.anchoredPosition + Vector2.down * 22f;
                 }
             }
 
-            SetFlatImage(_cloudBar != null ? _cloudBar.GetComponent<Image>() : null, HomeInk);
             if (_cloudBar != null)
-                StyleHomeButton(_cloudBar.Find("CloudSyncBtn")?.GetComponent<Button>(), HomePaper);
+            {
+                if (hasKit) UIStyleToolkit.ApplyPanelSurface(_cloudBar.GetComponent<Image>(), UIStyleToolkit.PanelSurface.CardWood);
+                else SetFlatImage(_cloudBar.GetComponent<Image>(), HomeInk);
+                var cloudBtn = _cloudBar.Find("CloudSyncBtn")?.GetComponent<Button>();
+                StyleHomeButton(cloudBtn, HomePaper);
+                if (cloudBtn != null && cloudBtn.transform.Find("Label")?.GetComponent<TMP_Text>() is TMP_Text cLbl)
+                {
+                    cLbl.rectTransform.offsetMin = new Vector2(14f, 4f);
+                    cLbl.rectTransform.offsetMax = new Vector2(-14f, -4f);
+                    cLbl.enableAutoSizing = true;
+                    cLbl.fontSizeMin = 12f;
+                    cLbl.fontSizeMax = 17f;
+                    cLbl.textWrappingMode = TextWrappingModes.NoWrap;
+                }
+            }
 
             if (continueInfoText != null)
             {
                 continueInfoText.color = HomePaper;
                 continueInfoText.enableAutoSizing = true;
-                continueInfoText.fontSizeMin = 16f;
-                continueInfoText.fontSizeMax = 25f;
+                continueInfoText.fontSizeMin = 15f;
+                continueInfoText.fontSizeMax = 22f;
                 continueInfoText.textWrappingMode = TextWrappingModes.NoWrap;
                 continueInfoText.overflowMode = TextOverflowModes.Truncate;
             }
             if (continueCurrencyStrip != null)
             {
                 foreach (Transform badge in continueCurrencyStrip.transform)
-                    SetFlatImage(badge.GetComponent<Image>(), HomeSlate);
+                {
+                    if (hasKit) UIStyleToolkit.ApplyPanelSurface(badge.GetComponent<Image>(), UIStyleToolkit.PanelSurface.CardWood);
+                    else SetFlatImage(badge.GetComponent<Image>(), HomeSlate);
+                }
             }
 
             var footer = card.Find("VersionFooter")?.GetComponent<TMP_Text>();
             if (footer != null)
             {
                 footer.text = $"v{Application.version}";
-                footer.color = new Color32(174, 185, 201, 255);
+                footer.color = new Color32(214, 198, 172, 255);
                 footer.characterSpacing = 3f;
             }
 
             StyleHomeButton(coopButton, HomePaper, labelText: "COOPERATIVO");
             StyleHomeButton(friendsButton, HomePaper);
             StyleHomeButton(settingsButton, HomePaper);
-            StyleHomeButton(quitButton, new Color32(231, 198, 192, 255));
+            StyleHomeButton(quitButton, new Color32(255, 232, 226, 255), role: UIStyleToolkit.ButtonRole.Danger);
+            UIStyleToolkit.AttachClickFeedback(card.parent);
+            BuildHeroShowcaseCard(card.parent as RectTransform);
             FitHomeMenu();
         }
 
@@ -259,6 +335,12 @@ namespace PixelFrontier.UI
                 _titleBanner.localScale = _menuCard.localScale;
             if (_cloudBar != null)
                 _cloudBar.localScale = _menuCard.localScale;
+            if (_heroShowcaseCard != null)
+            {
+                bool wideEnough = size.x >= 1020f;
+                _heroShowcaseCard.gameObject.SetActive(wideEnough);
+                _heroShowcaseCard.localScale = _menuCard.localScale;
+            }
         }
 
         private static void SetFlatImage(Image image, Color color)
@@ -270,10 +352,30 @@ namespace PixelFrontier.UI
             image.color = color;
         }
 
-        private static void StyleHomeButton(Button button, Color labelColor, bool primary = false, string labelText = null)
+        private static void StyleHomeButton(Button button, Color labelColor, bool primary = false, string labelText = null, UIStyleToolkit.ButtonRole? role = null)
         {
             if (button == null)
                 return;
+
+            if (UIStyleToolkit.GetKit()?.IsComplete == true)
+            {
+                var chosenRole = role ?? (primary ? UIStyleToolkit.ButtonRole.Primary : UIStyleToolkit.ClassifyButtonRole(button.name, labelText));
+                UIStyleToolkit.ApplyKitButton(button, chosenRole);
+                var lbl = button.transform.Find("Label")?.GetComponent<TMP_Text>();
+                if (lbl != null)
+                {
+                    if (!lbl.enableAutoSizing)
+                    {
+                        lbl.fontSizeMax = lbl.fontSize;
+                        lbl.fontSizeMin = Mathf.Min(14f, lbl.fontSize);
+                        lbl.enableAutoSizing = true;
+                    }
+                    lbl.textWrappingMode = TextWrappingModes.NoWrap;
+                    lbl.overflowMode = TextOverflowModes.Truncate;
+                    if (labelText != null) lbl.text = labelText;
+                }
+                return;
+            }
 
             SetFlatImage(button.targetGraphic as Image, Color.white);
             ColorBlock colors = button.colors;
@@ -288,6 +390,13 @@ namespace PixelFrontier.UI
             if (label != null)
             {
                 label.color = primary ? HomeInk : labelColor;
+                if (!label.enableAutoSizing)
+                {
+                    label.fontSizeMax = label.fontSize;
+                    label.fontSizeMin = Mathf.Min(14f, label.fontSize);
+                    label.enableAutoSizing = true;
+                }
+                label.textWrappingMode = TextWrappingModes.NoWrap;
                 label.fontStyle |= FontStyles.Bold;
                 if (labelText != null)
                     label.text = labelText;
@@ -303,35 +412,37 @@ namespace PixelFrontier.UI
 
             if (continueButton != null)
             {
-                continueButton.interactable = hasSave;
+                continueButton.interactable = true;
             }
-            StyleHomeButton(continueButton, new Color32(171, 184, 204, 255), hasSave, "CONTINUAR");
-            StyleHomeButton(newGameButton, HomePaper, !hasSave, hasSave ? "PERSONAJES" : "CREAR PERSONAJE");
+            StyleHomeButton(continueButton, HomePaper, true, hasSave ? "CONTINUAR" : "JUGAR");
+            StyleHomeButton(newGameButton, HomePaper, false, "PERSONAJES");
             if (continueInfoText != null)
             {
                 if (hasSave && GameManager.Instance.CurrentSaveData != null)
                 {
                     PlayerSaveData d = GameManager.Instance.CurrentSaveData;
-                    string arch = d.heroArchetype == "Mystic" ? "Mística" : "Vanguardia";
+                    string arch = UIPlatformHints.FormatArchetypeNameEs(d.heroArchetype);
                     string name = string.IsNullOrWhiteSpace(d.heroName) ? arch : d.heroName;
+                    int questsDone = d.completedQuestIds != null ? d.completedQuestIds.Count : 0;
                     if (continueGoldText != null || continueTokenText != null)
                     {
-                        continueInfoText.text = $"{name} (Nv.{Mathf.Max(1, d.level)})";
+                        continueInfoText.text = $"{name} · Nv.{Mathf.Max(1, d.level)} · Misiones {questsDone}/5";
                         if (continueCurrencyStrip != null) continueCurrencyStrip.SetActive(true);
                         if (continueGoldText != null) continueGoldText.text = d.gold.ToString();
                         if (continueTokenText != null) continueTokenText.text = d.survivalTokens.ToString();
                     }
                     else
                     {
-                        continueInfoText.text = $"Partida: {name} · {arch} (Nv.{Mathf.Max(1, d.level)})";
+                        continueInfoText.text = $"{name} · {arch} (Nv.{Mathf.Max(1, d.level)}) · Misiones {questsDone}/5";
                     }
                 }
                 else
                 {
-                    continueInfoText.text = "Crea tu primer personaje";
+                    continueInfoText.text = "Crea tu personaje y comienza tu aventura";
                     if (continueCurrencyStrip != null) continueCurrencyStrip.SetActive(false);
                 }
             }
+            RefreshHeroShowcaseCard();
         }
 
         private void SelectCreationArchetype(string archetype)
@@ -361,17 +472,27 @@ namespace PixelFrontier.UI
                     : "Clase para ranura vacía: <color=#8FD8FF><b>VANGUARDIA</b></color> (HP 120 · DEF 5 · ATK 10 · +Pico y Hacha de Madera)";
             }
 
-            if (vanguardButton != null && vanguardButton.TryGetComponent(out Image vImg))
+            if (UIStyleToolkit.GetKit()?.IsComplete == true)
             {
-                vImg.color = _pendingCreateArchetype == "Vanguard"
-                    ? new Color(0.24f, 0.56f, 0.88f, 1f)
-                    : new Color(0.15f, 0.20f, 0.30f, 1f);
+                if (vanguardButton != null)
+                    UIStyleToolkit.ApplyKitButton(vanguardButton, _pendingCreateArchetype == "Vanguard" ? UIStyleToolkit.ButtonRole.Primary : UIStyleToolkit.ButtonRole.Secondary, keepColorTint: true);
+                if (mysticButton != null)
+                    UIStyleToolkit.ApplyKitButton(mysticButton, _pendingCreateArchetype == "Mystic" ? UIStyleToolkit.ButtonRole.Primary : UIStyleToolkit.ButtonRole.Secondary, keepColorTint: true);
             }
-            if (mysticButton != null && mysticButton.TryGetComponent(out Image mImg))
+            else
             {
-                mImg.color = _pendingCreateArchetype == "Mystic"
-                    ? new Color(0.56f, 0.30f, 0.84f, 1f)
-                    : new Color(0.15f, 0.20f, 0.30f, 1f);
+                if (vanguardButton != null && vanguardButton.TryGetComponent(out Image vImg))
+                {
+                    vImg.color = _pendingCreateArchetype == "Vanguard"
+                        ? new Color(0.24f, 0.56f, 0.88f, 1f)
+                        : new Color(0.15f, 0.20f, 0.30f, 1f);
+                }
+                if (mysticButton != null && mysticButton.TryGetComponent(out Image mImg))
+                {
+                    mImg.color = _pendingCreateArchetype == "Mystic"
+                        ? new Color(0.56f, 0.30f, 0.84f, 1f)
+                        : new Color(0.15f, 0.20f, 0.30f, 1f);
+                }
             }
 
             if (sharedTownBannerText != null)
@@ -380,8 +501,12 @@ namespace PixelFrontier.UI
                 int tokens = save != null ? save.survivalTokens : 0;
                 int gems = save != null ? save.gems : 0;
                 int pets = save?.ownedPets != null ? save.ownedPets.Count : 0;
-                int storage = save != null ? save.unlockedStorageSlots : 24;
-                sharedTownBannerText.text = $"Villa 100% Compartida · Oro: {gold} · Tokens: {tokens} · Gemas: {gems} · Mascotas: {pets} · Baúl: {storage}/48";
+                int tabs = save != null
+                    ? Mathf.Clamp(Mathf.Max(save.unlockedStorageTabs, save.unlockedBackpackTabs),
+                        InventoryManager.InitialUnlockedStorageTabs, InventoryManager.StorageTabCount)
+                    : InventoryManager.InitialUnlockedStorageTabs;
+                int storage = tabs * InventoryManager.StorageSlotsPerTab;
+                sharedTownBannerText.text = $"Villa 100% Compartida · Oro: {gold} · Tokens: {tokens} · Gemas: {gems} · Mascotas: {pets} · Baúl: {tabs}/{InventoryManager.StorageTabCount} pestañas ({storage}/{InventoryManager.StorageSize})";
             }
 
             int slotCount = slotPrimaryButtons != null ? slotPrimaryButtons.Length : 0;
@@ -525,11 +650,19 @@ namespace PixelFrontier.UI
             SmeltingSystem.Instance?.LoadFromPlayerData(save);
             PetHatchery.Instance?.LoadFromPlayerData(save);
             QuestManager.Instance?.LoadFromPlayerData(save);
+            PixelFrontier.World.FarmingSystem.Instance?.LoadFromPlayerData(save);
+            PixelFrontier.World.TownProgressionSystem.Instance?.LoadFromPlayerData(save);
+            PixelFrontier.World.CodexAchievementSystem.Instance?.LoadFromPlayerData(save);
+            ExtendedQuestTracker.Instance?.LoadFromPlayerData(save);
         }
 
         private void HandleContinueClicked()
         {
-            if (GameManager.Instance == null || !GameManager.Instance.HasExistingSave()) return;
+            if (GameManager.Instance == null || !GameManager.Instance.HasExistingSave())
+            {
+                OpenNewGamePanel();
+                return;
+            }
             GameManager.Instance.LoadGame();
             if (!GameManager.Instance.CurrentSaveData.HasAnyCreatedCharacter())
             {
@@ -554,7 +687,11 @@ namespace PixelFrontier.UI
             if (settingsPanel != null) settingsPanel.SetActive(false);
             if (coopLobbyPanel != null) coopLobbyPanel.SetActive(false);
             if (friendsPanel != null) friendsPanel.SetActive(false);
-            if (newGamePanel != null) newGamePanel.SetActive(true);
+            if (newGamePanel != null)
+            {
+                newGamePanel.SetActive(true);
+                UIStyleToolkit.ApplyModalTheme(newGamePanel.transform);
+            }
             RefreshCharacterSlotsUI();
         }
 
@@ -595,7 +732,11 @@ namespace PixelFrontier.UI
             if (newGamePanel != null) newGamePanel.SetActive(false);
             if (coopLobbyPanel != null) coopLobbyPanel.SetActive(false);
             if (friendsPanel != null) friendsPanel.SetActive(false);
-            if (settingsPanel != null) settingsPanel.SetActive(true);
+            if (settingsPanel != null)
+            {
+                settingsPanel.SetActive(true);
+                UIStyleToolkit.ApplyModalTheme(settingsPanel.transform);
+            }
             RefreshControlModeLabel();
         }
 
@@ -643,6 +784,243 @@ namespace PixelFrontier.UI
         private static void HandleQuitClicked()
         {
             Application.Quit();
+        }
+
+        private void BuildHeroShowcaseCard(RectTransform area)
+        {
+            if (area == null || _heroShowcaseCard != null) return;
+
+            var cardGo = new GameObject("HeroShowcaseCard", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+            cardGo.transform.SetParent(area, false);
+            _heroShowcaseCard = cardGo.GetComponent<RectTransform>();
+            _heroShowcaseCard.anchorMin = new Vector2(0f, 0.5f);
+            _heroShowcaseCard.anchorMax = new Vector2(0f, 0.5f);
+            _heroShowcaseCard.pivot = new Vector2(0f, 0.5f);
+            _heroShowcaseCard.anchoredPosition = new Vector2(28f, -28f);
+            _heroShowcaseCard.sizeDelta = new Vector2(290f, 340f);
+            bool hasKit = UIStyleToolkit.GetKit()?.IsComplete == true;
+            if (hasKit) UIStyleToolkit.ApplyPanelSurface(cardGo.GetComponent<UnityEngine.UI.Image>(), UIStyleToolkit.PanelSurface.WindowMain);
+            else SetFlatImage(cardGo.GetComponent<UnityEngine.UI.Image>(), new Color32(19, 25, 41, 232));
+
+            var borderGo = new GameObject("ShowcaseInner", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+            borderGo.transform.SetParent(cardGo.transform, false);
+            var bRt = borderGo.GetComponent<RectTransform>();
+            bRt.anchorMin = Vector2.zero;
+            bRt.anchorMax = Vector2.one;
+            bRt.offsetMin = new Vector2(10f, 10f);
+            bRt.offsetMax = new Vector2(-10f, -10f);
+            var borderImg = borderGo.GetComponent<UnityEngine.UI.Image>();
+            if (hasKit) borderImg.enabled = false;
+            else SetFlatImage(borderImg, new Color32(34, 42, 62, 240));
+
+            var portraitGo = new GameObject("HeroPortrait", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+            portraitGo.transform.SetParent(borderGo.transform, false);
+            var pRt = portraitGo.GetComponent<RectTransform>();
+            pRt.anchorMin = new Vector2(0.5f, 1f);
+            pRt.anchorMax = new Vector2(0.5f, 1f);
+            pRt.pivot = new Vector2(0.5f, 1f);
+            pRt.anchoredPosition = new Vector2(0f, -12f);
+            pRt.sizeDelta = new Vector2(92f, 92f);
+            _showcasePortrait = portraitGo.GetComponent<UnityEngine.UI.Image>();
+            _showcasePortrait.preserveAspect = true;
+            _showcasePortrait.raycastTarget = false;
+
+            _showcaseNameText = CreateShowcaseText(borderGo.transform, "HeroName", new Vector2(0f, -114f), 20f, HomeGold, TextAlignmentOptions.Center);
+            _showcaseStatsText = CreateShowcaseText(borderGo.transform, "HeroStats", new Vector2(0f, -148f), 15f, HomePaper, TextAlignmentOptions.Top);
+            _showcaseStatsText.rectTransform.sizeDelta = new Vector2(-20f, 64f);
+            _showcaseEquipText = CreateShowcaseText(borderGo.transform, "HeroEquip", new Vector2(0f, -214f), 14f, new Color32(182, 212, 242, 255), TextAlignmentOptions.TopLeft);
+            _showcaseEquipText.rectTransform.sizeDelta = new Vector2(-24f, 110f);
+
+            RefreshHeroShowcaseCard();
+        }
+
+        private static TextMeshProUGUI CreateShowcaseText(Transform parent, string name, Vector2 pos, float size, Color color, TextAlignmentOptions align)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(TextMeshProUGUI));
+            go.transform.SetParent(parent, false);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0f, 1f);
+            rt.anchorMax = new Vector2(1f, 1f);
+            rt.pivot = new Vector2(0.5f, 1f);
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = new Vector2(-16f, 32f);
+            var tmp = go.GetComponent<TextMeshProUGUI>();
+            tmp.fontSize = size;
+            tmp.color = color;
+            tmp.alignment = align;
+            tmp.textWrappingMode = TextWrappingModes.Normal;
+            tmp.overflowMode = TextOverflowModes.Truncate;
+            tmp.raycastTarget = false;
+            return tmp;
+        }
+
+        private void RefreshHeroShowcaseCard()
+        {
+            if (_heroShowcaseCard == null) return;
+            PlayerSaveData d = GameManager.Instance != null ? GameManager.Instance.CurrentSaveData : null;
+            bool hasSave = GameManager.Instance != null && GameManager.Instance.HasExistingSave() && d != null && d.HasAnyCreatedCharacter();
+
+            if (!hasSave)
+            {
+                if (_showcasePortrait != null)
+                {
+                    _showcasePortrait.sprite = vanguardSprite;
+                    _showcasePortrait.enabled = vanguardSprite != null;
+                }
+                if (_showcaseNameText != null) _showcaseNameText.text = "Nuevo Aventurero";
+                if (_showcaseStatsText != null) _showcaseStatsText.text = "Vanguardia / Místico\nNv. 1 · 0 Oro";
+                if (_showcaseEquipText != null) _showcaseEquipText.text = "Equipo:\n• Arma inicial\n• Sin armadura";
+                return;
+            }
+
+            bool isMystic = string.Equals(d.heroArchetype, "Mystic", System.StringComparison.OrdinalIgnoreCase);
+            if (_showcasePortrait != null)
+            {
+                Sprite sp = isMystic && mysticSprite != null ? mysticSprite : vanguardSprite;
+                _showcasePortrait.sprite = sp;
+                _showcasePortrait.enabled = sp != null;
+            }
+
+            string arch = UIPlatformHints.FormatArchetypeNameEs(d.heroArchetype);
+            string heroName = string.IsNullOrWhiteSpace(d.heroName) ? arch : d.heroName;
+            int questsDone = d.completedQuestIds != null ? d.completedQuestIds.Count : 0;
+
+            if (_showcaseNameText != null) _showcaseNameText.text = $"{heroName}";
+            if (_showcaseStatsText != null)
+            {
+                _showcaseStatsText.text = $"{arch} · Nv.{Mathf.Max(1, d.level)}\n" +
+                                          $"Oro: {d.gold} · Misiones: {questsDone}/5";
+            }
+
+            if (_showcaseEquipText != null)
+            {
+                _showcaseEquipText.text = FormatEquippedSummary(d);
+            }
+        }
+
+        private string FormatEquippedSummary(PlayerSaveData save)
+        {
+            if (save == null || save.equippedItems == null || save.equippedItems.Count == 0)
+            {
+                return "<b>Equipo actual:</b>\n• Sin equipamiento";
+            }
+
+            ItemDatabaseSO db = itemDatabase != null
+                ? itemDatabase
+                : (InventoryManager.Instance != null ? InventoryManager.Instance.ItemDatabase : null);
+
+            string weapon = "Sin arma";
+            string armor = "Sin armadura";
+            for (int i = 0; i < save.equippedItems.Count; i++)
+            {
+                var eq = save.equippedItems[i];
+                if (string.IsNullOrEmpty(eq.itemId)) continue;
+                ItemDataSO item = db != null ? db.GetItemById(eq.itemId) : null;
+                string nice = (item != null && !string.IsNullOrWhiteSpace(item.displayName))
+                    ? item.displayName
+                    : eq.itemId.Replace('_', ' ');
+                if (eq.slotIndex == (int)EquipmentSlot.Weapon || eq.slotIndex == (int)EquipmentSlot.Tool)
+                {
+                    if (weapon == "Sin arma") weapon = nice;
+                }
+                else if (eq.slotIndex == (int)EquipmentSlot.Armor || eq.slotIndex == (int)EquipmentSlot.Helmet)
+                {
+                    if (armor == "Sin armadura") armor = nice;
+                }
+            }
+            return $"<b>Equipo actual:</b>\n• Arma: {weapon}\n• Defensa: {armor}";
+        }
+
+        private void EnsureAccessibilitySettingsUI()
+        {
+            if (settingsPanel == null || _accessibilitySectionRoot != null) return;
+            var area = settingsPanel.transform.Find("AccessibilitySection");
+            if (area == null) return;
+            _accessibilitySectionRoot = area.gameObject;
+            var grid = area.GetComponent<GridLayoutGroup>();
+            if (grid == null) grid = area.gameObject.AddComponent<GridLayoutGroup>();
+            grid.cellSize = new Vector2(216f, 50f);
+            grid.spacing = new Vector2(8f, 8f);
+            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            grid.constraintCount = 3;
+            grid.childAlignment = TextAnchor.MiddleCenter;
+
+            _uiScaleValueText = CreateAccButton(_accessibilitySectionRoot.transform, "UiScaleBtn", () =>
+            {
+                float next = UIAccessibilitySettings.UiScale >= 1.20f ? 0.85f : UIAccessibilitySettings.UiScale + 0.15f;
+                UIAccessibilitySettings.UiScale = next;
+            });
+            _textScaleValueText = CreateAccButton(_accessibilitySectionRoot.transform, "TextScaleBtn", () =>
+            {
+                float next = UIAccessibilitySettings.TextScale >= 1.30f ? 0.90f : UIAccessibilitySettings.TextScale + 0.15f;
+                UIAccessibilitySettings.TextScale = next;
+            });
+            _opacityValueText = CreateAccButton(_accessibilitySectionRoot.transform, "OpacityBtn", () =>
+            {
+                float next = UIAccessibilitySettings.ControlsOpacity <= 0.45f ? 1.0f : UIAccessibilitySettings.ControlsOpacity - 0.20f;
+                UIAccessibilitySettings.ControlsOpacity = next;
+            });
+            _leftHandedLabel = CreateAccButton(_accessibilitySectionRoot.transform, "LeftHandBtn", () =>
+            {
+                UIAccessibilitySettings.LeftHandedMode = !UIAccessibilitySettings.LeftHandedMode;
+            });
+            _hapticsLabel = CreateAccButton(_accessibilitySectionRoot.transform, "HapticsBtn", () =>
+            {
+                UIAccessibilitySettings.HapticsEnabled = !UIAccessibilitySettings.HapticsEnabled;
+            });
+            _shakeLabel = CreateAccButton(_accessibilitySectionRoot.transform, "ShakeBtn", () =>
+            {
+                UIAccessibilitySettings.ScreenShakeEnabled = !UIAccessibilitySettings.ScreenShakeEnabled;
+            });
+            _colorblindLabel = CreateAccButton(_accessibilitySectionRoot.transform, "SymbolsBtn", () =>
+            {
+                UIAccessibilitySettings.ColorblindSymbolsEnabled = !UIAccessibilitySettings.ColorblindSymbolsEnabled;
+            });
+            _offsetLabel = CreateAccButton(area, "OffsetYBtn", UIAccessibilitySettings.CycleControlsOffset);
+            CreateAccButton(_accessibilitySectionRoot.transform, "ResetAccBtn", UIAccessibilitySettings.ResetToDefaults, "Restablecer");
+            UIStyleToolkit.ApplyModalTheme(_accessibilitySectionRoot.transform);
+            UIStyleToolkit.AttachClickFeedback(_accessibilitySectionRoot.transform);
+        }
+
+        private static TextMeshProUGUI CreateAccButton(Transform parent, string name, UnityEngine.Events.UnityAction onClick, string initial = "")
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(UnityEngine.UI.Image), typeof(UnityEngine.UI.Button));
+            go.transform.SetParent(parent, false);
+            var img = go.GetComponent<UnityEngine.UI.Image>();
+            img.color = HomeSlate;
+            var btn = go.GetComponent<UnityEngine.UI.Button>();
+            btn.targetGraphic = img;
+            btn.onClick.AddListener(onClick);
+
+            var lblGo = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
+            lblGo.transform.SetParent(go.transform, false);
+            var lrt = lblGo.GetComponent<RectTransform>();
+            lrt.anchorMin = Vector2.zero;
+            lrt.anchorMax = Vector2.one;
+            lrt.offsetMin = new Vector2(4f, 2f);
+            lrt.offsetMax = new Vector2(-4f, -2f);
+            var tmp = lblGo.GetComponent<TextMeshProUGUI>();
+            tmp.text = initial;
+            tmp.fontSize = 13f;
+            tmp.enableAutoSizing = true;
+            tmp.fontSizeMin = 10f;
+            tmp.fontSizeMax = 14f;
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.color = HomePaper;
+            tmp.raycastTarget = false;
+            return tmp;
+        }
+
+        private void RefreshAccessibilityLabels()
+        {
+            if (_uiScaleValueText != null) _uiScaleValueText.text = $"Escala UI: {Mathf.RoundToInt(UIAccessibilitySettings.UiScale * 100f)}%";
+            if (_textScaleValueText != null) _textScaleValueText.text = $"Texto: {Mathf.RoundToInt(UIAccessibilitySettings.TextScale * 100f)}%";
+            if (_opacityValueText != null) _opacityValueText.text = $"Opacidad: {Mathf.RoundToInt(UIAccessibilitySettings.ControlsOpacity * 100f)}%";
+            if (_leftHandedLabel != null) _leftHandedLabel.text = UIAccessibilitySettings.LeftHandedMode ? "Zurdo: SÍ" : "Zurdo: NO";
+            if (_hapticsLabel != null) _hapticsLabel.text = UIAccessibilitySettings.HapticsEnabled ? "Vibración: SÍ" : "Vibración: NO";
+            if (_shakeLabel != null) _shakeLabel.text = UIAccessibilitySettings.ScreenShakeEnabled ? "Sacudida: SÍ" : "Sacudida: NO";
+            if (_offsetLabel != null) _offsetLabel.text = $"Altura táctil: {UIAccessibilitySettings.ControlsOffsetY:+0;-0;0}";
+            if (_colorblindLabel != null) _colorblindLabel.text = UIAccessibilitySettings.ColorblindSymbolsEnabled ? "Símbolos: SÍ" : "Símbolos: NO";
         }
     }
 }

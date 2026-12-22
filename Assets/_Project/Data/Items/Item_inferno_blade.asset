@@ -24,7 +24,7 @@ MonoBehaviour:
   bonusDEF: 6
   bonusATK: 64
   bonusMP: 10
-  attackSpeed: 1.35
+  attackSpeed: 1.88
   knockback: 4.8
   grantsImmunityMask: 0
   healAmount: 0

@@ -10,6 +10,7 @@ namespace PixelFrontier.World
     {
         [SerializeField] private float dayDurationSeconds = 120f;
         [SerializeField] private float nightDurationSeconds = 120f;
+        [SerializeField] private float duskWarningSeconds = 15f;
         [SerializeField] private Light2D globalLight;
         [SerializeField] private Color dayLightColor = new(1f, 0.96f, 0.88f, 1f);
         [SerializeField] private Color nightLightColor = new(0.22f, 0.26f, 0.42f, 1f);
@@ -18,19 +19,26 @@ namespace PixelFrontier.World
         private int _lastPublishedSecond = -1;
         private int _lastPublishedDay = -1;
         private bool _lastPublishedNight;
+        private int _lastSurvivedDayNotified;
+        private bool _duskWarningSentThisDay;
+        private Color? _eventColorOverride;
+        private float? _eventIntensityOverride;
 
         public int DayNumber { get; private set; } = 1;
         public bool IsNight { get; private set; }
         public float PhaseRemainingSeconds => _phaseRemaining;
+        public bool DuskWarningSentThisDay => _duskWarningSentThisDay;
 
         public event Action<int> OnNightSurvived;
         public event Action<bool> OnPhaseChanged;
+        public event Action<int, float> OnDuskWarning;
 
         private void Awake()
         {
             _phaseRemaining = dayDurationSeconds;
             IsNight = false;
             DayNumber = 1;
+            _lastSurvivedDayNotified = 0;
         }
 
         private void OnEnable()
@@ -66,9 +74,14 @@ namespace PixelFrontier.World
             IsNight = evt.IsNight;
             _phaseRemaining = Mathf.Max(0f, evt.PhaseRemainingSeconds);
 
-            if (prevNight && !IsNight && DayNumber > prevDay)
+            if (prevNight && !IsNight)
             {
-                OnNightSurvived?.Invoke(prevDay);
+                int survivedDay = DayNumber > prevDay ? prevDay : Mathf.Max(1, DayNumber - 1);
+                if (survivedDay > _lastSurvivedDayNotified)
+                {
+                    _lastSurvivedDayNotified = survivedDay;
+                    OnNightSurvived?.Invoke(survivedDay);
+                }
             }
             if (prevNight != IsNight)
             {
@@ -86,6 +99,27 @@ namespace PixelFrontier.World
             DayNumber = 1;
             IsNight = false;
             _phaseRemaining = dayDuration;
+            _duskWarningSentThisDay = false;
+            _lastSurvivedDayNotified = 0;
+            _eventColorOverride = null;
+            _eventIntensityOverride = null;
+        }
+
+        public void RestoreState(int dayNumber, bool isNight, float phaseRemaining)
+        {
+            DayNumber = Mathf.Max(1, dayNumber);
+            IsNight = isNight;
+            _phaseRemaining = Mathf.Max(0.1f, phaseRemaining);
+            _duskWarningSentThisDay = isNight || _phaseRemaining <= duskWarningSeconds;
+            ApplyLighting();
+            PublishClock();
+        }
+
+        public void SetEventLightingTint(Color? overrideColor, float? overrideIntensity)
+        {
+            _eventColorOverride = overrideColor;
+            _eventIntensityOverride = overrideIntensity;
+            ApplyLighting();
         }
 
         public void Tick(float deltaTime)
@@ -93,6 +127,15 @@ namespace PixelFrontier.World
             if (deltaTime <= 0f) return;
 
             _phaseRemaining -= deltaTime;
+
+            if (!IsNight && !_duskWarningSentThisDay && _phaseRemaining <= duskWarningSeconds && _phaseRemaining > 0f)
+            {
+                _duskWarningSentThisDay = true;
+                OnDuskWarning?.Invoke(DayNumber, _phaseRemaining);
+                EventBus.Publish(new SurvivalDuskWarningEvent(DayNumber, _phaseRemaining));
+                AudioManager.Instance?.PlaySFX(SfxId.ComboFail, 0.85f);
+            }
+
             while (_phaseRemaining <= 0f)
             {
                 if (!IsNight)
@@ -106,6 +149,9 @@ namespace PixelFrontier.World
                     IsNight = false;
                     DayNumber++;
                     _phaseRemaining += dayDurationSeconds;
+                    _duskWarningSentThisDay = false;
+                    _eventColorOverride = null;
+                    _eventIntensityOverride = null;
                     OnNightSurvived?.Invoke(survivedDay);
                 }
 
@@ -126,8 +172,9 @@ namespace PixelFrontier.World
         {
             if (globalLight != null)
             {
-                globalLight.color = IsNight ? nightLightColor : dayLightColor;
-                globalLight.intensity = IsNight ? 0.55f : 1.0f;
+                globalLight.color = _eventColorOverride ?? (IsNight ? nightLightColor : dayLightColor);
+                float baseIntensity = IsNight ? 0.55f : 1.0f;
+                globalLight.intensity = _eventIntensityOverride ?? baseIntensity;
             }
         }
 

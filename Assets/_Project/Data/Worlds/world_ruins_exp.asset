@@ -26,6 +26,25 @@ MonoBehaviour:
   - {fileID: 635358297349541065, guid: d3ccb7503700d6545b5a95cba969ccca, type: 3}
   - {fileID: 537916368840291075, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
   bossPrefab: {fileID: 5845842368836814771, guid: 70ec1267c50720148ac67fe0cf351eae, type: 3}
+  explorationBalance:
+  - enemy: {fileID: 11400000, guid: a73145c0e1fa06241a4869c0785046b5, type: 2}
+    maxHP: 244
+    attackDamage: 122
+    defense: 19
+    goldDrop: 12
+    statusApplyChance: 0.3
+  - enemy: {fileID: 11400000, guid: 678df9fa522c9774ea790e03d9e72090, type: 2}
+    maxHP: 210
+    attackDamage: 117
+    defense: 16
+    goldDrop: 11
+    statusApplyChance: 0.3
+  - enemy: {fileID: 11400000, guid: 0166eee70e463ba49abf0c8db2626886, type: 2}
+    maxHP: 960
+    attackDamage: 136
+    defense: 18
+    goldDrop: 400
+    statusApplyChance: 0.5
   skyBackgroundSprite: {fileID: 21300000, guid: 29da6fe1ae7ff884f8353dcc538e3eed, type: 3}
   farParallaxSprite: {fileID: 21300000, guid: 887ff20523ee0f84fa476af4ebaa7c4f, type: 3}
   midParallaxSprite: {fileID: 21300000, guid: da99bef2bb545c34ca968f519c982b35, type: 3}
@@ -34,3 +53,36 @@ MonoBehaviour:
   zoneWidth: 40
   endBossSpawnChance: 0.9
   arenaWallTint: {r: 0.54, g: 0.58, b: 0.66, a: 1}
+  biomeIdentity: 4
+  enemySpawnTable:
+  - enemyData: {fileID: 11400000, guid: a73145c0e1fa06241a4869c0785046b5, type: 2}
+    tier: 0
+    weight: 0.55
+    minZone: 0
+    maxZone: 11
+    minGuaranteedCount: 12
+    eliteHpMultiplier: 1
+    eliteAtkMultiplier: 1
+  - enemyData: {fileID: 11400000, guid: 678df9fa522c9774ea790e03d9e72090, type: 2}
+    tier: 1
+    weight: 0.45
+    minZone: 1
+    maxZone: 11
+    minGuaranteedCount: 8
+    eliteHpMultiplier: 1.45
+    eliteAtkMultiplier: 1.2
+  randomEventTable:
+  - eventType: 7
+    weight: 1
+  - eventType: 1
+    weight: 1
+  - eventType: 5
+    weight: 1
+  - eventType: 3
+    weight: 1
+  safeStartHalfWidth: 10
+  restZoneInterval: 4
+  maxConsecutiveSameEnemy: 2
+  minEnemyGroupSpacing: 5
+  maxSimultaneousActiveEnemies: 16
+  lockTutorialSeed: 0

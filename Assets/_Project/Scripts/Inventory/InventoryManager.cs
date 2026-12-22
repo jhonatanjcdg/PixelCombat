@@ -7,6 +7,18 @@ using UnityEngine;
 
 namespace PixelFrontier.Inventory
 {
+    public readonly struct InventoryItemDelta
+    {
+        public readonly ItemDataSO Item;
+        public readonly int Quantity;
+
+        public InventoryItemDelta(ItemDataSO item, int quantity)
+        {
+            Item = item;
+            Quantity = quantity;
+        }
+    }
+
     public enum InventoryContainerType
     {
         Backpack,
@@ -52,6 +64,11 @@ namespace PixelFrontier.Inventory
         private readonly InventorySlot[] _backpack = new InventorySlot[BackpackSize];
         private readonly InventorySlot[] _hotbar = new InventorySlot[HotbarSize];
         private readonly InventorySlot[] _storage = new InventorySlot[StorageSize];
+        // Kept after slot 25 in the existing save format until a later load can place it in storage.
+        private readonly List<InventorySlotSaveData> _legacyOverflow = new();
+        private readonly InventorySlot[] _simBackpack = new InventorySlot[BackpackSize];
+        private readonly InventorySlot[] _simHotbar = new InventorySlot[HotbarSize];
+        private readonly List<InventoryItemDelta> _singleItemScratch = new(1);
 
         public ItemDatabaseSO ItemDatabase => itemDatabase;
         public string ActiveCombinationBookId { get; private set; } = string.Empty;
@@ -374,6 +391,7 @@ namespace PixelFrontier.Inventory
 
         public void InitializeForTests(ItemDatabaseSO database)
         {
+            Instance = this;
             itemDatabase = database;
             UnlockedStorageTabs = InitialUnlockedStorageTabs;
             ClearAllContainers();
@@ -381,6 +399,7 @@ namespace PixelFrontier.Inventory
 
         public void ClearAllContainers()
         {
+            _legacyOverflow.Clear();
             for (int i = 0; i < _backpack.Length; i++) _backpack[i].Clear();
             for (int i = 0; i < _hotbar.Length; i++) _hotbar[i].Clear();
             for (int i = 0; i < _storage.Length; i++) _storage[i].Clear();
@@ -458,11 +477,282 @@ namespace PixelFrontier.Inventory
 
             if (remaining != quantity)
             {
+                if (!string.IsNullOrEmpty(item.itemId)) _newItemIds.Add(item.itemId);
                 SyncToSaveData();
                 EventBus.Publish(new InventoryChangedEvent());
             }
 
             return remaining;
+        }
+
+        private readonly HashSet<string> _fallbackFavorites = new(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _fallbackLocked = new(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _newItemIds = new(StringComparer.OrdinalIgnoreCase);
+
+        private static List<string> ResolveSaveList(bool locked)
+        {
+            PlayerSaveData save = GameManager.Instance != null ? GameManager.Instance.CurrentSaveData : null;
+            if (save == null) return null;
+            if (locked)
+            {
+                save.lockedItemIds ??= new List<string>();
+                return save.lockedItemIds;
+            }
+            save.favoriteItemIds ??= new List<string>();
+            return save.favoriteItemIds;
+        }
+
+        public bool IsItemFavorite(string itemId)
+        {
+            if (string.IsNullOrEmpty(itemId)) return false;
+            List<string> list = ResolveSaveList(false);
+            return list != null ? list.Contains(itemId) : _fallbackFavorites.Contains(itemId);
+        }
+
+        public bool ToggleItemFavorite(string itemId)
+        {
+            if (string.IsNullOrEmpty(itemId)) return false;
+            List<string> list = ResolveSaveList(false);
+            bool nowFav;
+            if (list != null)
+            {
+                if (list.Contains(itemId)) { list.Remove(itemId); nowFav = false; }
+                else { list.Add(itemId); nowFav = true; }
+                GameManager.Instance.CurrentSaveData.SyncRootToActiveCharacterSlot();
+            }
+            else
+            {
+                if (!_fallbackFavorites.Add(itemId)) { _fallbackFavorites.Remove(itemId); nowFav = false; }
+                else nowFav = true;
+            }
+            EventBus.Publish(new InventoryChangedEvent());
+            return nowFav;
+        }
+
+        public bool IsItemLocked(string itemId)
+        {
+            if (string.IsNullOrEmpty(itemId)) return false;
+            List<string> list = ResolveSaveList(true);
+            return list != null ? list.Contains(itemId) : _fallbackLocked.Contains(itemId);
+        }
+
+        public bool ToggleItemLocked(string itemId)
+        {
+            if (string.IsNullOrEmpty(itemId)) return false;
+            List<string> list = ResolveSaveList(true);
+            bool nowLocked;
+            if (list != null)
+            {
+                if (list.Contains(itemId)) { list.Remove(itemId); nowLocked = false; }
+                else { list.Add(itemId); nowLocked = true; }
+                GameManager.Instance.CurrentSaveData.SyncRootToActiveCharacterSlot();
+            }
+            else
+            {
+                if (!_fallbackLocked.Add(itemId)) { _fallbackLocked.Remove(itemId); nowLocked = false; }
+                else nowLocked = true;
+            }
+            EventBus.Publish(new InventoryChangedEvent());
+            return nowLocked;
+        }
+
+        public bool IsItemMarkedNew(string itemId) => !string.IsNullOrEmpty(itemId) && _newItemIds.Contains(itemId);
+        public void ClearNewItemFlag(string itemId) { if (!string.IsNullOrEmpty(itemId)) _newItemIds.Remove(itemId); }
+        public void ClearAllNewItemFlags() => _newItemIds.Clear();
+
+        public static bool RequiresDestructionConfirmation(ItemDataSO item, bool isLocked = false)
+        {
+            if (item == null) return false;
+            if (isLocked) return true;
+            return item.rarity >= ItemRarity.Rare ||
+                   item.category == ItemCategory.Tool ||
+                   item.category == ItemCategory.Book;
+        }
+
+        public void SortBackpack(bool preserveHotbarRow = true)
+        {
+            int startIdx = preserveHotbarRow ? HotbarSize : 0;
+            // First merge identical stackable items within the sortable range
+            for (int i = startIdx; i < _backpack.Length; i++)
+            {
+                if (_backpack[i].IsEmpty) continue;
+                int maxStack = Mathf.Max(1, _backpack[i].item.maxStack);
+                if (_backpack[i].quantity >= maxStack) continue;
+                for (int j = i + 1; j < _backpack.Length; j++)
+                {
+                    if (_backpack[j].IsEmpty || _backpack[j].item != _backpack[i].item) continue;
+                    int space = maxStack - _backpack[i].quantity;
+                    if (space <= 0) break;
+                    int take = Mathf.Min(space, _backpack[j].quantity);
+                    _backpack[i].quantity += take;
+                    _backpack[j].quantity -= take;
+                    if (_backpack[j].quantity <= 0) _backpack[j].Clear();
+                }
+            }
+
+            var items = new List<InventorySlot>(_backpack.Length - startIdx);
+            for (int i = startIdx; i < _backpack.Length; i++)
+            {
+                if (!_backpack[i].IsEmpty) items.Add(_backpack[i]);
+                _backpack[i].Clear();
+            }
+
+            items.Sort((a, b) =>
+            {
+                bool favA = IsItemFavorite(a.item.itemId);
+                bool favB = IsItemFavorite(b.item.itemId);
+                int c = favB.CompareTo(favA);
+                if (c != 0) return c;
+                c = ((int)a.item.category).CompareTo((int)b.item.category);
+                if (c != 0) return c;
+                c = ((int)b.item.rarity).CompareTo((int)a.item.rarity);
+                if (c != 0) return c;
+                return string.Compare(a.item.displayName, b.item.displayName, StringComparison.OrdinalIgnoreCase);
+            });
+
+            for (int i = 0; i < items.Count; i++)
+            {
+                _backpack[startIdx + i] = items[i];
+            }
+
+            SyncToSaveData();
+            EventBus.Publish(new InventoryChangedEvent());
+        }
+
+        public List<int> GetFilteredBackpackIndices(ItemCategory? categoryFilter, string searchQuery, bool favoritesOnly = false)
+        {
+            var result = new List<int>(_backpack.Length);
+            string q = string.IsNullOrWhiteSpace(searchQuery) ? string.Empty : searchQuery.Trim();
+            for (int i = 0; i < _backpack.Length; i++)
+            {
+                InventorySlot slot = _backpack[i];
+                if (slot.IsEmpty) continue;
+                if (categoryFilter.HasValue && slot.item.category != categoryFilter.Value) continue;
+                if (favoritesOnly && !IsItemFavorite(slot.item.itemId)) continue;
+                if (!string.IsNullOrEmpty(q))
+                {
+                    bool nameMatch = !string.IsNullOrEmpty(slot.item.displayName) &&
+                                     slot.item.displayName.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0;
+                    bool idMatch = !string.IsNullOrEmpty(slot.item.itemId) &&
+                                   slot.item.itemId.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0;
+                    if (!nameMatch && !idMatch) continue;
+                }
+                result.Add(i);
+            }
+            return result;
+        }
+
+        public bool TrySplitStack(int slotIndex, int splitAmount)
+        {
+            if (slotIndex < 0 || slotIndex >= _backpack.Length) return false;
+            InventorySlot src = _backpack[slotIndex];
+            if (src.IsEmpty || src.quantity < 2) return false;
+
+            int amount = Mathf.Clamp(splitAmount, 1, src.quantity - 1);
+            int emptyIdx = -1;
+            for (int i = 0; i < _backpack.Length; i++)
+            {
+                if (_backpack[i].IsEmpty) { emptyIdx = i; break; }
+            }
+            if (emptyIdx < 0) return false;
+
+            _backpack[slotIndex].quantity -= amount;
+            _backpack[emptyIdx] = new InventorySlot { item = src.item, quantity = amount };
+            SyncToSaveData();
+            EventBus.Publish(new InventoryChangedEvent());
+            return true;
+        }
+
+        public bool TryQuickTransferToStorage(int backpackIndex)
+        {
+            if (backpackIndex < 0 || backpackIndex >= _backpack.Length) return false;
+            InventorySlot src = _backpack[backpackIndex];
+            if (src.IsEmpty) return false;
+
+            int maxStack = Mathf.Max(1, src.item.maxStack);
+            int remaining = src.quantity;
+            remaining = StackIntoContainer(_storage, src.item, remaining, maxStack, UnlockedStorageSlots);
+            remaining = FillEmptySlots(_storage, src.item, remaining, maxStack, UnlockedStorageSlots);
+            if (remaining == src.quantity) return false;
+
+            if (remaining <= 0) _backpack[backpackIndex].Clear();
+            else _backpack[backpackIndex].quantity = remaining;
+
+            SyncToSaveData();
+            EventBus.Publish(new InventoryChangedEvent());
+            return true;
+        }
+
+        public int TransferAllMaterialsToStorage(bool skipHotbarAndLocked = true)
+        {
+            int startIdx = skipHotbarAndLocked ? HotbarSize : 0;
+            int movedStacks = 0;
+            for (int i = startIdx; i < _backpack.Length; i++)
+            {
+                InventorySlot src = _backpack[i];
+                if (src.IsEmpty || src.item.category != ItemCategory.Material) continue;
+                if (skipHotbarAndLocked && IsItemLocked(src.item.itemId)) continue;
+                if (TryQuickTransferToStorage(i)) movedStacks++;
+            }
+            return movedStacks;
+        }
+
+        public bool TryRecoverBasicStarterTools(out string statusMessage)
+        {
+            if (itemDatabase == null)
+            {
+                statusMessage = "Base de datos de objetos no disponible.";
+                return false;
+            }
+
+            string[] starterIds = { "wooden_pickaxe", "wooden_axe" };
+            int recovered = 0;
+            for (int i = 0; i < starterIds.Length; i++)
+            {
+                string id = starterIds[i];
+                ItemDataSO item = itemDatabase.GetItemById(id);
+                if (item == null) continue;
+                if (HasItemAnywhere(id)) continue;
+                if (CanFitItem(item, 1) && AddItem(item, 1) == 0)
+                {
+                    recovered++;
+                }
+            }
+
+            if (recovered > 0)
+            {
+                statusMessage = $"Herramientas básicas recuperadas ({recovered}).";
+                return true;
+            }
+
+            statusMessage = "Ya posees tus herramientas básicas o no hay espacio en la mochila.";
+            return false;
+        }
+
+        private bool HasItemAnywhere(string itemId)
+        {
+            if (string.IsNullOrEmpty(itemId)) return false;
+            for (int i = 0; i < _backpack.Length; i++)
+            {
+                if (!_backpack[i].IsEmpty && _backpack[i].item.itemId == itemId) return true;
+            }
+            for (int i = 0; i < _hotbar.Length; i++)
+            {
+                if (!_hotbar[i].IsEmpty && _hotbar[i].item.itemId == itemId) return true;
+            }
+            for (int i = 0; i < _storage.Length; i++)
+            {
+                if (!_storage[i].IsEmpty && _storage[i].item.itemId == itemId) return true;
+            }
+            if (EquipmentManager.Instance != null)
+            {
+                for (int s = 0; s < EquipmentManager.SlotCount; s++)
+                {
+                    ItemDataSO eq = EquipmentManager.Instance.GetEquipped((EquipmentSlot)s);
+                    if (eq != null && eq.itemId == itemId) return true;
+                }
+            }
+            return false;
         }
 
         public bool RemoveItem(ItemDataSO item, int quantity)
@@ -477,6 +767,115 @@ namespace PixelFrontier.Inventory
             SyncToSaveData();
             EventBus.Publish(new InventoryChangedEvent());
             return remaining == 0;
+        }
+
+        public bool CanFitItem(ItemDataSO item, int quantity)
+        {
+            if (item == null || quantity <= 0) return false;
+            _singleItemScratch.Clear();
+            _singleItemScratch.Add(new InventoryItemDelta(item, quantity));
+            return CanFitTransaction(null, _singleItemScratch);
+        }
+
+        public bool CanFitItems(IReadOnlyList<InventoryItemDelta> toAdd)
+        {
+            return CanFitTransaction(null, toAdd);
+        }
+
+        public bool CanFitTransaction(IReadOnlyList<InventoryItemDelta> toRemove, IReadOnlyList<InventoryItemDelta> toAdd)
+        {
+            Array.Copy(_backpack, _simBackpack, _backpack.Length);
+            Array.Copy(_hotbar, _simHotbar, _hotbar.Length);
+
+            if (toRemove != null)
+            {
+                for (int i = 0; i < toRemove.Count; i++)
+                {
+                    InventoryItemDelta delta = toRemove[i];
+                    if (delta.Item == null || delta.Quantity <= 0) continue;
+
+                    int rem = delta.Quantity;
+                    rem = RemoveFromContainer(_simBackpack, delta.Item, rem);
+                    rem = RemoveFromContainer(_simHotbar, delta.Item, rem);
+                    if (rem > 0)
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            if (toAdd != null)
+            {
+                for (int i = 0; i < toAdd.Count; i++)
+                {
+                    InventoryItemDelta delta = toAdd[i];
+                    if (delta.Item == null || delta.Quantity <= 0) continue;
+
+                    int maxStack = Mathf.Max(1, delta.Item.maxStack);
+                    int rem = delta.Quantity;
+                    rem = StackIntoContainer(_simBackpack, delta.Item, rem, maxStack, _simBackpack.Length);
+                    rem = StackIntoContainer(_simHotbar, delta.Item, rem, maxStack, _simHotbar.Length);
+                    rem = FillEmptySlots(_simBackpack, delta.Item, rem, maxStack, _simBackpack.Length);
+                    if (rem > 0)
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        public bool TryExecuteTransaction(
+            IReadOnlyList<InventoryItemDelta> toRemove,
+            IReadOnlyList<InventoryItemDelta> toAdd,
+            out string failureReason)
+        {
+            if (!CanFitTransaction(toRemove, toAdd))
+            {
+                failureReason = "Mochila llena: libera espacio antes de continuar.";
+                return false;
+            }
+
+            bool changed = false;
+            if (toRemove != null)
+            {
+                for (int i = 0; i < toRemove.Count; i++)
+                {
+                    InventoryItemDelta delta = toRemove[i];
+                    if (delta.Item == null || delta.Quantity <= 0) continue;
+
+                    int rem = delta.Quantity;
+                    rem = RemoveFromContainer(_backpack, delta.Item, rem);
+                    RemoveFromContainer(_hotbar, delta.Item, rem);
+                    changed = true;
+                }
+            }
+
+            if (toAdd != null)
+            {
+                for (int i = 0; i < toAdd.Count; i++)
+                {
+                    InventoryItemDelta delta = toAdd[i];
+                    if (delta.Item == null || delta.Quantity <= 0) continue;
+
+                    int maxStack = Mathf.Max(1, delta.Item.maxStack);
+                    int rem = delta.Quantity;
+                    rem = StackIntoContainer(_backpack, delta.Item, rem, maxStack, _backpack.Length);
+                    rem = StackIntoContainer(_hotbar, delta.Item, rem, maxStack, _hotbar.Length);
+                    FillEmptySlots(_backpack, delta.Item, rem, maxStack, _backpack.Length);
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                SyncToSaveData();
+                EventBus.Publish(new InventoryChangedEvent());
+            }
+
+            failureReason = string.Empty;
+            return true;
         }
 
         public bool RemoveFromSlot(InventoryContainerType type, int index, int quantity)
@@ -677,6 +1076,10 @@ namespace PixelFrontier.Inventory
                 return false;
             }
 
+            string itemId = arr[index].item.itemId;
+            if (IsItemLocked(itemId) || save?.lockedItemIds?.Contains(itemId) == true) return false;
+            if (save == null && arr[index].item.sellPrice > 0) return false;
+
             soldItem = arr[index].item;
             soldQuantity = arr[index].quantity;
             goldEarned = CalculateQuickSellPayout(soldItem, soldQuantity);
@@ -688,6 +1091,10 @@ namespace PixelFrontier.Inventory
             }
 
             SyncAndPersist(save);
+            if (save != null && goldEarned > 0)
+            {
+                EventBus.Publish(new EconomyChangedEvent(save.gold, save.survivalTokens, save.gems));
+            }
             EventBus.Publish(new InventoryChangedEvent());
             return true;
         }
@@ -770,7 +1177,7 @@ namespace PixelFrontier.Inventory
 
         public void SetActiveCombinationBook(string bookId)
         {
-            ActiveCombinationBookId = bookId ?? string.Empty;
+            ActiveCombinationBookId = PixelFrontier.Crafting.CombinationSystem.NormalizeBookId(bookId);
             EventBus.Publish(new ActiveBookChangedEvent(ActiveCombinationBookId));
         }
 
@@ -779,6 +1186,7 @@ namespace PixelFrontier.Inventory
             if (save == null) return;
 
             SaveContainerToList(_backpack, save.inventory);
+            save.inventory.AddRange(_legacyOverflow);
             SaveContainerToList(_hotbar, save.hotbar);
             SaveContainerToList(_storage, save.storageVault);
             save.unlockedStorageTabs = UnlockedStorageTabs;
@@ -795,6 +1203,7 @@ namespace PixelFrontier.Inventory
                 ? Mathf.Clamp(migratedTabs, InitialUnlockedStorageTabs, StorageTabCount)
                 : InitialUnlockedStorageTabs;
 
+            _legacyOverflow.Clear();
             LoadListToContainer(save.inventory, _backpack);
             LoadListToContainer(save.hotbar, _hotbar);
             LoadListToContainer(save.storageVault, _storage);
@@ -808,10 +1217,13 @@ namespace PixelFrontier.Inventory
                     InventorySlotSaveData extra = save.inventory[i];
                     if (string.IsNullOrEmpty(extra.itemId) || extra.quantity <= 0) continue;
                     ItemDataSO resolved = itemDatabase.GetItemById(extra.itemId);
-                    if (resolved == null) continue;
-                    int maxStack = Mathf.Max(1, resolved.maxStack);
-                    int rem = StackIntoContainer(_storage, resolved, extra.quantity, maxStack, limit);
-                    FillEmptySlots(_storage, resolved, rem, maxStack, limit);
+                    if (resolved != null)
+                    {
+                        int maxStack = Mathf.Max(1, resolved.maxStack);
+                        int rem = StackIntoContainer(_storage, resolved, extra.quantity, maxStack, limit);
+                        extra.quantity = FillEmptySlots(_storage, resolved, rem, maxStack, limit);
+                    }
+                    if (extra.quantity > 0) _legacyOverflow.Add(extra);
                 }
             }
 

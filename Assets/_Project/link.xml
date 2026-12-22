@@ -1,0 +1,33 @@
+<linker>
+    <!-- Pixel Frontier runtime assemblies -->
+    <assembly fullname="PixelFrontier.Core" preserve="all" />
+    <assembly fullname="PixelFrontier.Gameplay" preserve="all" />
+    <assembly fullname="PixelFrontier.Multiplayer" preserve="all" />
+    <assembly fullname="PixelFrontier.CloudSave.Ugs" preserve="all" />
+
+    <!-- Netcode for GameObjects & Unity Transport -->
+    <assembly fullname="Unity.Netcode.Runtime" preserve="all" />
+    <assembly fullname="Unity.Networking.Transport" preserve="all" />
+
+    <!-- Unity Gaming Services (UGS) runtime assemblies -->
+    <assembly fullname="Unity.Services.Core" preserve="all" />
+    <assembly fullname="Unity.Services.Core.Internal" preserve="all" ignoreIfMissing="1" />
+    <assembly fullname="Unity.Services.Core.Configuration" preserve="all" ignoreIfMissing="1" />
+    <assembly fullname="Unity.Services.Core.Device" preserve="all" ignoreIfMissing="1" />
+    <assembly fullname="Unity.Services.Core.Environments" preserve="all" ignoreIfMissing="1" />
+    <assembly fullname="Unity.Services.Core.Environments.Internal" preserve="all" ignoreIfMissing="1" />
+    <assembly fullname="Unity.Services.Core.Networking" preserve="all" ignoreIfMissing="1" />
+    <assembly fullname="Unity.Services.Core.Registration" preserve="all" ignoreIfMissing="1" />
+    <assembly fullname="Unity.Services.Core.Scheduler" preserve="all" ignoreIfMissing="1" />
+    <assembly fullname="Unity.Services.Core.Telemetry" preserve="all" ignoreIfMissing="1" />
+    <assembly fullname="Unity.Services.Core.Threading" preserve="all" ignoreIfMissing="1" />
+    <assembly fullname="Unity.Services.Authentication" preserve="all" />
+    <assembly fullname="Unity.Services.Authentication.PlayerAccounts" preserve="all" ignoreIfMissing="1" />
+    <assembly fullname="Unity.Services.CloudSave" preserve="all" />
+    <assembly fullname="Unity.Services.Friends" preserve="all" />
+    <assembly fullname="Unity.Services.Friends.Internal" preserve="all" ignoreIfMissing="1" />
+    <assembly fullname="Unity.Services.Lobbies" preserve="all" />
+    <assembly fullname="Unity.Services.QoS" preserve="all" ignoreIfMissing="1" />
+    <assembly fullname="Unity.Services.Relay" preserve="all" />
+    <assembly fullname="Unity.Services.Wire.Internal" preserve="all" ignoreIfMissing="1" />
+</linker>

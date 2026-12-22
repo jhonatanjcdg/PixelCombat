@@ -32,3 +32,12 @@ MonoBehaviour:
   zoneWidth: 34
   endBossSpawnChance: 0.9
   arenaWallTint: {r: 0.30588236, g: 0.2784314, b: 0.38039216, a: 1}
+  biomeIdentity: 1
+  enemySpawnTable: []
+  randomEventTable: []
+  safeStartHalfWidth: 10
+  restZoneInterval: 4
+  maxConsecutiveSameEnemy: 2
+  minEnemyGroupSpacing: 5
+  maxSimultaneousActiveEnemies: 16
+  lockTutorialSeed: 0

@@ -72,10 +72,10 @@ namespace PixelFrontier.Multiplayer
             CoopDifficultyScaler.SetActivePlayerCount(current);
         }
 
-        private bool HandleClientRequestEnemyDamage(int entityKey, int attackerAtk, float skillMultiplier, float hitDirection, float knockbackForce)
+        private bool HandleClientRequestEnemyDamage(int entityKey, int attackerAtk, float skillMultiplier, float hitDirection, float knockbackForce, int elementType)
         {
             if (!IsSpawned || IsServer) return false;
-            RequestEnemyDamageServerRpc(entityKey, attackerAtk, skillMultiplier, hitDirection, knockbackForce);
+            RequestEnemyDamageServerRpc(entityKey, attackerAtk, skillMultiplier, hitDirection, knockbackForce, elementType);
             return true;
         }
 
@@ -86,9 +86,42 @@ namespace PixelFrontier.Multiplayer
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
-        public void RequestEnemyDamageServerRpc(int entityKey, int attackerAtk, float skillMultiplier, float hitDirection, float knockbackForce)
+        public void RequestEnemyDamageServerRpc(
+            int entityKey,
+            int attackerAtk,
+            float skillMultiplier,
+            float hitDirection,
+            float knockbackForce,
+            int elementType,
+            RpcParams rpcParams = default)
         {
-            CoopCombatRegistry.ApplyHostAuthoritativeDamage(entityKey, attackerAtk, skillMultiplier, hitDirection, knockbackForce);
+            ulong senderId = rpcParams.Receive.SenderClientId;
+            Vector3 attackerPos = transform.position;
+            if (NetworkManager.Singleton != null &&
+                NetworkManager.Singleton.ConnectedClients.TryGetValue(senderId, out NetworkClient client) &&
+                client.PlayerObject != null)
+            {
+                attackerPos = client.PlayerObject.transform.position;
+            }
+
+            bool isRangedOrSkill = skillMultiplier > 1.36f;
+            if (!CoopCombatRegistry.ValidateHostAttackRequest(
+                senderId,
+                entityKey,
+                attackerPos,
+                attackerAtk,
+                skillMultiplier,
+                isRangedOrSkill,
+                Time.unscaledTime,
+                out int clampedAtk,
+                out float clampedMult,
+                out _))
+            {
+                return;
+            }
+
+            ElementType elem = CoopCombatRegistry.SanitizeElementType(elementType);
+            CoopCombatRegistry.ApplyHostAuthoritativeDamage(entityKey, clampedAtk, clampedMult, hitDirection, knockbackForce, elem);
         }
 
         [Rpc(SendTo.NotServer)]

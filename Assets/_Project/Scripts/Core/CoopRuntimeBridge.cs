@@ -102,7 +102,7 @@ namespace PixelFrontier.Core
         public static string OpenPortalDisplayName { get; private set; } = string.Empty;
 
         // Legacy entity-key bridge (kept for fallback) + Direct NetworkObject enemy spawn bridge
-        public static Func<int, int, float, float, float, bool> OnClientRequestEnemyDamage;
+        public static Func<int, int, float, float, float, int, bool> OnClientRequestEnemyDamage;
         public static Action<int, int, int, int, bool, bool> OnHostBroadcastEnemyDamage;
 
         /// <summary>
@@ -136,6 +136,16 @@ namespace PixelFrontier.Core
         // Synchronized Traps, Loot Chests & Resource Nodes
         public static Func<string, Vector3, bool> OnCoopRequestPlaceTrap;
         public static Action<string, Vector3> OnApplyNetworkTrapPlaced;
+
+        // Phase 7: Survival Structure Lifecycle & Night Events / Rewards Sync
+        public static Func<int, int, int, Vector3, int, int, bool> OnCoopRequestStructureAction;
+        public static Action<int, int, int, Vector3, int, int> OnApplyNetworkStructureAction;
+        public static Action<int, int> OnHostPublishSurvivalEvent;
+        public static Action<int, int> OnApplyNetworkSurvivalEvent;
+        public static Action<int, int, int> OnHostPublishSurvivalNightReward;
+        public static Action<int, int, int> OnApplyNetworkSurvivalNightReward;
+        public static Action<float> OnHostPublishEndZonePortal;
+        public static Action<float> OnApplyNetworkEndZonePortal;
 
         public static Func<int, bool> OnCoopRequestOpenChest;
         public static Action<int> OnApplyNetworkChestOpened;
@@ -185,6 +195,14 @@ namespace PixelFrontier.Core
             OnHostPublishDayNightState = null;
             OnCoopRequestPlaceTrap = null;
             OnApplyNetworkTrapPlaced = null;
+            OnCoopRequestStructureAction = null;
+            OnApplyNetworkStructureAction = null;
+            OnHostPublishSurvivalEvent = null;
+            OnApplyNetworkSurvivalEvent = null;
+            OnHostPublishSurvivalNightReward = null;
+            OnApplyNetworkSurvivalNightReward = null;
+            OnHostPublishEndZonePortal = null;
+            OnApplyNetworkEndZonePortal = null;
             OnCoopRequestOpenChest = null;
             OnApplyNetworkChestOpened = null;
             OnCoopRequestDamageResourceNode = null;

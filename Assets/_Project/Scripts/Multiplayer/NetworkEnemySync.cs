@@ -5,7 +5,7 @@ using UnityEngine;
 namespace PixelFrontier.Multiplayer
 {
     /// <summary>
-    /// Lightweight NGO synchronization component attached to all 12 Enemy prefabs and 2 Boss prefabs.
+    /// Synchronizes enemies and bosses, including the active pose for client-side animation.
     /// - On Solo (not spawned via NGO): completely inert (zero overhead).
     /// - On Host (IsServer): pushes position (~20Hz), flipX, scaled HP/MaxHP, and broadcasts hit/kill RPCs.
     /// - On Clients (!IsServer): disables local AI/physics, interpolates transform from Host, updates HP bar/BossBar,
@@ -28,6 +28,9 @@ namespace PixelFrontier.Multiplayer
         private readonly NetworkVariable<bool> _netIsAlive = new(
             true, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
+        // Only pose transitions cross the network. Playback stays local.
+        private readonly NetworkVariable<EnemyPose> _netPose = new(EnemyPose.Idle);
+        private EnemyVisualAnimator _animator;
         private EnemyAI _enemy;
         private BossAI _boss;
         private float _sendTimer;
@@ -36,6 +39,7 @@ namespace PixelFrontier.Multiplayer
 
         private void Awake()
         {
+            _animator = GetComponent<EnemyVisualAnimator>();
             _enemy = GetComponent<EnemyAI>();
             _boss = GetComponent<BossAI>();
         }
@@ -107,6 +111,7 @@ namespace PixelFrontier.Multiplayer
                 if (_boss.OnHostAuthoritativeHitApplied == HandleHostHitApplied) _boss.OnHostAuthoritativeHitApplied = null;
             }
 
+            _animator?.SetRemotePose(null);
             base.OnNetworkDespawn();
         }
 
@@ -137,6 +142,9 @@ namespace PixelFrontier.Multiplayer
                     _netPos.Value = pos;
                 }
 
+                if (_animator != null && _netPose.Value != _animator.CurrentPose)
+                    _netPose.Value = _animator.CurrentPose;
+
                 bool flip = ReadLocalFlipX();
                 if (_netFlipX.Value != flip) _netFlipX.Value = flip;
 
@@ -151,6 +159,7 @@ namespace PixelFrontier.Multiplayer
             }
             else
             {
+                _animator?.SetRemotePose(_netPose.Value);
                 Vector3 target = new(_netPos.Value.x, _netPos.Value.y, transform.position.z);
                 if ((transform.position - target).sqrMagnitude > 36f)
                 {
@@ -182,25 +191,92 @@ namespace PixelFrontier.Multiplayer
             }
         }
 
-        private bool HandleClientRequestDamage(int attackerAtk, float skillMultiplier, float hitDirection, float knockbackForce)
+        private bool HandleClientRequestDamage(int attackerAtk, float skillMultiplier, float hitDirection, float knockbackForce, int elementType)
         {
             if (!IsSpawned || IsServer) return false;
-            RequestDamageServerRpc(attackerAtk, skillMultiplier, hitDirection, knockbackForce);
+            RequestDamageServerRpc(attackerAtk, skillMultiplier, hitDirection, knockbackForce, elementType);
             return true;
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
-        private void RequestDamageServerRpc(int attackerAtk, float skillMultiplier, float hitDirection, float knockbackForce)
+        private void RequestDamageServerRpc(
+            int attackerAtk,
+            float skillMultiplier,
+            float hitDirection,
+            float knockbackForce,
+            int elementType,
+            RpcParams rpcParams = default)
         {
-            var info = new DamageInfo(attackerAtk, skillMultiplier, hitDirection, knockbackForce, null);
+            ulong senderId = rpcParams.Receive.SenderClientId;
+            Vector3 attackerPos = transform.position;
+            if (NetworkManager.Singleton != null &&
+                NetworkManager.Singleton.ConnectedClients.TryGetValue(senderId, out NetworkClient client) &&
+                client.PlayerObject != null)
+            {
+                attackerPos = client.PlayerObject.transform.position;
+            }
+
+            TryApplyValidatedServerDamage(
+                senderId,
+                attackerPos,
+                attackerAtk,
+                skillMultiplier,
+                hitDirection,
+                knockbackForce,
+                elementType,
+                Time.unscaledTime,
+                out _);
+        }
+
+        public bool TryApplyValidatedServerDamage(
+            ulong senderId,
+            Vector3 attackerPos,
+            int attackerAtk,
+            float skillMultiplier,
+            float hitDirection,
+            float knockbackForce,
+            int elementType,
+            float currentTime,
+            out string rejectReason)
+        {
+            if (_enemy == null) _enemy = GetComponent<EnemyAI>();
+            if (_boss == null) _boss = GetComponent<BossAI>();
+
+            int entityKey = _enemy != null ? _enemy.CoopEntityKey : (_boss != null ? _boss.CoopEntityKey : 0);
+            bool isRangedOrSkill = !float.IsNaN(skillMultiplier) && !float.IsInfinity(skillMultiplier) && skillMultiplier > 1.36f;
+
+            if (!CoopCombatRegistry.ValidateHostAttackRequest(
+                senderId,
+                entityKey,
+                attackerPos,
+                attackerAtk,
+                skillMultiplier,
+                isRangedOrSkill,
+                currentTime,
+                out int clampedAtk,
+                out float clampedMult,
+                out rejectReason))
+            {
+                return false;
+            }
+
+            float safeKb = float.IsNaN(knockbackForce) || float.IsInfinity(knockbackForce) ? 0f : Mathf.Clamp(knockbackForce, 0f, 20f);
+            ElementType elem = CoopCombatRegistry.SanitizeElementType(elementType);
+            var info = new DamageInfo(clampedAtk, clampedMult, hitDirection, safeKb, null, element: elem);
+
             if (_enemy != null && _enemy.IsAlive)
             {
                 _enemy.TakeDamage(in info);
+                return true;
             }
-            else if (_boss != null && _boss.IsAlive)
+            if (_boss != null && _boss.IsAlive)
             {
                 _boss.TakeDamage(in info);
+                return true;
             }
+
+            rejectReason = "TargetNotFoundOrDead";
+            return false;
         }
 
         [Rpc(SendTo.NotServer)]

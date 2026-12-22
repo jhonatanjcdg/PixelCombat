@@ -10,7 +10,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 165494161950304968, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
       propertyPath: maxHP
-      value: 82
+      value: 64
       objectReference: {fileID: 0}
     - target: {fileID: 165494161950304968, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
       propertyPath: nodeName
@@ -22,7 +22,7 @@ PrefabInstance:
       objectReference: {fileID: 2153250718188161864, guid: 2d62949a1b89d4a4fb75f83b57b806e7, type: 3}
     - target: {fileID: 165494161950304968, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
       propertyPath: requiredToolTier
-      value: 4
+      value: 3
       objectReference: {fileID: 0}
     - target: {fileID: 165494161950304968, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
       propertyPath: whiteFlashMaterial

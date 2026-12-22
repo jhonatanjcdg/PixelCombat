@@ -819,17 +819,49 @@ MonoBehaviour:
   remotePetRoot: {fileID: 6451878270728392146}
   remotePetRenderer: {fileID: 7254038903366384104}
   petDatabase: {fileID: 11400000, guid: 6ff216f0444102442888946c1af70c30, type: 2}
-  vanguardIdle: {fileID: 21300000, guid: a0c38db9fe22d2d478bc3ae4dc5576a0, type: 3}
-  vanguardWalkA: {fileID: 21300000, guid: 5bf95306a85718e47adc4778137db219, type: 3}
-  vanguardWalkB: {fileID: 21300000, guid: 7caa3018a87dd8a43897d0001c1eaf14, type: 3}
-  vanguardAttack: {fileID: 21300000, guid: 267a256d8cec6884ebb56d6af6cdf96d, type: 3}
-  mysticIdle: {fileID: 21300000, guid: fc1b0b2ef0bc1574cbc89bc39fcceaa6, type: 3}
-  mysticWalkA: {fileID: 21300000, guid: 4f383abed53b4ad4090363937b55c49f, type: 3}
-  mysticWalkB: {fileID: 21300000, guid: 9e926a11c1efacc4099ec3b9b9d37141, type: 3}
-  mysticAttack: {fileID: 21300000, guid: e1cc838862bc6e3468fd446efdc24774, type: 3}
+  vanguard:
+    idle:
+    - {fileID: 21300000, guid: a0c38db9fe22d2d478bc3ae4dc5576a0, type: 3}
+    - {fileID: 21300000, guid: 4fc1ecbcd46ea174583e677a85f88e71, type: 3}
+    - {fileID: 21300000, guid: bba813b00b3cb1748a537fb12fd834e1, type: 3}
+    - {fileID: 21300000, guid: 3e56162047a94ca1ae3ff28a0a5870ba, type: 3}
+    walk:
+    - {fileID: 21300000, guid: 5bf95306a85718e47adc4778137db219, type: 3}
+    - {fileID: 21300000, guid: 7caa3018a87dd8a43897d0001c1eaf14, type: 3}
+    - {fileID: 21300000, guid: 5483849040d5b054a8dc6d00f20b5d7d, type: 3}
+    - {fileID: 21300000, guid: e5e4fd4c69bad2446a902442f3f3de01, type: 3}
+    - {fileID: 21300000, guid: 44d71fe80cef3734989404b97d06b900, type: 3}
+    - {fileID: 21300000, guid: f071bb1dcb8fa4d4699f1269c5fdf6cb, type: 3}
+    jump: {fileID: 21300000, guid: e73e04a0bddd854479474817629de8a2, type: 3}
+    fall: {fileID: 21300000, guid: 2bc184fd8fd182f4ba89debfd16b0ba1, type: 3}
+    attack:
+    - {fileID: 21300000, guid: 767b9785b8524cf7b9b4f20a11f652b6, type: 3}
+    - {fileID: 21300000, guid: 267a256d8cec6884ebb56d6af6cdf96d, type: 3}
+    - {fileID: 21300000, guid: c68b62da0ce44b7fb6f3bf9720010af4, type: 3}
+    dash: {fileID: 21300000, guid: fd20b20bfaff4c75992c07dc92358685, type: 3}
+  mystic:
+    idle:
+    - {fileID: 21300000, guid: fc1b0b2ef0bc1574cbc89bc39fcceaa6, type: 3}
+    - {fileID: 21300000, guid: 3d9b5b9c190d91741851e78c7fbbc8e8, type: 3}
+    - {fileID: 21300000, guid: acd30aa13da4e4a4aac4324f69762af4, type: 3}
+    - {fileID: 21300000, guid: 9bbc6067d62542aa81570731f6669c6b, type: 3}
+    walk:
+    - {fileID: 21300000, guid: 4f383abed53b4ad4090363937b55c49f, type: 3}
+    - {fileID: 21300000, guid: 9e926a11c1efacc4099ec3b9b9d37141, type: 3}
+    - {fileID: 21300000, guid: 3c5eb607ffdb7464784b3a5631943488, type: 3}
+    - {fileID: 21300000, guid: 9b31cdb28e77c7e43bf746c1e3eb684a, type: 3}
+    - {fileID: 21300000, guid: d250db001afbe904496c96d3124575e5, type: 3}
+    - {fileID: 21300000, guid: 2269a1f3e4ca487468f19f30c720669a, type: 3}
+    jump: {fileID: 21300000, guid: 2cb4b5e699c1078418c4c539f54611d2, type: 3}
+    fall: {fileID: 21300000, guid: 1ccae624f973de94f956cd4d096f8244, type: 3}
+    attack:
+    - {fileID: 21300000, guid: b833207afba246af8a95209aab52807f, type: 3}
+    - {fileID: 21300000, guid: e1cc838862bc6e3468fd446efdc24774, type: 3}
+    - {fileID: 21300000, guid: 6658eff86b8f479f892dbbf13db084f6, type: 3}
+    dash: {fileID: 21300000, guid: e2e5109a172c41778998cf503ca5a598, type: 3}
   sendIntervalSeconds: 0.05
   remoteLerpSpeed: 16
-  walkFrameRate: 7.5
+  walkFrameRate: 11
 --- !u!61 &6319110015678009817
 BoxCollider2D:
   m_ObjectHideFlags: 0

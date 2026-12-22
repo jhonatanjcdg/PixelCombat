@@ -14,11 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Crafting.CombinationRecipeSO
   recipeId: staff_fire
   ingredients:
-  - {fileID: 11400000, guid: 1506a4acf86bfbd4f9fece2a60c51d3a, type: 2}
-  - {fileID: 11400000, guid: e3b5fffdecd9df943984e7c6e183a1b9, type: 2}
-  - {fileID: 11400000, guid: 3d71230cb21f7d1428657a709dd01554, type: 2}
+  - {fileID: 11400000, guid: bb568f1d656a479780b0185eb6a6a4aa, type: 2}
+  - {fileID: 11400000, guid: bb568f1d656a479780b0185eb6a6a4aa, type: 2}
+  - {fileID: 11400000, guid: bb568f1d656a479780b0185eb6a6a4aa, type: 2}
   isOrderSensitive: 0
   resultItem: {fileID: 11400000, guid: 2cd5e8c3b28348e42ac11140fe160b07, type: 2}
   resultQuantity: 1
-  baseSuccessRate: 65
-  requiredBookId: combo_book_1
+  baseSuccessRate: 100
+  requiredBookId: book_1

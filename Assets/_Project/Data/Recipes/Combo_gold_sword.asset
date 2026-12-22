@@ -14,11 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Crafting.CombinationRecipeSO
   recipeId: gold_sword
   ingredients:
-  - {fileID: 11400000, guid: 57d7550f5ab443344bb096ca1ac47fe6, type: 2}
-  - {fileID: 11400000, guid: 3d71230cb21f7d1428657a709dd01554, type: 2}
-  - {fileID: 11400000, guid: 9a1568b6fa2adc44ba4dbdcbcc9812c5, type: 2}
+  - {fileID: 11400000, guid: e8cb0726ccc1484a9a0b2b7aba656eee, type: 2}
+  - {fileID: 11400000, guid: 9c9e1b4a4db3454999607861957a77fa, type: 2}
+  - {fileID: 11400000, guid: 9c9e1b4a4db3454999607861957a77fa, type: 2}
   isOrderSensitive: 0
   resultItem: {fileID: 11400000, guid: adc5914905ef2624c9a1794d925741a9, type: 2}
   resultQuantity: 1
-  baseSuccessRate: 74
+  baseSuccessRate: 100
   requiredBookId: 

@@ -3,7 +3,7 @@ using UnityEngine;
 namespace PixelFrontier.Core
 {
     /// <summary>
-    /// Persistent root coordinator that initializes core services, applies Android 60 FPS settings,
+    /// Persistent root coordinator that initializes core services, applies the saved graphics settings,
     /// manages <see cref="GameState"/>, and triggers autosaves on pause/quit.
     /// </summary>
     public class GameManager : MonoBehaviour
@@ -11,7 +11,6 @@ namespace PixelFrontier.Core
         public static GameManager Instance { get; private set; }
 
         [Header("Runtime Settings")]
-        [SerializeField] private int targetFrameRate = 60;
         [SerializeField] private string activeSaveSlot = SaveSystem.DefaultSlotName;
 
         public GameState CurrentState { get; private set; } = GameState.Boot;
@@ -30,6 +29,7 @@ namespace PixelFrontier.Core
         {
             if (Instance != null && Instance != this)
             {
+                enabled = false;
                 Destroy(gameObject);
                 return;
             }
@@ -83,7 +83,9 @@ namespace PixelFrontier.Core
             CurrentSaveData.lastSceneName = "02_TownHub";
             HasCommittedProgress = true;
             SetState(GameState.TownHub);
-            return SaveGame();
+            SaveOperationResult res = SaveGame();
+            EventBus.Publish(new SaveLoadedEvent(res.Success, false, true, activeSaveSlot, "New game started."));
+            return res;
         }
 
         public SaveOperationResult CreateCharacterInSlot(int slotIndex, string heroName, string archetype)
@@ -104,7 +106,9 @@ namespace PixelFrontier.Core
             CurrentSaveData.lastSceneName = "02_TownHub";
             HasCommittedProgress = true;
             SetState(GameState.TownHub);
-            return SaveGame();
+            SaveOperationResult res = SaveGame();
+            EventBus.Publish(new SaveLoadedEvent(res.Success, false, true, activeSaveSlot, "New game started."));
+            return res;
         }
 
         public bool SelectCharacterSlot(int slotIndex)
@@ -122,8 +126,8 @@ namespace PixelFrontier.Core
             if (CurrentSaveData == null) return false;
             CurrentSaveData.EnsureCharacterSlotsInitialized(HasCommittedProgress);
             if (!CurrentSaveData.DeleteCharacterSlot(slotIndex)) return false;
-            SaveGame();
-            return true;
+            HasCommittedProgress = CurrentSaveData.HasAnyCreatedCharacter();
+            return SaveGame().Success;
         }
 
         public static string NormalizeArchetype(string archetype)
@@ -135,7 +139,7 @@ namespace PixelFrontier.Core
                 : "Vanguard";
         }
 
-        public SaveOperationResult SaveGame()
+        public SaveOperationResult SaveGame(bool updateTimestamp = true)
         {
             if (SaveSystem == null)
             {
@@ -154,8 +158,8 @@ namespace PixelFrontier.Core
                 CurrentSaveData.SyncRootToActiveCharacterSlot();
             }
 
-            HasCommittedProgress = true;
-            SaveOperationResult result = SaveSystem.Save(CurrentSaveData, activeSaveSlot);
+            HasCommittedProgress = CurrentSaveData.HasAnyCreatedCharacter();
+            SaveOperationResult result = SaveSystem.Save(CurrentSaveData, activeSaveSlot, updateTimestamp);
             EventBus.Publish(new SaveCompletedEvent(
                 result.Success,
                 activeSaveSlot,
@@ -182,8 +186,10 @@ namespace PixelFrontier.Core
             {
                 CurrentSaveData = result.Data;
                 CurrentSaveData.smelterUnlocked = true;
-                HasCommittedProgress = !result.CreatedNew;
-                CurrentSaveData.EnsureCharacterSlotsInitialized(HasCommittedProgress);
+                // An existing save with explicitly empty slots can still hold shared town progress.
+                bool legacy = CurrentSaveData.characterSlots == null || CurrentSaveData.characterSlots.Count == 0;
+                CurrentSaveData.EnsureCharacterSlotsInitialized(markLegacySlot0Created: !result.CreatedNew && legacy);
+                HasCommittedProgress = CurrentSaveData.HasAnyCreatedCharacter();
                 if (CurrentSaveData.GetCharacterSlot(CurrentSaveData.activeCharacterSlot)?.isCreated == true)
                 {
                     CurrentSaveData.SyncActiveCharacterSlotToRoot();
@@ -210,7 +216,7 @@ namespace PixelFrontier.Core
             return result;
         }
 
-        public SaveOperationResult ApplyExternalSaveData(PlayerSaveData data)
+        public SaveOperationResult ApplyExternalSaveData(PlayerSaveData data, bool updateTimestamp = true)
         {
             if (data == null)
             {
@@ -218,8 +224,8 @@ namespace PixelFrontier.Core
             }
 
             CurrentSaveData = data;
-            HasCommittedProgress = true;
-            return SaveGame();
+            HasCommittedProgress = data.HasAnyCreatedCharacter();
+            return SaveGame(updateTimestamp);
         }
 
         private void OnApplicationPause(bool pauseStatus)
@@ -240,8 +246,7 @@ namespace PixelFrontier.Core
 
         private void ApplyPlatformPerformanceSettings()
         {
-            QualitySettings.vSyncCount = 0;
-            Application.targetFrameRate = targetFrameRate;
+            GraphicsQualitySettings.ApplyToRuntime();
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
         }
 

@@ -1,0 +1,29 @@
+{
+    "name": "PixelFrontier.Tests.PlayMode",
+    "rootNamespace": "PixelFrontier.Tests.PlayMode",
+    "references": [
+        "PixelFrontier.Core",
+        "PixelFrontier.Gameplay",
+        "PixelFrontier.CloudSave.Ugs",
+        "PixelFrontier.Multiplayer",
+        "Unity.TextMeshPro",
+        "UnityEngine.UI",
+        "Unity.InputSystem",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.RenderPipelines.Universal.2D.Runtime"
+    ],
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

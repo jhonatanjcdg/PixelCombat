@@ -36,6 +36,11 @@ namespace PixelFrontier.Combat
 
         private BiomeAmbienceKind _activeAmbience = BiomeAmbienceKind.None;
         private float _ambienceTimer;
+        private int _maxParticleBudget = 48;
+        private bool _ambientEnabled = true;
+
+        public int MaxParticleBudget => _maxParticleBudget;
+        public bool AmbientEnabled => _ambientEnabled;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
@@ -56,16 +61,31 @@ namespace PixelFrontier.Combat
             {
                 DontDestroyOnLoad(gameObject);
             }
+            GraphicsQualitySettings.OnQualityChanged += HandleQualityChanged;
+            HandleQualityChanged();
+        }
+
+        private void OnDestroy()
+        {
+            GraphicsQualitySettings.OnQualityChanged -= HandleQualityChanged;
+            if (Instance == this) Instance = null;
+        }
+
+        private void HandleQualityChanged()
+        {
+            var eff = GraphicsQualitySettings.GetEffectivePreset();
+            ApplyQualityBudget(GraphicsQualitySettings.GetParticleBudget(eff), GraphicsQualitySettings.AmbientEffectsEnabled);
+        }
+
+        public void ApplyQualityBudget(int maxParticles, bool ambientEnabled)
+        {
+            _maxParticleBudget = Mathf.Clamp(maxParticles, 8, 128);
+            _ambientEnabled = ambientEnabled;
         }
 
         private void Start()
         {
             EnsureTemplatesAndPrewarm();
-        }
-
-        private void OnDestroy()
-        {
-            if (Instance == this) Instance = null;
         }
 
         public void SetBiomeAmbience(BiomeAmbienceKind kind)
@@ -76,7 +96,7 @@ namespace PixelFrontier.Combat
 
         private void Update()
         {
-            if (_activeAmbience == BiomeAmbienceKind.None || !Application.isPlaying) return;
+            if (!_ambientEnabled || _activeAmbience == BiomeAmbienceKind.None || !Application.isPlaying) return;
 
             _ambienceTimer -= Time.deltaTime;
             if (_ambienceTimer > 0f) return;
@@ -349,6 +369,53 @@ namespace PixelFrontier.Combat
             }
 
             p.Configure(vel, tint, Random.Range(-45f, 45f), life, grav, scale, ResolvePixelSprite());
+        }
+
+        public void SpawnWalkDust(Vector3 pos, float moveDir)
+        {
+            SpawnBurst(pos + new Vector3(-Mathf.Sign(moveDir) * 0.2f, 0.08f, 0f),
+                new Color(0.84f, 0.78f, 0.66f, 0.65f),
+                new Color(0.95f, 0.90f, 0.80f, 0.45f),
+                2, 1.2f, 1.5f, 0.22f, 0.28f);
+        }
+
+        public void SpawnLandingDust(Vector3 pos)
+        {
+            SpawnBurst(pos + new Vector3(0f, 0.08f, 0f),
+                new Color(0.88f, 0.82f, 0.70f, 0.78f),
+                new Color(0.98f, 0.94f, 0.84f, 0.60f),
+                6, 2.6f, 2.0f, 0.26f, 0.34f);
+        }
+
+        public void SpawnMaterialFragments(Vector3 pos, bool isWood)
+        {
+            Color c1 = isWood ? new Color(0.72f, 0.46f, 0.22f, 1f) : new Color(0.68f, 0.72f, 0.78f, 1f);
+            Color c2 = isWood ? new Color(0.48f, 0.28f, 0.12f, 1f) : new Color(0.90f, 0.92f, 0.96f, 1f);
+            SpawnBurst(pos, c1, c2, 8, 4.2f, 10f, 0.34f, 0.44f);
+        }
+
+        public void SpawnMagicExplosion(Vector3 pos, Color magicColor)
+        {
+            SpawnRing(pos, magicColor, 0.42f, 0.35f, 3.2f, 0.85f);
+            SpawnBurst(pos, magicColor, Color.white, 14, 5.4f, 2.5f, 0.36f, 0.52f);
+        }
+
+        public void SpawnRareLootBeam(Vector3 pos, Color rarityColor)
+        {
+            SpawnRing(pos, rarityColor, 0.65f, 0.30f, 2.0f, 0.45f);
+            SpawnBurst(pos, rarityColor, Color.white, 6, 2.0f, -1.5f, 0.55f, 0.40f);
+        }
+
+        public void SpawnChestOpenBurst(Vector3 pos)
+        {
+            SpawnRing(pos + new Vector3(0f, 0.4f, 0f), new Color(1f, 0.84f, 0.28f, 0.95f), 0.50f, 0.4f, 2.6f, 0.7f);
+            SpawnBurst(pos + new Vector3(0f, 0.45f, 0f), new Color(1f, 0.88f, 0.32f, 1f), Color.white, 12, 4.5f, 4f, 0.45f, 0.50f);
+        }
+
+        public void SpawnBossDefeatCelebration(Vector3 pos, Color bossColor)
+        {
+            SpawnRing(pos + new Vector3(0f, 0.8f, 0f), bossColor, 0.75f, 0.6f, 5.5f, 0.75f);
+            SpawnBurst(pos + new Vector3(0f, 0.8f, 0f), bossColor, new Color(1f, 0.92f, 0.38f, 1f), 24, 6.8f, 6f, 0.65f, 0.64f);
         }
     }
 }

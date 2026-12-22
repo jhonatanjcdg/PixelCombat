@@ -14,11 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Crafting.CombinationRecipeSO
   recipeId: gold_pickaxe
   ingredients:
-  - {fileID: 11400000, guid: c826432bd7f31254a9a9cf5ab8f4b92b, type: 2}
-  - {fileID: 11400000, guid: 3d71230cb21f7d1428657a709dd01554, type: 2}
-  - {fileID: 11400000, guid: 9a1568b6fa2adc44ba4dbdcbcc9812c5, type: 2}
+  - {fileID: 11400000, guid: e8cb0726ccc1484a9a0b2b7aba656eee, type: 2}
+  - {fileID: 11400000, guid: e8cb0726ccc1484a9a0b2b7aba656eee, type: 2}
+  - {fileID: 11400000, guid: e8cb0726ccc1484a9a0b2b7aba656eee, type: 2}
   isOrderSensitive: 0
   resultItem: {fileID: 11400000, guid: 06303cf19a4c81c4c9c51a023812e26b, type: 2}
   resultQuantity: 1
-  baseSuccessRate: 80
+  baseSuccessRate: 100
   requiredBookId: 

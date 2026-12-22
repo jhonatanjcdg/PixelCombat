@@ -111,5 +111,9 @@ MonoBehaviour:
   spriteRenderer: {fileID: 3884397432926056504}
   enemyLayer:
     serializedVersion: 2
-    m_Bits: 512
-  followOffset: {x: -1.35, y: 0.95}
+    m_Bits: 1024
+  flyingFollowOffset: {x: -1.25, y: 1.18}
+  groundFollowDistanceX: 1.25
+  groundGravity: 26
+  groundJumpVelocity: 11.2
+  defaultFloorY: 0

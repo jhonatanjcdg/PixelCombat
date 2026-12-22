@@ -3,7 +3,10 @@
     "rootNamespace": "PixelFrontier.Editor",
     "references": [
         "PixelFrontier.Core",
-        "PixelFrontier.Gameplay"
+        "PixelFrontier.Gameplay",
+        "Unity.TextMeshPro",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.RenderPipelines.Universal.2D.Runtime"
     ],
     "includePlatforms": [
         "Editor"

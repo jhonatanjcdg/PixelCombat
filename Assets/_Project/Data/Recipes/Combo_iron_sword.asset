@@ -14,11 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Crafting.CombinationRecipeSO
   recipeId: iron_sword
   ingredients:
-  - {fileID: 11400000, guid: 837bac63da8fca74db3b371f7607e604, type: 2}
-  - {fileID: 11400000, guid: 9a1568b6fa2adc44ba4dbdcbcc9812c5, type: 2}
-  - {fileID: 11400000, guid: 1506a4acf86bfbd4f9fece2a60c51d3a, type: 2}
+  - {fileID: 11400000, guid: bd3841e166cd4b9490ac7ca10d96f09c, type: 2}
+  - {fileID: 11400000, guid: 89e5c7a4b18a4888b376aa4a47541611, type: 2}
+  - {fileID: 11400000, guid: 89e5c7a4b18a4888b376aa4a47541611, type: 2}
   isOrderSensitive: 0
   resultItem: {fileID: 11400000, guid: cd5794fdbe8602f42a00fe6ccffd1549, type: 2}
   resultQuantity: 1
-  baseSuccessRate: 82
+  baseSuccessRate: 100
   requiredBookId: 

@@ -40,6 +40,7 @@ namespace PixelFrontier.Core
         {
             if (Instance != null && Instance != this)
             {
+                enabled = false;
                 Destroy(gameObject);
                 return;
             }
@@ -77,10 +78,18 @@ namespace PixelFrontier.Core
                     _activeInstances.RemoveAt(i);
                     continue;
                 }
+                bool wasActive = !go.TryGetComponent(out PooledInstance pooled) || !pooled.IsInPool;
                 Despawn(go);
-                count++;
+                if (wasActive)
+                {
+                    count++;
+                }
             }
             _activeInstances.Clear();
+            foreach (PoolEntry entry in _pools.Values)
+            {
+                entry.ActiveCount = 0;
+            }
             return count;
         }
 
@@ -227,6 +236,22 @@ namespace PixelFrontier.Core
                 return;
             }
 
+            for (int i = _activeInstances.Count - 1; i >= 0; i--)
+            {
+                GameObject active = _activeInstances[i];
+                if (active == null)
+                {
+                    _activeInstances.RemoveAt(i);
+                    continue;
+                }
+                if (active.TryGetComponent(out PooledInstance pooled) && pooled.PrefabId == prefabId)
+                {
+                    _activeInstances.RemoveAt(i);
+                    DestroyObjectSafely(active);
+                }
+            }
+            entry.ActiveCount = 0;
+
             while (entry.Available.Count > 0)
             {
                 GameObject instance = entry.Available.Pop();
@@ -243,9 +268,16 @@ namespace PixelFrontier.Core
 
         public void ClearAllPools()
         {
+            for (int i = _activeInstances.Count - 1; i >= 0; i--)
+            {
+                DestroyObjectSafely(_activeInstances[i]);
+            }
+            _activeInstances.Clear();
+
             foreach (KeyValuePair<EntityId, PoolEntry> kvp in _pools)
             {
                 PoolEntry entry = kvp.Value;
+                entry.ActiveCount = 0;
                 while (entry.Available.Count > 0)
                 {
                     DestroyObjectSafely(entry.Available.Pop());

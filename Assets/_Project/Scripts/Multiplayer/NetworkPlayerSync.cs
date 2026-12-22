@@ -25,6 +25,9 @@ namespace PixelFrontier.Multiplayer
         public const byte AnimIdle = 0;
         public const byte AnimWalk = 1;
         public const byte AnimAttack = 2;
+        private const byte AnimJump = 3;
+        private const byte AnimFall = 4;
+        private const byte AnimDash = 5;
 
         private static readonly List<NetworkPlayerSync> RemotePlayers = new();
         public static IReadOnlyList<NetworkPlayerSync> ActiveRemotePlayers => RemotePlayers;
@@ -48,17 +51,9 @@ namespace PixelFrontier.Multiplayer
         [SerializeField] private SpriteRenderer remotePetRenderer;
         [SerializeField] private PetDatabaseSO petDatabase;
 
-        [Header("Vanguard Sprites")]
-        [SerializeField] private Sprite vanguardIdle;
-        [SerializeField] private Sprite vanguardWalkA;
-        [SerializeField] private Sprite vanguardWalkB;
-        [SerializeField] private Sprite vanguardAttack;
-
-        [Header("Mystic Sprites")]
-        [SerializeField] private Sprite mysticIdle;
-        [SerializeField] private Sprite mysticWalkA;
-        [SerializeField] private Sprite mysticWalkB;
-        [SerializeField] private Sprite mysticAttack;
+        [Header("Remote Hero Animation")]
+        [SerializeField] private HeroSpriteSet vanguard;
+        [SerializeField] private HeroSpriteSet mystic;
 
         [Header("Sync Tuning")]
         [SerializeField] private float sendIntervalSeconds = 0.05f;
@@ -110,7 +105,8 @@ namespace PixelFrontier.Multiplayer
         private Rigidbody2D _localRb;
         private PetController _localPetController;
         private float _sendTimer;
-        private float _walkTimer;
+        private float _animationTime;
+        private byte _previousAnim;
 
         // Read-only synced snapshots for CoopPartyHUD & automated tests
         public string SyncedDisplayName => _netName.Value.ToString();
@@ -261,9 +257,10 @@ namespace PixelFrontier.Multiplayer
 
         private void BindLocalPlayer()
         {
-            GameObject playerObj = GameObject.FindWithTag("Player");
-            if (playerObj != null)
+            Transform playerT = EntityRegistry.GetPlayerTransform();
+            if (playerT != null)
             {
+                GameObject playerObj = playerT.gameObject;
                 _localController = playerObj.GetComponent<PlayerController>();
                 _localStats = playerObj.GetComponent<PlayerStats>();
                 _localCombat = playerObj.GetComponent<PlayerCombat>();
@@ -276,7 +273,7 @@ namespace PixelFrontier.Multiplayer
                 _localCombat = null;
                 _localRb = null;
             }
-            _localPetController = FindAnyObjectByType<PetController>();
+            _localPetController = EntityRegistry.ActivePet;
         }
 
         private void PushOwnerMetadata()
@@ -354,9 +351,17 @@ namespace PixelFrontier.Multiplayer
             }
 
             byte anim = AnimIdle;
-            if (_localCombat != null && (Time.time - _localCombat.LastAttackTimestamp) <= 0.18f)
+            if (_localController.IsDodging)
+            {
+                anim = AnimDash;
+            }
+            else if (_localCombat != null && (Time.time - _localCombat.LastAttackTimestamp) <= 0.21f)
             {
                 anim = AnimAttack;
+            }
+            else if (_localRb != null && !_localController.IsGrounded)
+            {
+                anim = _localRb.linearVelocity.y > 0.35f ? AnimJump : AnimFall;
             }
             else if (_localRb != null && Mathf.Abs(_localRb.linearVelocity.x) > 0.2f)
             {
@@ -390,7 +395,7 @@ namespace PixelFrontier.Multiplayer
                 bool evo = petData.IsEvolved(petState.Level);
                 if (_netPetEvolved.Value != evo) _netPetEvolved.Value = evo;
 
-                if (_localPetController == null) _localPetController = FindAnyObjectByType<PetController>();
+                if (_localPetController == null) _localPetController = EntityRegistry.ActivePet;
                 Vector2 petPos = _localPetController != null
                     ? (Vector2)_localPetController.transform.position
                     : pos + new Vector2(-1.35f * facing, 0.95f);
@@ -423,28 +428,22 @@ namespace PixelFrontier.Multiplayer
 
             if (spriteRenderer == null) return;
 
-            bool isMystic = _netArchetype.Value == 1;
-            Sprite idle = isMystic && mysticIdle != null ? mysticIdle : vanguardIdle;
-            Sprite wA = isMystic && mysticWalkA != null ? mysticWalkA : vanguardWalkA;
-            Sprite wB = isMystic && mysticWalkB != null ? mysticWalkB : vanguardWalkB;
-            Sprite atk = isMystic && mysticAttack != null ? mysticAttack : vanguardAttack;
-
+            HeroSpriteSet frames = _netArchetype.Value == 1 ? mystic : vanguard;
             byte anim = _netAnim.Value;
-            if (anim == AnimAttack && atk != null)
+            _animationTime = anim == _previousAnim ? _animationTime + Time.deltaTime : 0f;
+            _previousAnim = anim;
+            if (frames?.idle is { Length: > 0 })
             {
-                spriteRenderer.sprite = atk;
+                spriteRenderer.sprite = anim switch
+                {
+                    AnimDash => frames.dash,
+                    AnimJump => frames.jump,
+                    AnimFall => frames.fall,
+                    AnimAttack => frames.attack[HeroSpriteSet.AttackIndex(_animationTime / 0.21f)],
+                    AnimWalk => frames.walk[Mathf.FloorToInt(_animationTime * walkFrameRate) % frames.walk.Length],
+                    _ => frames.idle[HeroSpriteSet.IdleIndex(_animationTime)]
+                };
             }
-            else if (anim == AnimWalk && wA != null && wB != null)
-            {
-                _walkTimer += Time.deltaTime * walkFrameRate;
-                spriteRenderer.sprite = (Mathf.FloorToInt(_walkTimer) % 2) == 0 ? wA : wB;
-            }
-            else if (idle != null)
-            {
-                _walkTimer = 0f;
-                spriteRenderer.sprite = idle;
-            }
-
             UpdateRemotePetMotion();
         }
 

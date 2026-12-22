@@ -14,6 +14,7 @@ using PixelFrontier.Player;
 using PixelFrontier.UI;
 using PixelFrontier.World;
 using TMPro;
+using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
@@ -1824,6 +1825,363 @@ namespace PixelFrontier.Tests.EditMode
             Assert.AreEqual(BossAttackPattern.SeismicJumpSlam, boss.SelectNextPattern(1.5f, true, 1, true, true));
             Assert.AreEqual(BossAttackPattern.ProjectileVolley, boss.SelectNextPattern(4.0f, true, 2, true, true));
             Assert.AreEqual(BossAttackPattern.MinionSummon, boss.SelectNextPattern(3.0f, true, 3, true, true));
+        }
+
+        [Test]
+        public void CoopSurvivalStructures_ServerAuthoritativeIds_LevelHpReplication_AndLateJoinSnapshot()
+        {
+            var netGo = Track(new GameObject("NetStateStructTest", typeof(NetworkSessionState)));
+            var net = netGo.GetComponent<NetworkSessionState>();
+
+            var clientPlacerGo = Track(new GameObject("ClientTrapPlacer", typeof(TrapPlacer)));
+            var clientPlacer = clientPlacerGo.GetComponent<TrapPlacer>();
+            clientPlacer.BindNetworkCallbacksForTests();
+
+            CoopRuntimeBridge.SetSessionState(isCoopActive: true, isHost: false, playerCount: 2);
+            CoopRuntimeBridge.OnCoopRequestStructureAction = (actionType, structureId, trapTypeInt, pos, hp, level) =>
+            {
+                if (net.TryProcessServerStructureAction(
+                    actionType, structureId, trapTypeInt, pos, hp, level,
+                    out int resolvedId, out int resolvedHp, out int resolvedLevel))
+                {
+                    CoopRuntimeBridge.OnApplyNetworkStructureAction?.Invoke(
+                        actionType, resolvedId, trapTypeInt, TrapPlacer.SnapToGrid(pos), resolvedHp, resolvedLevel);
+                    return true;
+                }
+                return false;
+            };
+
+            // Simultaneous placements from two players (both send structureId=0) -> Server assigns unique IDs 1 & 2
+            Vector3 posA = new(2f, 0f, 0f);
+            Vector3 posB = new(6f, 0f, 0f);
+            Assert.IsTrue(clientPlacer.TryPlaceStructure(TrapType.WoodWall, posA, null, out TrapBase wallA, consumeMaterials: false));
+            Track(wallA.gameObject);
+            Assert.IsTrue(clientPlacer.TryPlaceStructure(TrapType.StoneWall, posB, null, out TrapBase wallB, consumeMaterials: false));
+            Track(wallB.gameObject);
+
+            Assert.AreEqual(1, wallA.StructureId);
+            Assert.AreEqual(2, wallB.StructureId);
+            Assert.AreNotEqual(wallA.StructureId, wallB.StructureId);
+
+            // Upgrade wallA to Level 2, then Level 3, then damage & repair -> must NEVER reset to Level 1
+            Assert.IsTrue(clientPlacer.TryUpgradeStructure(wallA, null));
+            Assert.AreEqual(2, wallA.Level);
+            Assert.AreEqual(TrapBase.ComputeMaxHpForLevel(TrapType.WoodWall, 2), wallA.MaxHP);
+
+            Assert.IsTrue(clientPlacer.TryUpgradeStructure(wallA, null));
+            Assert.AreEqual(3, wallA.Level);
+            int lvl3MaxHp = TrapBase.ComputeMaxHpForLevel(TrapType.WoodWall, 3);
+            Assert.AreEqual(lvl3MaxHp, wallA.MaxHP);
+
+            // Damage snapshot keeps Level 3 and updates real HP
+            Assert.IsTrue(net.TryProcessServerStructureAction(4, wallA.StructureId, (int)TrapType.WoodWall, posA, 35, 3,
+                out int dmgId, out int dmgHp, out int dmgLvl));
+            CoopRuntimeBridge.OnApplyNetworkStructureAction?.Invoke(4, dmgId, (int)TrapType.WoodWall, posA, dmgHp, dmgLvl);
+            Assert.AreEqual(3, wallA.Level);
+            Assert.AreEqual(35, wallA.CurrentHP);
+
+            // Repair keeps Level 3 and restores full Level 3 HP
+            Assert.IsTrue(clientPlacer.TryRepairStructure(wallA, null));
+            Assert.AreEqual(3, wallA.Level);
+            Assert.AreEqual(lvl3MaxHp, wallA.CurrentHP);
+
+            // Late-joiner replays ActiveStructuresSnapshot -> receives full base with real Level & HP
+            var latePlacerGo = Track(new GameObject("LateJoinTrapPlacer", typeof(TrapPlacer)));
+            var latePlacer = latePlacerGo.GetComponent<TrapPlacer>();
+            foreach (NetworkSessionState.PlacedStructureRecord rec in net.ActiveStructuresSnapshot)
+            {
+                latePlacer.SpawnStructureRuntime((TrapType)rec.TrapTypeInt, rec.Position, rec.StructureId, rec.Level, rec.CurrentHp);
+            }
+
+            Assert.AreEqual(2, latePlacer.ActiveStructures.Count);
+            TrapBase lateWallA = null;
+            for (int i = 0; i < latePlacer.ActiveStructures.Count; i++)
+            {
+                Track(latePlacer.ActiveStructures[i].gameObject);
+                if (latePlacer.ActiveStructures[i].StructureId == wallA.StructureId)
+                {
+                    lateWallA = latePlacer.ActiveStructures[i];
+                }
+            }
+            Assert.IsNotNull(lateWallA);
+            Assert.AreEqual(3, lateWallA.Level);
+            Assert.AreEqual(lvl3MaxHp, lateWallA.CurrentHP);
+        }
+
+        [Test]
+        public void CoopSurvivalNightRewards_ClientReceivesTokensAndGoldWithoutLossOrDuplication_AndSoloPreserved()
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), "pf_coop_night_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var gmGo = Track(new GameObject("GameManagerNight"));
+                var gm = gmGo.AddComponent<GameManager>();
+                gm.InitializeServices(tempDir);
+                int startTokens = gm.CurrentSaveData.survivalTokens;
+                int startGold = gm.CurrentSaveData.gold;
+
+                var cycleGo = Track(new GameObject("CycleNight", typeof(DayNightCycle)));
+                var cycle = cycleGo.GetComponent<DayNightCycle>();
+                cycle.InitializeForTests(10f, 10f);
+
+                var waveGo = Track(new GameObject("WaveNight", typeof(SurvivalWaveManager)));
+                var wave = waveGo.GetComponent<SurvivalWaveManager>();
+                wave.InitializeForTests(cycle, null, 6);
+
+                var placerGo = Track(new GameObject("PlacerNight", typeof(TrapPlacer)));
+                var placer = placerGo.GetComponent<TrapPlacer>();
+
+                var sessGo = Track(new GameObject("SessNight", typeof(SurvivalSessionManager)));
+                var sess = sessGo.GetComponent<SurvivalSessionManager>();
+                sess.InitializeForTests(cycle, wave, placer, 123);
+
+                // 1) Co-op Client: local HandleNightSurvived must NOT grant local tokens or block HandleNetworkNightReward
+                CoopRuntimeBridge.SetSessionState(isCoopActive: true, isHost: false, playerCount: 2);
+                wave.HandleNightSurvived(1);
+                Assert.AreEqual(startTokens, gm.CurrentSaveData.survivalTokens);
+                Assert.AreEqual(0, sess.Stats.rewardTokens);
+                Assert.AreEqual(0, sess.Stats.rewardGold);
+
+                // Authoritative network reward grants exact 5 tokens + 25 gold once
+                CoopRuntimeBridge.OnApplyNetworkSurvivalNightReward?.Invoke(1, 5, 25);
+                Assert.AreEqual(startTokens + 5, gm.CurrentSaveData.survivalTokens);
+                Assert.AreEqual(startGold + 25, gm.CurrentSaveData.gold);
+                Assert.AreEqual(5, sess.Stats.rewardTokens);
+                Assert.AreEqual(25, sess.Stats.rewardGold);
+
+                // Duplicate network reward for same day is ignored
+                CoopRuntimeBridge.OnApplyNetworkSurvivalNightReward?.Invoke(1, 5, 25);
+                Assert.AreEqual(startTokens + 5, gm.CurrentSaveData.survivalTokens);
+                Assert.AreEqual(startGold + 25, gm.CurrentSaveData.gold);
+
+                // 2) Solo mode compatibility: HandleNightSurvived still grants tokens normally
+                CoopRuntimeBridge.ClearSession();
+                wave.HandleNightSurvived(2);
+                Assert.AreEqual(startTokens + 10, gm.CurrentSaveData.survivalTokens);
+                Assert.AreEqual(10, sess.Stats.rewardTokens);
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+            }
+        }
+
+        [Test]
+        public void NetworkEnemySync_ValidatesRangeCooldownInflatedStats_AndPropagatesElementType()
+        {
+            var enemyData = Track(ScriptableObject.CreateInstance<EnemyDataSO>());
+            enemyData.enemyId = "test_golem";
+            enemyData.maxHP = 5000;
+            enemyData.defense = 0;
+            enemyData.attackDamage = 10;
+
+            var enemyGo = Track(new GameObject("EnemyNetAuth", typeof(Rigidbody2D), typeof(BoxCollider2D), typeof(EnemyAI), typeof(NetworkObject), typeof(NetworkEnemySync)));
+            enemyGo.transform.position = new Vector3(10f, 0f, 0f);
+            var enemy = enemyGo.GetComponent<EnemyAI>();
+            enemy.BindEnemyData(enemyData);
+            enemy.ApplyZoneDifficultyMultiplier(0);
+            var netSync = enemyGo.GetComponent<NetworkEnemySync>();
+            int key = CoopCombatRegistry.RegisterEnemy(enemy);
+            enemy.SetCoopEntityKeyForTests(key);
+
+            try
+            {
+                // Out-of-range melee rejected with zero damage
+                bool outOfRange = netSync.TryApplyValidatedServerDamage(
+                    77UL, Vector3.zero, 50, 1.0f, 1f, 0f, (int)ElementType.Physical, 10f, out string oorReason);
+                Assert.IsFalse(outOfRange);
+                Assert.AreEqual("OutOfRange", oorReason);
+                Assert.AreEqual(5000, enemy.CurrentHP);
+
+                // Inflated ATK (99999) and multiplier (50f) are clamped to authoritative caps (500 * 3.0 = ~1500) + Fire element
+                bool validFire = netSync.TryApplyValidatedServerDamage(
+                    77UL, new Vector3(8.5f, 0f, 0f), 99999, 50f, 1f, 2f, (int)ElementType.Fire, 10f, out _);
+                Assert.IsTrue(validFire);
+                Assert.IsTrue(enemy.IsBurning, "ElementType.Fire must propagate through NetworkEnemySync and ignite enemy.");
+                Assert.Greater(enemy.CurrentHP, 3000, "Inflated stats must be clamped rather than one-shotting 5000 HP.");
+
+                // Cooldown spam rejected
+                bool spam = netSync.TryApplyValidatedServerDamage(
+                    77UL, new Vector3(8.5f, 0f, 0f), 50, 1.0f, 1f, 0f, (int)ElementType.Physical, 10.02f, out string spamReason);
+                Assert.IsFalse(spam);
+                Assert.AreEqual("Cooldown", spamReason);
+
+                // DirectNetworkDamageHandler propagates ElementType (Ice triggers ThermalShock on burning enemy)
+                ElementType capturedElement = ElementType.Physical;
+                CoopRuntimeBridge.SetSessionState(isCoopActive: true, isHost: false, playerCount: 2);
+                enemy.SetCoopClientPuppetMode(true);
+                enemy.DirectNetworkDamageHandler = (atk, mult, dir, kb, elemInt) =>
+                {
+                    capturedElement = (ElementType)elemInt;
+                    return true;
+                };
+
+                var iceHit = new DamageInfo(40, 1f, 1f, 0f, null, element: ElementType.Ice);
+                enemy.TakeDamage(in iceHit);
+                Assert.AreEqual(ElementType.Ice, capturedElement);
+
+                // Host authoritative damage with Ice after Fire triggers ThermalShock
+                CoopRuntimeBridge.SetSessionState(isCoopActive: true, isHost: true, playerCount: 2);
+                enemy.SetCoopClientPuppetMode(false);
+                Assert.IsTrue(netSync.TryApplyValidatedServerDamage(
+                    77UL, new Vector3(8.5f, 0f, 0f), 40, 1.0f, 1f, 0f, (int)ElementType.Ice, 11.0f, out _));
+                Assert.IsTrue(enemy.IsFrozen);
+                Assert.AreEqual(ElementalReactionType.ThermalShock, enemy.LastReaction);
+            }
+            finally
+            {
+                CoopCombatRegistry.UnregisterEnemy(key);
+            }
+        }
+
+        [Test]
+        public void WorldGenerator_CoopClientGetsReturnPortalAndSyncedEvents_AndHostSpawnsWanderingMiniBossViaBridge()
+        {
+            var worldCfg = Track(ScriptableObject.CreateInstance<WorldConfigSO>());
+            worldCfg.worldId = "world_coop_test";
+            worldCfg.mode = GameModeType.Exploration;
+            worldCfg.zoneCount = 4;
+            worldCfg.zoneWidth = 30f;
+            worldCfg.endBossSpawnChance = 0f; // No boss -> EndZoneReturnPortal spawns at end of zone
+
+            var enemyData = Track(ScriptableObject.CreateInstance<EnemyDataSO>());
+            enemyData.enemyId = "slime";
+            enemyData.maxHP = 40;
+            enemyData.prefab = Track(new GameObject("SlimePrefab", typeof(Rigidbody2D), typeof(EnemyAI)));
+            worldCfg.enemyPool = new[] { enemyData };
+
+            // 1) Co-op Client generates world and receives EndZoneReturnPortal + synced RandomEvents
+            CoopRuntimeBridge.SetSessionState(isCoopActive: true, isHost: false, playerCount: 2);
+            var genClientGo = Track(new GameObject("WorldGenClient", typeof(WorldGenerator)));
+            var genClient = genClientGo.GetComponent<WorldGenerator>();
+            genClient.GenerateFromConfig(worldCfg, 424242);
+
+            GameObject clientPortal = GameObject.Find("EndZoneReturnPortal");
+            Assert.IsNotNull(clientPortal, "Co-op Client must receive EndZoneReturnPortal in 03_Exploration.");
+            Track(clientPortal);
+            GameObject genRoot = GameObject.Find("GeneratedWorld");
+            if (genRoot != null) Track(genRoot);
+
+            // 2) Co-op Host spawns WanderingMiniBoss through CoopRuntimeBridge.OnHostSpawnNetworkEnemy (not local Instantiate)
+            worldCfg.randomEventTable = new[]
+            {
+                new RandomEventWeightEntry { eventType = WorldRandomEventType.WanderingMiniBoss, weight = 100f }
+            };
+            int hostEnemySpawns = 0;
+            CoopRuntimeBridge.SetSessionState(isCoopActive: true, isHost: true, playerCount: 2);
+            CoopRuntimeBridge.OnHostSpawnNetworkEnemy = (prefab, pos, rot) =>
+            {
+                hostEnemySpawns++;
+                return Track(UnityEngine.Object.Instantiate(prefab, pos, rot));
+            };
+
+            var genHostGo = Track(new GameObject("WorldGenHost", typeof(WorldGenerator)));
+            var genHost = genHostGo.GetComponent<WorldGenerator>();
+            genHost.GenerateFromConfig(worldCfg, 515151);
+
+            Assert.Greater(hostEnemySpawns, 0, "Host must spawn exploration enemies and WanderingMiniBoss via OnHostSpawnNetworkEnemy.");
+        }
+
+        [Test]
+        public void NetworkSessionState_TeamWipeByCombatScene_DisconnectCounting_AndPlayerStatsCoopEdgeCase()
+        {
+            var netGo = Track(new GameObject("NetWipeSceneTest", typeof(NetworkSessionState)));
+            var net = netGo.GetComponent<NetworkSessionState>();
+
+            // Client 0 (Host) and Client 1 in 03_Exploration; Client 2 safe in 02_TownHub
+            net.RegisterClientSceneForTests(0UL, "03_Exploration");
+            net.RegisterClientSceneForTests(1UL, "03_Exploration");
+            net.RegisterClientSceneForTests(2UL, "02_TownHub");
+
+            // Only 1 of 2 players in 03_Exploration downed -> NO wipe
+            net.SetClientDownedForTests(0UL, true);
+            Assert.IsFalse(net.EvaluateTeamWipeForSceneForTests("03_Exploration"));
+            Assert.IsFalse(net.EvaluateTeamWipeForSceneForTests("02_TownHub"));
+
+            // Both players in 03_Exploration downed -> Wipe ONLY in 03_Exploration (TownHub player is NOT counted!)
+            net.SetClientDownedForTests(1UL, true);
+            Assert.IsTrue(net.EvaluateTeamWipeForSceneForTests("03_Exploration"));
+            Assert.IsFalse(net.EvaluateTeamWipeForSceneForTests("02_TownHub"));
+
+            // Disconnect counting: if Client 1 was alive and disconnects, remaining downed Client 0 triggers wipe in 03_Exploration
+            net.SetClientDownedForTests(1UL, false);
+            Assert.IsFalse(net.EvaluateTeamWipeForSceneForTests("03_Exploration"));
+            net.RemoveClientForTests(1UL);
+            Assert.IsTrue(net.EvaluateTeamWipeForSceneForTests("03_Exploration"));
+
+            // PlayerStats edge case: IsCoopSessionActive && !IsDowned && !IsAlive must promote to Downed (never Solo respawn)
+            CoopRuntimeBridge.SetSessionState(isCoopActive: false, isHost: false, playerCount: 1);
+            var playerGo = Track(new GameObject("EdgePlayerStats", typeof(PlayerStats)));
+            var stats = playerGo.GetComponent<PlayerStats>();
+            stats.InitializeVitals();
+            stats.ApplyDirectDamage(999); // Solo death: !IsAlive && !IsDowned
+            Assert.IsFalse(stats.IsAlive);
+            Assert.IsFalse(stats.IsDowned);
+
+            bool? reportedDowned = null;
+            CoopRuntimeBridge.OnLocalPlayerDownedChanged = d => reportedDowned = d;
+            CoopRuntimeBridge.SetSessionState(isCoopActive: true, isHost: false, playerCount: 2);
+            stats.StepDeathTimerForTests(0.1f, 0.1f);
+            Assert.IsTrue(stats.IsDowned, "Co-op edge case (!IsAlive && !IsDowned) must enter Downed instead of Solo respawn.");
+            Assert.AreEqual(true, reportedDowned);
+        }
+
+        [Test]
+        public void CoopSessionManager_ReconnectionPolicy_RetriesWithBackoffAndFallsBackCleanly()
+        {
+            var mgrGo = Track(new GameObject("CoopReconnectTest", typeof(CoopSessionManager)));
+            var mgr = mgrGo.GetComponent<CoopSessionManager>();
+
+            mgr.ApplySimulatedSessionStateForTests(
+                asHost: false,
+                roomCode: "TEST99",
+                roomName: "Sala Reconexión",
+                new CoopPlayerSlotInfo("p1", "Host", "Vanguard", isHost: true, isLocal: false),
+                new CoopPlayerSlotInfo("p2", "Client", "Mystic", isHost: false, isLocal: true));
+
+            int attempts = 0;
+            bool shouldSucceed = false;
+            mgr.SetReconnectAttemptOverrideForTests((code, name) =>
+            {
+                attempts++;
+                if (shouldSucceed)
+                {
+                    mgr.ApplySimulatedSessionStateForTests(false, code, "Sala Reconexión");
+                    return Task.FromResult(true);
+                }
+                return Task.FromResult(false);
+            });
+
+            // 1) Transient disconnect -> enters Connecting/reconnecting with 1.5s backoff (does NOT kick to Solo)
+            mgr.TriggerTransientDisconnectForTests("Drop");
+            Assert.IsTrue(mgr.IsReconnecting);
+            Assert.AreEqual(CoopSessionState.Connecting, mgr.State);
+            Assert.AreEqual(1.5f, mgr.ReconnectCountdownSeconds, 0.01f);
+
+            // 2) Attempt 1 fails -> schedules Attempt 2 with 3.0s backoff
+            Assert.IsFalse(mgr.ExecuteReconnectAttemptForTestsAsync().GetAwaiter().GetResult());
+            Assert.AreEqual(1, attempts);
+            Assert.IsTrue(mgr.IsReconnecting);
+            Assert.AreEqual(3.0f, mgr.ReconnectCountdownSeconds, 0.01f);
+
+            // 3) Attempt 2 succeeds -> resets AttemptCount and clears IsReconnecting
+            shouldSucceed = true;
+            Assert.IsTrue(mgr.ExecuteReconnectAttemptForTestsAsync().GetAwaiter().GetResult());
+            Assert.AreEqual(2, attempts);
+            Assert.IsFalse(mgr.IsReconnecting);
+            Assert.AreEqual(0, mgr.ReconnectionPolicy.AttemptCount);
+
+            // 4) Exhausting MaxAttempts falls back cleanly to OfflineSolo/OfflineUnavailable
+            shouldSucceed = false;
+            mgr.TriggerTransientDisconnectForTests("Drop1"); // Attempt 1 (1.5s)
+            for (int i = 0; i < CoopReconnectionPolicy.MaxAttempts; i++)
+            {
+                if (!mgr.IsReconnecting) break;
+                mgr.ExecuteReconnectAttemptForTestsAsync().GetAwaiter().GetResult();
+            }
+            Assert.IsFalse(mgr.IsReconnecting);
+            Assert.IsFalse(mgr.IsInSession);
+            Assert.IsFalse(CoopRuntimeBridge.IsCoopSessionActive);
         }
     }
 }

@@ -1,6 +1,7 @@
 # Game Design Document (GDD): Pixel Frontier: Survival Chronicles
 
 > **Propósito de este documento:** Especificación completa de diseño y arquitectura técnica orientada a producción en **Unity 6.6 (URP 2D)** para **Android**, estructurada para ser leída y ejecutada paso a paso por agentes de IA (Gemini en Antigravity con Unity MCP).
+> **Estado actual:** Verificado sobre Unity `6000.6.12f1` (v0.10.0 + Fase 1 de Estabilidad e Integridad). Consulta [CHANGELOG.md](../CHANGELOG.md) para los cambios implementados respecto al borrador inicial (ej. combate sin Stamina y resolución Pixel Perfect `320×180` en escenas jugables).
 
 ---
 

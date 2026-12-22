@@ -69,12 +69,20 @@ PrefabInstance:
       value: giant_mushroom
       objectReference: {fileID: 0}
     - target: {fileID: 4558708289717139925, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+      propertyPath: enemyData
+      value: 
+      objectReference: {fileID: 11400000, guid: 118666e95af350a45a6fca2b5a8ae48c, type: 2}
+    - target: {fileID: 4558708289717139925, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
       propertyPath: chaseSpeed
       value: 2.5
       objectReference: {fileID: 0}
     - target: {fileID: 4558708289717139925, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
       propertyPath: attackDamage
       value: 28
+      objectReference: {fileID: 0}
+    - target: {fileID: 4558708289717139925, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+      propertyPath: eggDropChance
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 4558708289717139925, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
       propertyPath: isRangedEnemy
@@ -91,6 +99,10 @@ PrefabInstance:
     - target: {fileID: 4558708289717139925, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
       propertyPath: inflictsStatus
       value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4558708289717139925, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+      propertyPath: eggPickupPrefab
+      value: 
       objectReference: {fileID: 0}
     - target: {fileID: 4558708289717139925, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
       propertyPath: projectilePrefab
@@ -120,13 +132,78 @@ PrefabInstance:
       propertyPath: animationKind
       value: 2
       objectReference: {fileID: 0}
+    - target: {fileID: 9204536237319262698, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+      propertyPath: idle.Array.data[0]
+      value: 
+      objectReference: {fileID: 21300000, guid: cbac029e861e22544b779f1c01435db5, type: 3}
+    - target: {fileID: 9204536237319262698, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+      propertyPath: idle.Array.data[1]
+      value: 
+      objectReference: {fileID: 21300002, guid: d53ff6240a684403975e96e983754b8c, type: 3}
+    - target: {fileID: 9204536237319262698, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+      propertyPath: idle.Array.data[2]
+      value: 
+      objectReference: {fileID: 21300004, guid: d53ff6240a684403975e96e983754b8c, type: 3}
+    - target: {fileID: 9204536237319262698, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+      propertyPath: idle.Array.data[3]
+      value: 
+      objectReference: {fileID: 21300006, guid: d53ff6240a684403975e96e983754b8c, type: 3}
+    - target: {fileID: 9204536237319262698, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+      propertyPath: move.Array.data[0]
+      value: 
+      objectReference: {fileID: 21300008, guid: d53ff6240a684403975e96e983754b8c, type: 3}
+    - target: {fileID: 9204536237319262698, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+      propertyPath: move.Array.data[1]
+      value: 
+      objectReference: {fileID: 21300010, guid: d53ff6240a684403975e96e983754b8c, type: 3}
+    - target: {fileID: 9204536237319262698, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+      propertyPath: move.Array.data[2]
+      value: 
+      objectReference: {fileID: 21300012, guid: d53ff6240a684403975e96e983754b8c, type: 3}
+    - target: {fileID: 9204536237319262698, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+      propertyPath: move.Array.data[3]
+      value: 
+      objectReference: {fileID: 21300014, guid: d53ff6240a684403975e96e983754b8c, type: 3}
+    - target: {fileID: 9204536237319262698, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+      propertyPath: move.Array.data[4]
+      value: 
+      objectReference: {fileID: 21300016, guid: d53ff6240a684403975e96e983754b8c, type: 3}
+    - target: {fileID: 9204536237319262698, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+      propertyPath: move.Array.data[5]
+      value: 
+      objectReference: {fileID: 21300018, guid: d53ff6240a684403975e96e983754b8c, type: 3}
+    - target: {fileID: 9204536237319262698, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+      propertyPath: windup
+      value: 
+      objectReference: {fileID: 21300020, guid: d53ff6240a684403975e96e983754b8c, type: 3}
+    - target: {fileID: 9204536237319262698, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+      propertyPath: impact
+      value: 
+      objectReference: {fileID: 21300022, guid: d53ff6240a684403975e96e983754b8c, type: 3}
+    - target: {fileID: 9204536237319262698, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+      propertyPath: recover
+      value: 
+      objectReference: {fileID: 21300024, guid: d53ff6240a684403975e96e983754b8c, type: 3}
+    - target: {fileID: 9204536237319262698, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+      propertyPath: hurt
+      value: 
+      objectReference: {fileID: 21300026, guid: d53ff6240a684403975e96e983754b8c, type: 3}
+    - target: {fileID: 9204536237319262698, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+      propertyPath: rise
+      value: 
+      objectReference: {fileID: 21300028, guid: d53ff6240a684403975e96e983754b8c, type: 3}
+    - target: {fileID: 9204536237319262698, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+      propertyPath: fall
+      value: 
+      objectReference: {fileID: 21300030, guid: d53ff6240a684403975e96e983754b8c, type: 3}
+    - target: {fileID: 7115490420668950533, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 1.25
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
     m_AddedComponents:
-    - targetCorrespondingSourceObject: {fileID: 544067865484519601, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 9152609441375396366}
     - targetCorrespondingSourceObject: {fileID: 544067865484519601, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
       insertIndex: -1
       addedObject: {fileID: 6563429582071019244}
@@ -144,23 +221,6 @@ GameObject:
   m_CorrespondingSourceObject: {fileID: 544067865484519601, guid: 667e5ee6130e0e4499e7d60d40eebedf, type: 3}
   m_PrefabInstance: {fileID: 3801971454455668224}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &9152609441375396366
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3697378550168008369}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8b39055a79c57a9479e699582d11c61d, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Combat.EnemyVisualAnimator
-  targetRenderer: {fileID: 1226486560365644938}
-  animationKind: 2
-  cycleSpeed: 5.5
-  squashAmount: 0.12
-  bobHeight: 0.08
 --- !u!114 &6563429582071019244
 MonoBehaviour:
   m_ObjectHideFlags: 0

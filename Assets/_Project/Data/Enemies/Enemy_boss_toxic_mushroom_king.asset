@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 38a7968d886c8cb468821ff3a498555e, type: 3}
+  m_Name: Enemy_boss_toxic_mushroom_king
+  m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Combat.EnemyDataSO
+  enemyId: boss_toxic_mushroom_king
+  displayName: "Rey Hongo T\xF3xico"
+  prefab: {fileID: 6959812791887554954, guid: 6831aecc5729c574fb96f6f8d1905459, type: 3}
+  maxHP: 520
+  defense: 10
+  attackDamage: 88
+  moveSpeed: 2.95
+  dropItem: {fileID: 11400000, guid: d90e5bf62177584438d40be904ec33da, type: 2}
+  minDrops: 1
+  maxDrops: 1
+  goldDrop: 220
+  inflictsStatus: 0
+  statusEffect: 0
+  statusApplyChance: 0.5
+  eggPickupPrefab: {fileID: 0}
+  eggDropChance: 0.12

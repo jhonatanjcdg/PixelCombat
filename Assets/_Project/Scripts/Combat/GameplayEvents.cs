@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using PixelFrontier.Core;
 using PixelFrontier.Player;
+using PixelFrontier.World;
 using UnityEngine;
 
 namespace PixelFrontier.Combat
@@ -18,6 +19,34 @@ namespace PixelFrontier.Combat
             MaxHP = maxHp;
             CurrentMP = currentMp;
             MaxMP = maxMp;
+        }
+    }
+
+    public readonly struct PlayerXpChangedEvent : IGameEvent
+    {
+        public int Level { get; }
+        public int CurrentXp { get; }
+        public int XpToNext { get; }
+        public int SkillPoints { get; }
+
+        public PlayerXpChangedEvent(int level, int currentXp, int xpToNext, int skillPoints)
+        {
+            Level = level;
+            CurrentXp = currentXp;
+            XpToNext = xpToNext;
+            SkillPoints = skillPoints;
+        }
+    }
+
+    public readonly struct PlayerLevelUpEvent : IGameEvent
+    {
+        public int NewLevel { get; }
+        public int SkillPoints { get; }
+
+        public PlayerLevelUpEvent(int newLevel, int skillPoints)
+        {
+            NewLevel = newLevel;
+            SkillPoints = skillPoints;
         }
     }
 
@@ -144,12 +173,21 @@ namespace PixelFrontier.Combat
         public float RemainingSeconds { get; }
         public bool BossSpawned { get; }
         public bool Victory { get; }
+        public string WorldId { get; }
+        public GameModeType? Mode { get; }
 
-        public ArenaTimerChangedEvent(float remainingSeconds, bool bossSpawned, bool victory)
+        public ArenaTimerChangedEvent(
+            float remainingSeconds,
+            bool bossSpawned,
+            bool victory,
+            string worldId = null,
+            GameModeType? mode = null)
         {
             RemainingSeconds = remainingSeconds;
             BossSpawned = bossSpawned;
             Victory = victory;
+            WorldId = worldId;
+            Mode = mode;
         }
     }
 
@@ -245,21 +283,27 @@ namespace PixelFrontier.Combat
     {
         public string EnemyId { get; }
         public bool IsBoss { get; }
+        public string WorldId { get; }
+        public GameModeType? Mode { get; }
 
-        public EnemyKilledEvent(string enemyId, bool isBoss = false)
+        public EnemyKilledEvent(string enemyId, bool isBoss = false, string worldId = null, GameModeType? mode = null)
         {
             EnemyId = enemyId;
             IsBoss = isBoss;
+            WorldId = worldId;
+            Mode = mode;
         }
     }
 
     public readonly struct TrapPlacedEvent : IGameEvent
     {
         public string TrapItemId { get; }
+        public GameModeType? Mode { get; }
 
-        public TrapPlacedEvent(string trapItemId)
+        public TrapPlacedEvent(string trapItemId, GameModeType? mode = null)
         {
-            TrapItemId = trapItemId;
+            TrapItemId = trapItemId ?? string.Empty;
+            Mode = mode;
         }
     }
 
@@ -324,6 +368,56 @@ namespace PixelFrontier.Combat
         {
             ResultItemId = resultItemId ?? string.Empty;
             Quantity = quantity;
+        }
+    }
+
+    public readonly struct SurvivalDuskWarningEvent : IGameEvent
+    {
+        public int DayNumber { get; }
+        public float SecondsRemaining { get; }
+
+        public SurvivalDuskWarningEvent(int dayNumber, float secondsRemaining)
+        {
+            DayNumber = dayNumber;
+            SecondsRemaining = secondsRemaining;
+        }
+    }
+
+    public readonly struct SurvivalNightEventStartedEvent : IGameEvent
+    {
+        public int DayNumber { get; }
+        public int EventTypeInt { get; }
+        public string Title { get; }
+        public string Description { get; }
+
+        public SurvivalNightEventStartedEvent(int dayNumber, int eventTypeInt, string title, string description)
+        {
+            DayNumber = dayNumber;
+            EventTypeInt = eventTypeInt;
+            Title = title ?? string.Empty;
+            Description = description ?? string.Empty;
+        }
+    }
+
+    public readonly struct SurvivalPerkChoicesReadyEvent : IGameEvent
+    {
+        public int SurvivedDay { get; }
+
+        public SurvivalPerkChoicesReadyEvent(int survivedDay)
+        {
+            SurvivedDay = survivedDay;
+        }
+    }
+
+    public readonly struct SurvivalRunEndedEvent : IGameEvent
+    {
+        public int NightsSurvived { get; }
+        public bool IsNewRecord { get; }
+
+        public SurvivalRunEndedEvent(int nightsSurvived, bool isNewRecord)
+        {
+            NightsSurvived = nightsSurvived;
+            IsNewRecord = isNewRecord;
         }
     }
 }

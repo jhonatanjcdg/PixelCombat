@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Inventory.ItemDataSO
   itemId: copper_pickaxe
   displayName: Pico de Cobre
-  description: "Pico Nivel 2. Pica Hierro y Plata, y rompe Roca m\xE1s r\xE1pido."
+  description: Pico nivel 2. Extrae hierro y acelera la minería de cobre.
   icon: {fileID: 21300000, guid: 2f1f89596a6bb1b4d8bd4ad98b6bc4ce, type: 3}
   category: 6
   rarity: 1

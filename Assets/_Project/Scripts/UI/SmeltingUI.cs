@@ -45,13 +45,19 @@ namespace PixelFrontier.UI
         private SmeltingRecipeSO _copperRecipe;
         private SmeltingRecipeSO _ironRecipe;
         private float _flameTimer;
+        private IconRow _costs;
         private int _flameFrameIndex;
 
         private void Awake()
         {
-            ApplyCompactLayout();
-            RelocateStatusTextToHeader();
+            if (statusText != null) statusText.text = string.Empty;
+            if (queueSlotRoots != null)
+                foreach (var row in queueSlotRoots)
+                    if (row != null && row.TryGetComponent<Image>(out var image)) ModalVisualTheme.ApplyMaterialChip(image);
             UIStyleToolkit.ApplyUniformModalTheme(this);
+            var kit = UIStyleToolkit.GetKit();
+            IconUI.Action(upgradeButton, kit?.hammer);
+            if (upgradeCostText != null) _costs = new IconRow(upgradeCostText.rectTransform, 26);
             if (closeButton != null)
             {
                 closeButton.onClick.AddListener(() =>
@@ -65,135 +71,13 @@ namespace PixelFrontier.UI
             {
                 _copperRecipe = recipeDatabase.GetSmeltingRecipeById("smelt_copper");
                 _ironRecipe = recipeDatabase.GetSmeltingRecipeById("smelt_iron");
+                IconUI.Action(copperSmeltButton, _copperRecipe?.resultItem?.icon);
+                IconUI.Action(ironSmeltButton, _ironRecipe?.resultItem?.icon);
             }
 
             if (copperSmeltButton != null) copperSmeltButton.onClick.AddListener(() => TryStart(_copperRecipe));
             if (ironSmeltButton != null) ironSmeltButton.onClick.AddListener(() => TryStart(_ironRecipe));
             if (upgradeButton != null) upgradeButton.onClick.AddListener(HandleUpgradeClicked);
-        }
-
-        private void ApplyCompactLayout()
-        {
-            if (transform is not RectTransform root) return;
-            root.sizeDelta = new Vector2(960f, 500f);
-            var left = transform.Find("LeftColumn") as RectTransform;
-            var right = transform.Find("RightColumn") as RectTransform;
-            if (left != null)
-            {
-                SetRegion(left, Vector2.zero, new Vector2(0.46f, 1f), new Vector2(16f, 16f), new Vector2(-4f, -56f));
-                var resources = left.Find("ResourceChips");
-                PlaceTop(resources, 15f, 38f, 66f, 12f);
-                if (resources != null)
-                {
-                    if (resources.TryGetComponent<LayoutGroup>(out var resourceLayout)) resourceLayout.enabled = false;
-                    for (int i = 0; i < resources.childCount; i++)
-                    {
-                        float start = (float)i / resources.childCount;
-                        float end = (float)(i + 1) / resources.childCount;
-                        SetRegion(resources.GetChild(i) as RectTransform, new Vector2(start, 0f),
-                            new Vector2(end, 1f), new Vector2(3f, 1f), new Vector2(-3f, -1f));
-                    }
-                }
-                PlaceTop(left.Find("CopperCard"), 68f, 165f, 12f, 12f);
-                PlaceTop(left.Find("IronCard"), 245f, 165f, 12f, 12f);
-                foreach (var label in left.GetComponentsInChildren<TextMeshProUGUI>(true))
-                {
-                    if (label.text is "+" or "->" or ">" or "→") SetTextSize(label, 12f, 17f);
-                }
-                if (furnaceFlameImage != null)
-                {
-                    SetRegion(furnaceFlameImage.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
-                        new Vector2(14f, -57f), new Vector2(60f, -11f));
-                    furnaceFlameImage.preserveAspect = true;
-                }
-            }
-
-            if (right == null) return;
-            SetRegion(right, new Vector2(0.46f, 0f), Vector2.one, new Vector2(4f, 16f), new Vector2(-16f, -56f));
-            PlaceTop(right.Find("QueueSummary"), 8f, 28f, 12f, 12f);
-            PlaceTop(right.Find("MainProgress"), 38f, 7f, 12f, 12f);
-            SetTextSize(queueText, 13f, 18f);
-
-            var queues = right.Find("ParallelQueues");
-            PlaceTop(queues, 53f, 224f, 12f, 12f);
-            if (queues != null && queues.TryGetComponent<LayoutGroup>(out var group)) group.enabled = false;
-            if (queueSlotRoots != null)
-            {
-                for (int i = 0; i < queueSlotRoots.Length; i++)
-                {
-                    if (queueSlotRoots[i] == null) continue;
-                    queueSlotRoots[i].SetActive(true);
-                    var row = queueSlotRoots[i].transform;
-                    PlaceTop(row, i * 45f, 41f, 0f, 0f);
-                    if (row.TryGetComponent<Image>(out var rowImage)) ModalVisualTheme.ApplyMaterialChip(rowImage);
-                    if (row.Find("Icon") is RectTransform icon)
-                        SetRegion(icon, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-                            new Vector2(8f, -12f), new Vector2(32f, 12f));
-                    PlaceTop(row.Find("Label"), 2f, 25f, 42f, 8f);
-                    PlaceTop(row.Find("Bar"), 31f, 5f, 42f, 8f);
-                    if (queueSlotLabels != null && i < queueSlotLabels.Length)
-                        SetTextSize(queueSlotLabels[i], 13f, 17f);
-                }
-            }
-
-            var upgrade = right.Find("UpgradeCard") as RectTransform;
-            if (upgrade != null)
-            {
-                SetRegion(upgrade, Vector2.zero, Vector2.right, new Vector2(12f, 12f), new Vector2(-12f, 140f));
-                PlaceTop(levelBadgeText != null ? levelBadgeText.rectTransform : null, 6f, 24f, 10f, 10f);
-                PlaceTop(currentStatsText != null ? currentStatsText.rectTransform : null, 32f, 24f, 10f, 10f);
-                PlaceTop(upgradeCostText != null ? upgradeCostText.rectTransform : null, 57f, 28f, 10f, 10f);
-                if (upgradeButton != null)
-                    SetRegion(upgradeButton.transform as RectTransform, Vector2.zero, Vector2.right,
-                        new Vector2(10f, 7f), new Vector2(-10f, 39f));
-                SetTextSize(currentStatsText, 13f, 17f);
-                SetTextSize(upgradeCostText, 13f, 17f);
-            }
-        }
-
-        private static void PlaceTop(Transform target, float top, float height, float left, float right)
-        {
-            SetRegion(target as RectTransform, Vector2.up, Vector2.one,
-                new Vector2(left, -top - height), new Vector2(-right, -top));
-        }
-
-        private static void SetRegion(RectTransform rect, Vector2 min, Vector2 max, Vector2 offsetMin, Vector2 offsetMax)
-        {
-            if (rect == null) return;
-            rect.anchorMin = min;
-            rect.anchorMax = max;
-            rect.offsetMin = offsetMin;
-            rect.offsetMax = offsetMax;
-        }
-
-        private static void SetTextSize(TextMeshProUGUI text, float min, float max)
-        {
-            if (text == null) return;
-            text.color = new Color32(248, 231, 205, 255);
-            text.enableAutoSizing = true;
-            text.fontSizeMin = min;
-            text.fontSizeMax = max;
-            text.overflowMode = TextOverflowModes.Truncate;
-        }
-
-        private void RelocateStatusTextToHeader()
-        {
-            if (statusText == null) return;
-            statusText.transform.SetParent(transform, false);
-            var rt = statusText.GetComponent<RectTransform>();
-            if (rt != null)
-            {
-                rt.anchorMin = new Vector2(0.46f, 1f);
-                rt.anchorMax = new Vector2(1f, 1f);
-                rt.pivot = new Vector2(1f, 1f);
-                rt.anchoredPosition = new Vector2(-68f, -14f);
-                rt.sizeDelta = new Vector2(-10f, 30f);
-            }
-            statusText.alignment = TextAlignmentOptions.MidlineRight;
-            statusText.textWrappingMode = TextWrappingModes.NoWrap;
-            statusText.overflowMode = TextOverflowModes.Truncate;
-            statusText.text = string.Empty;
-            SetTextSize(statusText, 13f, 17f);
         }
 
         private void OnEnable()
@@ -210,10 +94,15 @@ namespace PixelFrontier.UI
             EventBus.Unsubscribe<InventoryChangedEvent>(OnInventoryChanged);
         }
 
+        private int _lastJobCount = -1;
+        private int _lastCapacity;
+        private int[] _slotTenths;
+        private int _summaryTenths;
+
         private void Update()
         {
             AnimateFurnaceFlame();
-            RefreshQueueVisual();
+            RefreshQueueVisual(force: false);
         }
 
         private void AnimateFurnaceFlame()
@@ -324,6 +213,7 @@ namespace PixelFrontier.UI
             if (!costOpt.HasValue)
             {
                 if (upgradeCostText != null) upgradeCostText.text = "Horno Maestro al nivel máximo.";
+                _costs?.Layout();
                 if (upgradeButton != null) upgradeButton.interactable = false;
                 if (upgradeButtonText != null) upgradeButtonText.text = "NIVEL MÁXIMO";
                 return;
@@ -336,7 +226,11 @@ namespace PixelFrontier.UI
 
             if (upgradeCostText != null)
             {
-                upgradeCostText.text = $"Nv.{cost.TargetLevel}: {cost.GoldCost} Oro ({haveGold}) + {cost.MaterialQuantity}x {cost.MaterialDisplayName} ({haveMat})";
+                upgradeCostText.text = string.Empty;
+                var item = inv?.ItemDatabase?.GetItemById(cost.MaterialItemId);
+                _costs.Add(UIStyleToolkit.GetKit()?.gold, $"Oro  {haveGold}/{cost.GoldCost}");
+                _costs.Add(item?.icon, $"{cost.MaterialDisplayName}  {haveMat}/{cost.MaterialQuantity}");
+                _costs.Layout();
             }
 
             bool canAfford = sys != null && save != null && inv != null && sys.CanUpgradeSmelter(save, inv, out _);
@@ -344,41 +238,50 @@ namespace PixelFrontier.UI
             if (upgradeButtonText != null) upgradeButtonText.text = $"MEJORAR A NV.{cost.TargetLevel}";
         }
 
-        private void RefreshQueueVisual()
+        private void RefreshQueueVisual(bool force = true)
         {
             SmeltingSystem sys = SmeltingSystem.Instance;
             int totalJobs = sys != null ? sys.Queue.Count : 0;
             int maxParallel = sys != null ? sys.MaxParallelSlots : 1;
 
+            force |= totalJobs != _lastJobCount || maxParallel != _lastCapacity;
+            if (!force && totalJobs == 0) return;
+            _lastJobCount = totalJobs;
+            _lastCapacity = maxParallel;
+
             if (totalJobs == 0)
             {
                 if (activeProgressFill != null) activeProgressFill.fillAmount = 0f;
-                if (queueText != null) queueText.text = $"Sin fundición activa (Capacidad paralela: {maxParallel}).";
+                if (queueText != null) queueText.text = $"Horno libre · Capacidad: {maxParallel}";
             }
             else
             {
                 SmeltingJob active = sys.Queue[0];
                 float effRemaining = active.RemainingSeconds / Mathf.Max(0.1f, sys.SpeedMultiplier);
                 if (activeProgressFill != null) activeProgressFill.fillAmount = active.Progress;
-                if (queueText != null)
+                int tenths = Mathf.RoundToInt(effRemaining * 10f);
+                if (queueText != null && (force || tenths != _summaryTenths))
                 {
+                    _summaryTenths = tenths;
                     string itemName = active.Recipe != null && active.Recipe.resultItem != null
                         ? active.Recipe.resultItem.displayName
                         : "Lingote";
-                    queueText.text = $"Fundiendo: {itemName} ({effRemaining:F1} s) | Activas: {Mathf.Min(totalJobs, maxParallel)}/{maxParallel} (Total: {totalJobs})";
+                    queueText.text = $"{itemName} · {effRemaining:F1} s · Activas: {Mathf.Min(totalJobs, maxParallel)}/{maxParallel} · Total: {totalJobs}";
                 }
             }
 
             if (queueSlotRoots == null) return;
+            if (_slotTenths == null || _slotTenths.Length != queueSlotRoots.Length)
+                _slotTenths = new int[queueSlotRoots.Length];
             for (int i = 0; i < queueSlotRoots.Length; i++)
             {
                 bool unlocked = i < maxParallel;
                 bool hasJob = sys != null && i < totalJobs;
-                if (queueSlotIcons != null && i < queueSlotIcons.Length && queueSlotIcons[i] != null)
+                if (force && queueSlotIcons != null && i < queueSlotIcons.Length && queueSlotIcons[i] != null)
                 {
                     Sprite sp = hasJob && sys.Queue[i].Recipe != null && sys.Queue[i].Recipe.resultItem != null
                         ? sys.Queue[i].Recipe.resultItem.icon
-                        : null;
+                        : !unlocked ? UIStyleToolkit.GetKit()?.lockIcon : null;
                     queueSlotIcons[i].enabled = sp != null;
                     queueSlotIcons[i].sprite = sp;
                     queueSlotIcons[i].preserveAspect = true;
@@ -391,6 +294,7 @@ namespace PixelFrontier.UI
 
                 if (queueSlotLabels != null && i < queueSlotLabels.Length && queueSlotLabels[i] != null)
                 {
+                    if (!force && (!unlocked || !hasJob)) continue;
                     queueSlotLabels[i].color = unlocked || hasJob
                         ? new Color32(248, 231, 205, 255)
                         : new Color32(166, 154, 181, 255);
@@ -406,6 +310,9 @@ namespace PixelFrontier.UI
                     {
                         SmeltingJob job = sys.Queue[i];
                         float rem = job.RemainingSeconds / Mathf.Max(0.1f, sys.SpeedMultiplier);
+                        int tenths = Mathf.RoundToInt(rem * 10f);
+                        if (!force && tenths == _slotTenths[i]) continue;
+                        _slotTenths[i] = tenths;
                         string rName = job.Recipe != null && job.Recipe.resultItem != null ? job.Recipe.resultItem.displayName : "Lingote";
                         queueSlotLabels[i].text = $"{rName} ({rem:F1}s)";
                     }

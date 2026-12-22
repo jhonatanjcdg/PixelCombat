@@ -14,11 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Crafting.CombinationRecipeSO
   recipeId: copper_axe
   ingredients:
-  - {fileID: 11400000, guid: 335d2f83556155940810ee9b21a5cd3a, type: 2}
+  - {fileID: 11400000, guid: 6b31acad742a4043a4a407fcbba00099, type: 2}
+  - {fileID: 11400000, guid: 6b31acad742a4043a4a407fcbba00099, type: 2}
   - {fileID: 11400000, guid: e3b5fffdecd9df943984e7c6e183a1b9, type: 2}
-  - {fileID: 11400000, guid: 8196991b07c7ee741b64485e84f1886f, type: 2}
   isOrderSensitive: 0
   resultItem: {fileID: 11400000, guid: ed9a23305853e5c45933163597219729, type: 2}
   resultQuantity: 1
-  baseSuccessRate: 90
+  baseSuccessRate: 100
   requiredBookId: 

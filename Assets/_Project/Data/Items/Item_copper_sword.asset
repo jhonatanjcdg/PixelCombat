@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Inventory.ItemDataSO
   itemId: copper_sword
   displayName: Espada de Cobre
-  description: +9 ATK, mayor velocidad y empuje.
+  description: Espada de cobre. +13 ATK y mayor empuje.
   icon: {fileID: 21300000, guid: 5bf7e1ae0bbaff94b98d0b05ea39ea16, type: 3}
   category: 1
   rarity: 1
@@ -22,9 +22,9 @@ MonoBehaviour:
   sellPrice: 35
   bonusHP: 0
   bonusDEF: 0
-  bonusATK: 9
+  bonusATK: 13
   bonusMP: 0
-  attackSpeed: 2.4
+  attackSpeed: 1.55
   knockback: 5.2
   healAmount: 0
   unlockedBookId: 

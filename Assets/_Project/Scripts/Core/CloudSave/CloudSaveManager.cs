@@ -97,6 +97,7 @@ namespace PixelFrontier.Core.CloudSave
         {
             if (Instance != null && Instance != this)
             {
+                enabled = false;
                 Destroy(gameObject);
                 return;
             }
@@ -187,6 +188,8 @@ namespace PixelFrontier.Core.CloudSave
                 }
 
                 PlayerSaveData cloud = download.Found ? download.Data : null;
+                // Compare legacy single-hero data using the same slot representation as a local load.
+                cloud?.EnsureCharacterSlotsInitialized();
                 CloudConflictReport report = CloudSaveConflictResolver.Resolve(local, cloud);
 
                 switch (report.Decision)
@@ -196,20 +199,15 @@ namespace PixelFrontier.Core.CloudSave
                         break;
 
                     case CloudConflictDecision.UseLocal:
-                        CloudSaveOpResult uploadRes = await provider.UploadSaveAsync(DefaultCloudSlotKey, local, cancellationToken);
-                        if (uploadRes.Success)
-                        {
-                            MarkSynced("Progreso local subido a la nube.");
-                        }
-                        else
-                        {
-                            SetStatus(CloudSyncState.Error, uploadRes.Message);
-                        }
+                        CloudSaveOpResult upload = await UploadLocalAsync(provider, local, cloud, cancellationToken);
+                        if (upload.Success) MarkSynced("Progreso local subido a la nube.");
+                        else SetStatus(CloudSyncState.Error, upload.Message);
                         break;
 
                     case CloudConflictDecision.UseCloud:
-                        ApplyCloudSaveLocally(cloud);
-                        MarkSynced("Progreso descargado desde la nube.");
+                        CloudSaveOpResult applied = ApplyCloudSaveLocally(cloud);
+                        if (applied.Success) MarkSynced("Progreso descargado desde la nube.");
+                        else SetStatus(CloudSyncState.Error, applied.Message);
                         break;
 
                     case CloudConflictDecision.ManualConflict:
@@ -237,39 +235,57 @@ namespace PixelFrontier.Core.CloudSave
 
         public async Task<CloudSaveOpResult> ResolvePendingConflictAsync(bool keepLocal, CancellationToken cancellationToken = default)
         {
-            if (!HasPendingConflict)
-            {
-                return new CloudSaveOpResult(false, "No hay conflictos pendientes.");
-            }
+            if (_isSyncing) return new CloudSaveOpResult(false, "Sincronización en curso...");
+            if (!HasPendingConflict) return new CloudSaveOpResult(false, "No hay conflictos pendientes.");
 
-            ICloudSaveProvider provider = EnsureProvider();
-            PlayerSaveData local = PendingLocalSave;
-            PlayerSaveData cloud = PendingCloudSave;
-            ClearPendingConflict();
-
-            if (keepLocal)
+            _isSyncing = true;
+            try
             {
-                if (local != null)
+                SetStatus(CloudSyncState.Syncing, "Resolviendo conflicto...");
+                CloudSaveOpResult result = keepLocal
+                    ? await UploadLocalAsync(EnsureProvider(), PendingLocalSave, PendingCloudSave, cancellationToken)
+                    : ApplyCloudSaveLocally(PendingCloudSave);
+
+                if (result.Success)
                 {
-                    local.lastSavedUtcUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                }
-                CloudSaveOpResult up = await provider.UploadSaveAsync(DefaultCloudSlotKey, local, cancellationToken);
-                if (up.Success)
-                {
-                    MarkSynced("Conflicto resuelto: se conservó la partida local.");
+                    ClearPendingConflict();
+                    MarkSynced(keepLocal
+                        ? "Conflicto resuelto: se conservó la partida local."
+                        : "Conflicto resuelto: se aplicó la partida de la nube.");
                 }
                 else
                 {
-                    SetStatus(CloudSyncState.Error, up.Message);
+                    SetStatus(CloudSyncState.ConflictPending, result.Message);
                 }
-                return up;
+                return result;
             }
-            else
+            catch (Exception ex)
             {
-                ApplyCloudSaveLocally(cloud);
-                MarkSynced("Conflicto resuelto: se aplicó la partida de la nube.");
-                return new CloudSaveOpResult(true, "Partida de la nube aplicada.");
+                SetStatus(CloudSyncState.ConflictPending, ex.Message);
+                return new CloudSaveOpResult(false, ex.Message);
             }
+            finally
+            {
+                _isSyncing = false;
+            }
+        }
+
+        private static async Task<CloudSaveOpResult> UploadLocalAsync(ICloudSaveProvider provider,
+            PlayerSaveData local, PlayerSaveData cloud, CancellationToken cancellationToken)
+        {
+            local.cloudRevision = Mathf.Max(local.cloudRevision, cloud != null ? cloud.cloudRevision : 0) + 1;
+            local.lastSyncedCloudRevision = local.cloudRevision;
+            CloudSaveOpResult upload = await provider.UploadSaveAsync(DefaultCloudSlotKey, local, cancellationToken);
+            if (!upload.Success) return upload;
+
+            // Never replace a newer save made while the provider was awaiting the network.
+            GameManager gm = GameManager.Instance;
+            if (gm == null || gm.CurrentSaveData?.lastSavedUtcUnixMs != local.lastSavedUtcUnixMs)
+            {
+                return new CloudSaveOpResult(false, "La partida local cambió. Vuelve a sincronizar.");
+            }
+            SaveOperationResult saved = gm.ApplyExternalSaveData(local, updateTimestamp: false);
+            return saved.Success ? upload : new CloudSaveOpResult(false, saved.ErrorMessage);
         }
 
         private PlayerSaveData CaptureLocalSaveSnapshot()
@@ -285,23 +301,43 @@ namespace PixelFrontier.Core.CloudSave
             }
 
             PlayerSaveData current = GameManager.Instance.CurrentSaveData;
-            if (current != null && GameManager.Instance.HasExistingSave())
+            if (current == null)
             {
-                OnCaptureLiveManagersToSave?.Invoke(current);
-                GameManager.Instance.SaveGame();
+                return null;
             }
 
-            return current;
+            // Clone in memory WITHOUT calling SaveGame() so lastSavedUtcUnixMs is never overwritten before conflict comparison.
+            string json = JsonUtility.ToJson(current);
+            PlayerSaveData snapshot = JsonUtility.FromJson<PlayerSaveData>(json);
+            if (snapshot == null)
+            {
+                return current;
+            }
+
+            OnCaptureLiveManagersToSave?.Invoke(snapshot);
+            snapshot.EnsureCharacterSlotsInitialized(GameManager.Instance.HasCommittedProgress);
+            if (snapshot.GetCharacterSlot(snapshot.activeCharacterSlot)?.isCreated == true)
+            {
+                snapshot.SyncRootToActiveCharacterSlot();
+            }
+
+            return snapshot;
         }
 
-        private void ApplyCloudSaveLocally(PlayerSaveData cloud)
+        private CloudSaveOpResult ApplyCloudSaveLocally(PlayerSaveData cloud)
         {
-            if (cloud == null || GameManager.Instance == null) return;
+            if (cloud == null || GameManager.Instance == null)
+                return new CloudSaveOpResult(false, "Partida no disponible.");
+
+            GameManager.Instance.SaveSystem?.CreatePreCloudBackup(GameManager.Instance.ActiveSaveSlot);
 
             string json = JsonUtility.ToJson(cloud);
             PlayerSaveData clone = JsonUtility.FromJson<PlayerSaveData>(json);
-            GameManager.Instance.ApplyExternalSaveData(clone);
+            clone.lastSyncedCloudRevision = clone.cloudRevision;
+            SaveOperationResult saved = GameManager.Instance.ApplyExternalSaveData(clone, updateTimestamp: false);
+            if (!saved.Success) return new CloudSaveOpResult(false, saved.ErrorMessage);
             OnApplyDownloadedSaveToManagers?.Invoke(clone);
+            return new CloudSaveOpResult(true, "Partida de la nube aplicada.");
         }
 
         private void ClearPendingConflict()

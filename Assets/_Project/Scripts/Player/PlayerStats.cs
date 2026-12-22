@@ -1,5 +1,6 @@
 using PixelFrontier.Combat;
 using PixelFrontier.Core;
+using PixelFrontier.World;
 using UnityEngine;
 
 namespace PixelFrontier.Player
@@ -39,17 +40,29 @@ namespace PixelFrontier.Player
         private float _mpRegenAccumulator;
         private StatusEffectHandler _statusHandler;
 
+        // Phase 3: Level progression & active combat buffs/block/parry
+        private int _levelBonusHP;
+        private int _levelBonusDEF;
+        private int _levelBonusATK;
+        private int _levelBonusMP;
+        private float _tempAtkMultiplier = 1f;
+        private float _tempAtkBuffTimer;
+        private float _tempDamageReduction;
+        private float _tempDefBuffTimer;
+        private float _parryWindowTimer;
+        private bool _isBlocking;
+
         public string ActiveArchetype { get; private set; } = "Vanguard";
         public int CurrentHP { get; private set; }
-        public int MaxHP => maxHP + _bonusHP;
+        public int MaxHP => maxHP + _bonusHP + _levelBonusHP;
         public int CurrentMP { get; private set; }
-        public int MaxMP => maxMP + _bonusMP;
+        public int MaxMP => maxMP + _bonusMP + _levelBonusMP;
         public int Attack
         {
             get
             {
-                int rawAtk = attack + _bonusATK + _cardBonusATK + _petBonusATK;
-                float mult = _statusHandler != null ? _statusHandler.AttackMultiplier : 1f;
+                int rawAtk = attack + _bonusATK + _cardBonusATK + _petBonusATK + _levelBonusATK;
+                float mult = (_statusHandler != null ? _statusHandler.AttackMultiplier : 1f) * _tempAtkMultiplier;
                 return Mathf.Max(1, Mathf.RoundToInt(rawAtk * mult));
             }
         }
@@ -57,11 +70,13 @@ namespace PixelFrontier.Player
         {
             get
             {
-                int rawDef = defense + _bonusDEF + _cardBonusDEF + _petBonusDEF;
+                int rawDef = defense + _bonusDEF + _cardBonusDEF + _petBonusDEF + _levelBonusDEF;
                 float mult = _statusHandler != null ? _statusHandler.DefenseMultiplier : 1f;
                 return Mathf.Max(0, Mathf.RoundToInt(rawDef * mult));
             }
         }
+        public bool IsBlocking => _isBlocking;
+        public bool IsParryWindowActive => _parryWindowTimer > 0f;
         public float KnockbackResist => 0f;
         public bool IsAlive { get; private set; } = true;
         public bool IsDowned { get; private set; }
@@ -90,14 +105,67 @@ namespace PixelFrontier.Player
 
         private void OnEnable()
         {
+            EntityRegistry.RegisterPlayer(this);
             EventBus.Subscribe<CoopLocalPlayerRevivedEvent>(HandleCoopLocalPlayerRevived);
             EventBus.Subscribe<CoopTeamWipeEvent>(HandleCoopTeamWipe);
+            EventBus.Subscribe<EnemyKilledEvent>(HandleEnemyKilledForXp);
+            EventBus.Subscribe<QuestsUpdatedEvent>(HandleQuestsUpdatedForXp);
+            EventBus.Subscribe<PlayerLevelUpEvent>(HandlePlayerLevelUp);
         }
 
         private void OnDisable()
         {
             EventBus.Unsubscribe<CoopLocalPlayerRevivedEvent>(HandleCoopLocalPlayerRevived);
             EventBus.Unsubscribe<CoopTeamWipeEvent>(HandleCoopTeamWipe);
+            EventBus.Unsubscribe<EnemyKilledEvent>(HandleEnemyKilledForXp);
+            EventBus.Unsubscribe<QuestsUpdatedEvent>(HandleQuestsUpdatedForXp);
+            EventBus.Unsubscribe<PlayerLevelUpEvent>(HandlePlayerLevelUp);
+            EntityRegistry.UnregisterPlayer(this);
+        }
+
+        private void HandleEnemyKilledForXp(EnemyKilledEvent evt)
+        {
+            if (GameManager.Instance == null || GameManager.Instance.CurrentSaveData == null) return;
+            var save = GameManager.Instance.CurrentSaveData;
+            var world = WorldSelectionState.SelectedWorld;
+            int xp = evt.Mode == GameModeType.Exploration && world != null && world.worldId == evt.WorldId
+                ? PlayerProgression.ExplorationKillXp(save.level, world.recommendedLevel, evt.IsBoss)
+                : evt.IsBoss ? PlayerProgression.XpPerBoss : PlayerProgression.XpPerNormalEnemy;
+            PlayerProgression.AddExperience(save, xp, out _);
+        }
+
+        private void HandleQuestsUpdatedForXp(QuestsUpdatedEvent evt)
+        {
+            if (string.IsNullOrEmpty(evt.NotificationMessage) || !evt.NotificationMessage.Contains("completada")) return;
+            if (GameManager.Instance == null || GameManager.Instance.CurrentSaveData == null) return;
+            PlayerProgression.AddExperience(GameManager.Instance.CurrentSaveData, PlayerProgression.XpPerQuestCompleted, out _);
+        }
+
+        private void HandlePlayerLevelUp(PlayerLevelUpEvent evt)
+        {
+            RefreshLevelBonusStats(evt.NewLevel);
+            if (Application.isPlaying)
+            {
+                AudioManager.Instance?.PlaySFX(SfxId.LevelUp, 1.0f);
+                VFXManager.Instance?.SpawnLevelUp(transform.position);
+                EventBus.Publish(new FloatingWorldNoticeEvent(HitPopupPosition, $"¡NIVEL {evt.NewLevel}! (+1 Punto Habilidad)", new Color(1f, 0.90f, 0.25f, 1f)));
+            }
+        }
+
+        public void RefreshLevelBonusStats(int levelOverride = -1)
+        {
+            int lv = levelOverride > 0
+                ? levelOverride
+                : (GameManager.Instance?.CurrentSaveData != null ? GameManager.Instance.CurrentSaveData.level : 1);
+            int prevMaxHp = MaxHP;
+            int prevMaxMp = MaxMP;
+            PlayerProgression.ComputeLevelBonusStats(ActiveArchetype, lv, out _levelBonusHP, out _levelBonusDEF, out _levelBonusMP, out _levelBonusATK);
+            if (_initialized)
+            {
+                if (MaxHP > prevMaxHp) CurrentHP = Mathf.Min(MaxHP, CurrentHP + (MaxHP - prevMaxHp));
+                if (MaxMP > prevMaxMp) CurrentMP = Mathf.Min(MaxMP, CurrentMP + (MaxMP - prevMaxMp));
+                PublishVitals();
+            }
         }
 
         public void ApplyArchetype(string archetype)
@@ -119,6 +187,7 @@ namespace PixelFrontier.Player
                 attack = 10;
             }
 
+            RefreshLevelBonusStats();
             InitializeVitals();
         }
 
@@ -139,41 +208,78 @@ namespace PixelFrontier.Player
             {
                 _invulnerabilityTimer -= dt;
             }
+            if (_parryWindowTimer > 0f)
+            {
+                _parryWindowTimer -= dt;
+            }
+            if (_tempAtkBuffTimer > 0f)
+            {
+                _tempAtkBuffTimer -= dt;
+                if (_tempAtkBuffTimer <= 0f) _tempAtkMultiplier = 1f;
+            }
+            if (_tempDefBuffTimer > 0f)
+            {
+                _tempDefBuffTimer -= dt;
+                if (_tempDefBuffTimer <= 0f) _tempDamageReduction = 0f;
+            }
 
             if (!IsAlive)
             {
-                if (Application.isPlaying && !_handlingDeathTransition && !_autoRespawnCancelled)
+                if (Application.isPlaying)
                 {
-                    if (SceneLoader.Instance != null && SceneLoader.Instance.IsTransitioning)
-                    {
-                        _handlingDeathTransition = true;
-                        return;
-                    }
-
-                    if (IsDowned && CoopRuntimeBridge.IsCoopSessionActive)
-                    {
-                        _respawnTimer -= dt;
-                        if (_respawnTimer <= 0f)
-                        {
-                            RespawnAtSpawnInCoop();
-                        }
-                        return;
-                    }
-
-                    if (autoRespawnDelay > 0f)
-                    {
-                        _respawnTimer -= dt;
-                        if (_respawnTimer <= 0f)
-                        {
-                            _handlingDeathTransition = true;
-                            ExecutePostDeathReturn();
-                        }
-                    }
+                    StepDeathState(dt, Time.unscaledDeltaTime);
                 }
                 return;
             }
 
             TickManaRegen(dt);
+        }
+
+        public void StepDeathTimerForTests(float dt, float unscaledDt)
+        {
+            if (IsAlive) return;
+            StepDeathState(dt, unscaledDt);
+        }
+
+        private void StepDeathState(float dt, float unscaledDt)
+        {
+            if (_handlingDeathTransition || _autoRespawnCancelled) return;
+
+            if (SceneLoader.Instance != null && SceneLoader.Instance.IsTransitioning)
+            {
+                _handlingDeathTransition = true;
+                return;
+            }
+
+            if (CoopRuntimeBridge.IsCoopSessionActive)
+            {
+                if (!IsDowned)
+                {
+                    IsDowned = true;
+                    _respawnTimer = coopAutoReviveDelay;
+                    SetGhostVisualAlpha(0.45f);
+                    CoopRuntimeBridge.OnLocalPlayerDownedChanged?.Invoke(true);
+                    return;
+                }
+
+                _respawnTimer -= dt;
+                if (_respawnTimer <= 0f)
+                {
+                    RespawnAtSpawnInCoop();
+                }
+                return;
+            }
+
+            if (autoRespawnDelay > 0f)
+            {
+                // The death overlay pauses solo simulation, but its countdown must continue.
+                _respawnTimer -= unscaledDt;
+                if (_respawnTimer <= 0f)
+                {
+                    _handlingDeathTransition = true;
+                    ExecutePostDeathReturn();
+                }
+            }
         }
 
         public void InitializeVitals()
@@ -188,7 +294,37 @@ namespace PixelFrontier.Player
             _handlingDeathTransition = false;
             _autoRespawnCancelled = false;
             _initialized = true;
+            if (gameObject.activeInHierarchy)
+            {
+                EntityRegistry.RegisterPlayer(this);
+            }
             PublishVitals();
+        }
+
+        public float LifeStealPercent { get; private set; }
+        public float CritChanceBonus { get; private set; }
+        public float CritDamageBonus { get; private set; }
+        public float EnchantManaRegenBonus { get; private set; }
+        public float ElementalResistPercent { get; private set; }
+        public float BossDamagePercent { get; private set; }
+        public float GatheringBonusPercent { get; private set; }
+
+        public void ApplyEnchantmentBonuses(
+            float lifeStealPercent,
+            float critChanceBonus,
+            float critDamageBonus,
+            float manaRegenBonus,
+            float elementalResistPercent,
+            float bossDamagePercent,
+            float gatheringBonusPercent)
+        {
+            LifeStealPercent = Mathf.Max(0f, lifeStealPercent);
+            CritChanceBonus = Mathf.Max(0f, critChanceBonus);
+            CritDamageBonus = Mathf.Max(0f, critDamageBonus);
+            EnchantManaRegenBonus = Mathf.Max(0f, manaRegenBonus);
+            ElementalResistPercent = Mathf.Clamp(elementalResistPercent, 0f, 80f);
+            BossDamagePercent = Mathf.Max(0f, bossDamagePercent);
+            GatheringBonusPercent = Mathf.Max(0f, gatheringBonusPercent);
         }
 
         public void ApplyEquipmentBonuses(int bonusHp, int bonusDef, int bonusAtk, int bonusMp)
@@ -250,12 +386,13 @@ namespace PixelFrontier.Player
 
         private void TickManaRegen(float deltaTime)
         {
-            if (_petMpRegenPerSecond <= 0f || !IsAlive || CurrentMP >= MaxMP || deltaTime <= 0f)
+            float perSecond = _petMpRegenPerSecond + EnchantManaRegenBonus;
+            if (perSecond <= 0f || !IsAlive || CurrentMP >= MaxMP || deltaTime <= 0f)
             {
                 return;
             }
 
-            _mpRegenAccumulator += _petMpRegenPerSecond * deltaTime;
+            _mpRegenAccumulator += perSecond * deltaTime;
             int wholeMp = Mathf.FloorToInt(_mpRegenAccumulator);
             if (wholeMp > 0)
             {
@@ -263,6 +400,33 @@ namespace PixelFrontier.Player
                 CurrentMP = Mathf.Min(MaxMP, CurrentMP + wholeMp);
                 PublishVitals();
             }
+        }
+
+        public void GrantBriefInvulnerability(float seconds)
+        {
+            _invulnerabilityTimer = Mathf.Max(_invulnerabilityTimer, Mathf.Max(0f, seconds));
+        }
+
+        public void SetBlocking(bool blocking)
+        {
+            _isBlocking = blocking;
+        }
+
+        public void TriggerParryWindow(float duration = 0.28f)
+        {
+            _parryWindowTimer = Mathf.Max(_parryWindowTimer, Mathf.Max(0.05f, duration));
+        }
+
+        public void ApplyTemporaryDefenseBuff(float damageReduction01, float durationSeconds)
+        {
+            _tempDamageReduction = Mathf.Clamp01(damageReduction01);
+            _tempDefBuffTimer = Mathf.Max(_tempDefBuffTimer, durationSeconds);
+        }
+
+        public void ApplyTemporaryAttackBuff(float atkMultiplier, float durationSeconds)
+        {
+            _tempAtkMultiplier = Mathf.Max(1f, atkMultiplier);
+            _tempAtkBuffTimer = Mathf.Max(_tempAtkBuffTimer, durationSeconds);
         }
 
         public void Heal(int amount)
@@ -284,12 +448,40 @@ namespace PixelFrontier.Player
                 return new DamageResult(0, false, false);
             }
 
+            // Perfect Parry Window: negates incoming damage and counter-strikes the attacker!
+            if (_parryWindowTimer > 0f)
+            {
+                _parryWindowTimer = 0f;
+                if (damageInfo.Attacker != null && damageInfo.Attacker.TryGetComponent(out IDamageable attackerDmg) && attackerDmg.IsAlive)
+                {
+                    var counterInfo = new DamageInfo(Attack, 2.0f, -damageInfo.HitDirection, 6.5f, gameObject);
+                    attackerDmg.TakeDamage(in counterInfo);
+                }
+                if (Application.isPlaying)
+                {
+                    AudioManager.Instance?.PlaySFX(SfxId.Pickup, 1.2f);
+                    EventBus.Publish(new FloatingWorldNoticeEvent(HitPopupPosition, "¡PARRY PERFECTO!", new Color(1f, 0.92f, 0.35f, 1f)));
+                }
+                return new DamageResult(0, false, false);
+            }
+
             DamageCalculator.CalculationResult calc = DamageCalculator.CalculatePsg2(
                 damageInfo.RawAttackerAtk,
                 Defense,
                 damageInfo.SkillMultiplier);
 
-            bool killed = ApplyDirectDamage(calc.Damage, calc.IsCritical);
+            int incomingDmg = calc.Damage;
+            if (damageInfo.Element != ElementType.Physical && ElementalResistPercent > 0f)
+                incomingDmg = Mathf.Max(1, Mathf.RoundToInt(incomingDmg * (1f - ElementalResistPercent * 0.01f)));
+            float reduction = _tempDamageReduction;
+            if (_isBlocking) reduction = Mathf.Max(reduction, 0.55f);
+            if (reduction > 0f)
+            {
+                incomingDmg = Mathf.Max(1, Mathf.RoundToInt(incomingDmg * (1f - Mathf.Clamp01(reduction))));
+            }
+
+            int applied = ReceivedDamage(incomingDmg);
+            bool killed = ApplyDirectDamage(incomingDmg, calc.IsCritical);
 
             if (invulnerabilityDuration > 0f && !killed)
             {
@@ -305,7 +497,14 @@ namespace PixelFrontier.Player
                 _controller.ApplyKnockback(kb);
             }
 
-            return new DamageResult(calc.Damage, calc.IsCritical, killed);
+            return new DamageResult(applied, calc.IsCritical, killed);
+        }
+
+        private static int ReceivedDamage(int damage)
+        {
+            int baseDamage = Mathf.Max(1, damage);
+            return AdventureSession.Current != null && AdventureSession.Current.CurseLeft > 0
+                ? Mathf.Min(baseDamage, int.MaxValue / 2) * 2 : baseDamage;
         }
 
         public bool ApplyDirectDamage(int damage, bool isCritical = false)
@@ -320,7 +519,7 @@ namespace PixelFrontier.Player
                 return false;
             }
 
-            int clampedDamage = Mathf.Max(1, damage);
+            int clampedDamage = ReceivedDamage(damage);
             CurrentHP = Mathf.Max(0, CurrentHP - clampedDamage);
 
             EventBus.Publish(new DamageDealtEvent(HitPopupPosition, clampedDamage, isCritical, true));
@@ -467,8 +666,6 @@ namespace PixelFrontier.Player
 
         private void HandleFairDeathReturnToTown()
         {
-            Time.timeScale = 1f;
-
             if (GameManager.Instance != null && GameManager.Instance.CurrentSaveData != null)
             {
                 PlayerSaveData save = GameManager.Instance.CurrentSaveData;
@@ -482,6 +679,9 @@ namespace PixelFrontier.Player
                 PixelFrontier.Crafting.SmeltingSystem.Instance?.SaveToPlayerData(save);
                 PixelFrontier.Pets.PetHatchery.Instance?.SaveToPlayerData(save);
                 PixelFrontier.Quests.QuestManager.Instance?.SaveToPlayerData(save);
+                PixelFrontier.World.FarmingSystem.Instance?.SaveToPlayerData(save);
+                PixelFrontier.World.TownProgressionSystem.Instance?.SaveToPlayerData(save);
+                PixelFrontier.Quests.ExtendedQuestTracker.Instance?.SaveToPlayerData(save);
                 save.lastSceneName = "02_TownHub";
                 GameManager.Instance.SaveGame();
             }

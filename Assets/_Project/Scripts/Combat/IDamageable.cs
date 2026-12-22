@@ -26,6 +26,7 @@ namespace PixelFrontier.Combat
         public GameObject Attacker { get; }
         public ToolType AttackerToolType { get; }
         public int AttackerToolTier { get; }
+        public ElementType Element { get; }
 
         public DamageInfo(
             int rawAttackerAtk,
@@ -34,7 +35,8 @@ namespace PixelFrontier.Combat
             float knockbackForce,
             GameObject attacker,
             ToolType attackerToolType = ToolType.None,
-            int attackerToolTier = 0)
+            int attackerToolTier = 0,
+            ElementType element = ElementType.Physical)
         {
             RawAttackerAtk = rawAttackerAtk;
             SkillMultiplier = skillMultiplier;
@@ -43,6 +45,7 @@ namespace PixelFrontier.Combat
             Attacker = attacker;
             AttackerToolType = attackerToolType;
             AttackerToolTier = attackerToolTier;
+            Element = element;
         }
     }
 

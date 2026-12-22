@@ -136,7 +136,23 @@ namespace PixelFrontier.World
                 }
             }
 
-            VFXManager.Instance?.SetBiomeAmbience(cfg.ambienceKind);
+            BiomeAtmosphereController atmosphere = FindAnyObjectByType<BiomeAtmosphereController>();
+            if (atmosphere == null)
+            {
+                atmosphere = GetComponent<BiomeAtmosphereController>() ?? gameObject.AddComponent<BiomeAtmosphereController>();
+            }
+            atmosphere.ApplyBiome(cfg.biomeIdentity);
+
+            if (cfg.ambienceKind != BiomeAmbienceKind.None)
+            {
+                VFXManager.Instance?.SetBiomeAmbience(cfg.ambienceKind);
+            }
+
+            if (Application.isPlaying && AudioManager.Instance != null)
+            {
+                AudioManager.Instance.PlayMusic(
+                    AudioManager.ResolveTrackForBiome(cfg.biomeIdentity, isBossEncounter: true, isNight: false));
+            }
         }
 
         private void Update()
@@ -223,13 +239,14 @@ namespace PixelFrontier.World
             if (CoopRuntimeBridge.IsCoopClient) return;
             if (waveEnemyPrefabs == null || waveEnemyPrefabs.Length == 0) return;
 
-            int activeNow = FindObjectsByType<EnemyAI>().Length;
+            int activeNow = EntityRegistry.CountAliveEnemies();
             int budget = Mathf.Max(0, maxActiveWaveEnemies - activeNow);
             int spawnCount = Mathf.Min(budget, ComputeCurrentWaveSpawnCount());
             if (spawnCount <= 0) return;
 
             float clampedOffset = Mathf.Min(spawnOffsetX, arenaHalfWidth - 2.2f);
-            float playerX = GameObject.FindWithTag("Player")?.transform.position.x ?? 0f;
+            Transform player = EntityRegistry.GetPlayerTransform();
+            float playerX = player != null ? player.position.x : 0f;
             for (int i = 0; i < spawnCount; i++)
             {
                 GameObject prefab = waveEnemyPrefabs[Random.Range(0, waveEnemyPrefabs.Length)];
@@ -258,7 +275,8 @@ namespace PixelFrontier.World
 
             if (bossPrefab != null)
             {
-                float playerX = GameObject.FindWithTag("Player")?.transform.position.x ?? 0f;
+                Transform player = EntityRegistry.GetPlayerTransform();
+                float playerX = player != null ? player.position.x : 0f;
                 float offset = Mathf.Min(spawnOffsetX * 0.7f, arenaHalfWidth - 3f);
                 float clampedX = playerX > 0f ? playerX - offset : playerX + offset;
                 clampedX = Mathf.Clamp(clampedX, -arenaHalfWidth + 3f, arenaHalfWidth - 3f);
@@ -290,7 +308,13 @@ namespace PixelFrontier.World
             _lastPublishedSecond = sec;
             _lastPublishedBoss = _bossSpawned;
             _lastPublishedVictory = _victory;
-            EventBus.Publish(new ArenaTimerChangedEvent(_remainingTime, _bossSpawned, _victory));
+            WorldConfigSO activeWorld = WorldSelectionState.SelectedWorld;
+            EventBus.Publish(new ArenaTimerChangedEvent(
+                _remainingTime,
+                _bossSpawned,
+                _victory,
+                activeWorld != null ? activeWorld.worldId : null,
+                activeWorld != null ? activeWorld.mode : GameModeType.Arena));
 
             if (CoopRuntimeBridge.IsCoopHost)
             {

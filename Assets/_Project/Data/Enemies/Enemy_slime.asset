@@ -19,12 +19,12 @@ MonoBehaviour:
   defense: 1
   attackDamage: 12
   moveSpeed: 2.5
-  dropItem: {fileID: 0}
+  dropItem: {fileID: 11400000, guid: c24d3925a1d87fc4e86c0094dd14bb92, type: 2}
   minDrops: 1
   maxDrops: 2
   goldDrop: 5
   inflictsStatus: 0
   statusEffect: 0
   statusApplyChance: 0.5
-  eggPickupPrefab: {fileID: 0}
-  eggDropChance: 0.12
+  eggPickupPrefab: {fileID: 5074029331351981086, guid: 43672f871ad2acb4cb82ae4037ab2369, type: 3}
+  eggDropChance: 0.25

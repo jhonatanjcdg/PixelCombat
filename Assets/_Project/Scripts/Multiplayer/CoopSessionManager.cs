@@ -109,6 +109,7 @@ namespace PixelFrontier.Multiplayer
 
         private readonly List<CoopPlayerSlotInfo> _playerSlots = new(MaxPlayers);
         private readonly List<CoopPublicRoomInfo> _publicRooms = new(10);
+        private readonly CoopReconnectionPolicy _reconnectionPolicy = new();
 
         private Lobby _activeLobby;
         private NetworkCombatSync _spawnedCombatSync;
@@ -117,6 +118,14 @@ namespace PixelFrontier.Multiplayer
         private float _pollTimer;
         private bool _isBusy;
         private bool _leavingExplicitly;
+        private bool _isReconnecting;
+        private float _reconnectCountdown;
+        private string _reconnectPlayerName = string.Empty;
+        private Func<string, string, Task<bool>> _reconnectAttemptOverrideForTests;
+
+        public CoopReconnectionPolicy ReconnectionPolicy => _reconnectionPolicy;
+        public bool IsReconnecting => _isReconnecting;
+        public float ReconnectCountdownSeconds => _isReconnecting ? Mathf.Max(0f, _reconnectCountdown) : 0f;
 
         public CoopSessionState State { get; private set; } = CoopSessionState.OfflineSolo;
         public string StatusMessage { get; private set; } = "Modo Solo listo.";
@@ -213,7 +222,22 @@ namespace PixelFrontier.Multiplayer
 
         private void Update()
         {
-            if (!Application.isPlaying || _activeLobby == null || _isBusy)
+            if (!Application.isPlaying)
+            {
+                return;
+            }
+
+            if (_isReconnecting && !_leavingExplicitly && !_isBusy)
+            {
+                _reconnectCountdown -= Time.unscaledDeltaTime;
+                if (_reconnectCountdown <= 0f)
+                {
+                    _ = ExecuteReconnectAttemptAsync();
+                }
+                return;
+            }
+
+            if (_activeLobby == null || _isBusy)
             {
                 return;
             }
@@ -393,6 +417,8 @@ namespace PixelFrontier.Multiplayer
 
                 CoopRuntimeBridge.SetSessionState(isCoopActive: true, isHost: true, playerCount: ActivePlayerCount);
                 SetState(CoopSessionState.InRoomHost, $"Sala creada · Código: {ActiveRoomCode} ({(isPrivate ? "Privada" : "Pública")})");
+                PixelFrontier.Quests.ExtendedQuestTracker.Instance?.RecordProgress(
+                    PixelFrontier.Quests.QuestObjectiveType.CoopSessionActivity, "session", 1);
                 _ = EnsureFriendsPresencePublishedAsync();
                 return true;
             }
@@ -592,6 +618,8 @@ namespace PixelFrontier.Multiplayer
                 }
 
                 networkManager.SceneManager.LoadScene("02_TownHub", LoadSceneMode.Single);
+                PixelFrontier.Quests.ExtendedQuestTracker.Instance?.RecordProgress(
+                    PixelFrontier.Quests.QuestObjectiveType.CoopSessionActivity, "session", 1);
                 return true;
             }
 
@@ -602,6 +630,9 @@ namespace PixelFrontier.Multiplayer
         {
             if (_leavingExplicitly) return;
             _leavingExplicitly = true;
+            _isReconnecting = false;
+            _reconnectCountdown = 0f;
+            _reconnectionPolicy.Reset();
 
             try
             {
@@ -686,6 +717,11 @@ namespace PixelFrontier.Multiplayer
             ActiveRoomName = _activeLobby.Name;
             ActiveRoomCode = !string.IsNullOrEmpty(_activeLobby.LobbyCode) ? _activeLobby.LobbyCode : relayObj.Value;
             IsRoomPrivate = _activeLobby.IsPrivate;
+            _reconnectPlayerName = ResolvePlayerName(null);
+            _reconnectionPolicy.SetActiveRoomCode(ActiveRoomCode);
+            _reconnectionPolicy.RecordReconnectSuccess();
+            _isReconnecting = false;
+            _reconnectCountdown = 0f;
 
             if (networkManager.IsListening)
             {
@@ -705,6 +741,8 @@ namespace PixelFrontier.Multiplayer
 
             CoopRuntimeBridge.SetSessionState(isCoopActive: true, isHost: false, playerCount: ActivePlayerCount);
             SetState(CoopSessionState.InRoomClient, $"Conectado a la sala {ActiveRoomName} ({ActiveRoomCode})");
+            PixelFrontier.Quests.ExtendedQuestTracker.Instance?.RecordProgress(
+                PixelFrontier.Quests.QuestObjectiveType.CoopSessionActivity, "session", 1);
             _ = EnsureFriendsPresencePublishedAsync();
             return true;
         }
@@ -764,6 +802,12 @@ namespace PixelFrontier.Multiplayer
                 _spawnedCombatSync?.UpdateSyncedPlayerCount(connectedCount);
                 _spawnedSessionState?.SetPlayerCountAuthoritative(connectedCount);
             }
+            else if (clientId == networkManager.LocalClientId)
+            {
+                _reconnectionPolicy.RecordReconnectSuccess();
+                _isReconnecting = false;
+                _reconnectCountdown = 0f;
+            }
             PublishStateChanged();
         }
 
@@ -771,16 +815,23 @@ namespace PixelFrontier.Multiplayer
         {
             if (_leavingExplicitly || networkManager == null) return;
 
-            // If we are a client and disconnected (or Host left), recover safely to Solo mode!
+            // If we are a client and disconnected transiently, try exponential backoff reconnection before falling back to Solo.
             if (!networkManager.IsServer && (clientId == networkManager.LocalClientId || clientId == NetworkManager.ServerClientId))
             {
-                _ = LeaveSessionAsync("El anfitrión cerró la sala o se perdió la conexión. Regresando al modo Solo.", returnToTownIfInCombatScene: true);
+                if (_isReconnecting) return;
+                TryScheduleClientReconnect("El anfitrión cerró la sala o se perdió la conexión. Regresando al modo Solo.");
                 return;
             }
 
             if (networkManager.IsServer)
             {
-                int remaining = Mathf.Clamp(Mathf.Max(1, networkManager.ConnectedClientsIds.Count - 1), 1, MaxPlayers);
+                int activeOthers = 0;
+                var ids = networkManager.ConnectedClientsIds;
+                for (int i = 0; i < ids.Count; i++)
+                {
+                    if (ids[i] != clientId) activeOthers++;
+                }
+                int remaining = Mathf.Clamp(Mathf.Max(1, activeOthers), 1, MaxPlayers);
                 CoopRuntimeBridge.SetSessionState(true, true, remaining);
                 _spawnedCombatSync?.UpdateSyncedPlayerCount(remaining);
                 _spawnedSessionState?.SetPlayerCountAuthoritative(remaining);
@@ -791,7 +842,103 @@ namespace PixelFrontier.Multiplayer
         private void HandleTransportFailure()
         {
             if (_leavingExplicitly) return;
+            if (!IsHost)
+            {
+                if (_isReconnecting) return;
+                TryScheduleClientReconnect("Error de red en la sesión Co-op. Regresando al modo Solo.");
+                return;
+            }
             _ = LeaveSessionAsync("Error de red en la sesión Co-op. Regresando al modo Solo.", returnToTownIfInCombatScene: true);
+        }
+
+        private void TryScheduleClientReconnect(string fallbackFailureMessage)
+        {
+            string roomCode = !string.IsNullOrEmpty(ActiveRoomCode) ? ActiveRoomCode : _reconnectionPolicy.LastRoomCode;
+            if (string.IsNullOrEmpty(roomCode))
+            {
+                _isReconnecting = false;
+                _ = LeaveSessionAsync(fallbackFailureMessage, returnToTownIfInCombatScene: true);
+                return;
+            }
+
+            float backoff = _reconnectionPolicy.RecordDisconnect(roomCode);
+            if (backoff < 0f)
+            {
+                _isReconnecting = false;
+                _reconnectionPolicy.Reset();
+                _ = LeaveSessionAsync(
+                    $"No se pudo reconectar a la sala {roomCode} tras {CoopReconnectionPolicy.MaxAttempts} intentos. Regresando al Pueblo en modo Solo.",
+                    returnToTownIfInCombatScene: true);
+                return;
+            }
+
+            _isReconnecting = true;
+            _reconnectCountdown = backoff;
+
+            UnhookNetworkCallbacks();
+            if (networkManager != null && networkManager.IsListening)
+            {
+                networkManager.Shutdown();
+            }
+            _activeLobby = null;
+
+            string msg = $"Conexión perdida. Reintentando ({_reconnectionPolicy.AttemptCount}/{CoopReconnectionPolicy.MaxAttempts}) en {backoff:0.0}s...";
+            SetState(CoopSessionState.Connecting, msg);
+            EventBus.Publish(new CoopToastMessageEvent(msg));
+        }
+
+        private async Task<bool> ExecuteReconnectAttemptAsync()
+        {
+            if (!_isReconnecting || _leavingExplicitly || _isBusy) return false;
+
+            string roomCode = _reconnectionPolicy.LastRoomCode;
+            if (string.IsNullOrEmpty(roomCode))
+            {
+                _isReconnecting = false;
+                await LeaveSessionAsync("Se perdió el código de sala. Regresando al modo Solo.", returnToTownIfInCombatScene: true);
+                return false;
+            }
+
+            _isReconnecting = false;
+            string playerName = !string.IsNullOrWhiteSpace(_reconnectPlayerName) ? _reconnectPlayerName : ResolvePlayerName(null);
+            bool ok = false;
+            try
+            {
+                ok = _reconnectAttemptOverrideForTests != null
+                    ? await _reconnectAttemptOverrideForTests(roomCode, playerName)
+                    : await JoinRoomByCodeAsync(roomCode, playerName);
+            }
+            catch
+            {
+                ok = false;
+            }
+
+            if (ok)
+            {
+                _reconnectionPolicy.RecordReconnectSuccess();
+                _reconnectCountdown = 0f;
+                EventBus.Publish(new CoopToastMessageEvent($"¡Reconectado a la sala {roomCode}!"));
+                CoopRuntimeBridge.OnClientRequestLateJoinWorldDelta?.Invoke();
+                return true;
+            }
+
+            TryScheduleClientReconnect($"No se pudo reconectar a la sala {roomCode}. Regresando al modo Solo.");
+            return false;
+        }
+
+        public void SetReconnectAttemptOverrideForTests(Func<string, string, Task<bool>> handler)
+        {
+            _reconnectAttemptOverrideForTests = handler;
+        }
+
+        public void TriggerTransientDisconnectForTests(string reason = null)
+        {
+            TryScheduleClientReconnect(string.IsNullOrWhiteSpace(reason) ? "Desconexión transitoria de prueba." : reason);
+        }
+
+        public Task<bool> ExecuteReconnectAttemptForTestsAsync()
+        {
+            return ExecuteReconnectAttemptAsync();
         }
 
         private async Task SendHeartbeatSafeAsync(string lobbyId)
@@ -1051,6 +1198,13 @@ namespace PixelFrontier.Multiplayer
             ActiveRoomCode = NormalizeRoomCode(roomCode);
             ActiveRoomName = roomName ?? "Test Room";
             State = asHost ? CoopSessionState.InRoomHost : CoopSessionState.InRoomClient;
+            _reconnectionPolicy.Reset();
+            if (!string.IsNullOrEmpty(ActiveRoomCode))
+            {
+                _reconnectionPolicy.SetActiveRoomCode(ActiveRoomCode);
+            }
+            _isReconnecting = false;
+            _reconnectCountdown = 0f;
             CoopRuntimeBridge.SetSessionState(true, asHost, ActivePlayerCount);
             SetState(State, $"Sala simulada {ActiveRoomCode} ({ActivePlayerCount}/{MaxPlayers})");
         }
@@ -1061,6 +1215,10 @@ namespace PixelFrontier.Multiplayer
             _publicRooms.Clear();
             ActiveRoomCode = string.Empty;
             ActiveRoomName = string.Empty;
+            _isReconnecting = false;
+            _reconnectCountdown = 0f;
+            _reconnectionPolicy.Reset();
+            _reconnectAttemptOverrideForTests = null;
             CoopRuntimeBridge.ClearSession();
             SetState(CoopSessionState.OfflineSolo, "Modo Solo listo.");
         }

@@ -73,6 +73,10 @@ PrefabInstance:
       value: "Se\xF1or Infernal"
       objectReference: {fileID: 0}
     - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: enemyData
+      value: 
+      objectReference: {fileID: 11400000, guid: e9fdcba04cdeb5a438189e9fd22656d1, type: 2}
+    - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
       propertyPath: gemReward
       value: 25
       objectReference: {fileID: 0}
@@ -82,7 +86,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
       propertyPath: attackDamage
-      value: 58
+      value: 216
       objectReference: {fileID: 0}
     - target: {fileID: 2158158459468380305, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
       propertyPath: minionPrefab
@@ -116,6 +120,86 @@ PrefabInstance:
       propertyPath: m_Sprite
       value: 
       objectReference: {fileID: 21300000, guid: 800646147be8b5440867e5a35b932d24, type: 3}
+    - target: {fileID: 1607414395295021441, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: animationKind
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 1607414395295021441, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: idle.Array.data[0]
+      value: 
+      objectReference: {fileID: 21300000, guid: 800646147be8b5440867e5a35b932d24, type: 3}
+    - target: {fileID: 1607414395295021441, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: idle.Array.data[1]
+      value: 
+      objectReference: {fileID: 21300002, guid: aeda55aaf29947149ac85185fa92384c, type: 3}
+    - target: {fileID: 1607414395295021441, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: idle.Array.data[2]
+      value: 
+      objectReference: {fileID: 21300004, guid: aeda55aaf29947149ac85185fa92384c, type: 3}
+    - target: {fileID: 1607414395295021441, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: idle.Array.data[3]
+      value: 
+      objectReference: {fileID: 21300006, guid: aeda55aaf29947149ac85185fa92384c, type: 3}
+    - target: {fileID: 1607414395295021441, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: move.Array.data[0]
+      value: 
+      objectReference: {fileID: 21300008, guid: aeda55aaf29947149ac85185fa92384c, type: 3}
+    - target: {fileID: 1607414395295021441, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: move.Array.data[1]
+      value: 
+      objectReference: {fileID: 21300010, guid: aeda55aaf29947149ac85185fa92384c, type: 3}
+    - target: {fileID: 1607414395295021441, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: move.Array.data[2]
+      value: 
+      objectReference: {fileID: 21300012, guid: aeda55aaf29947149ac85185fa92384c, type: 3}
+    - target: {fileID: 1607414395295021441, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: move.Array.data[3]
+      value: 
+      objectReference: {fileID: 21300014, guid: aeda55aaf29947149ac85185fa92384c, type: 3}
+    - target: {fileID: 1607414395295021441, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: move.Array.data[4]
+      value: 
+      objectReference: {fileID: 21300016, guid: aeda55aaf29947149ac85185fa92384c, type: 3}
+    - target: {fileID: 1607414395295021441, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: move.Array.data[5]
+      value: 
+      objectReference: {fileID: 21300018, guid: aeda55aaf29947149ac85185fa92384c, type: 3}
+    - target: {fileID: 1607414395295021441, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: windup
+      value: 
+      objectReference: {fileID: 21300020, guid: aeda55aaf29947149ac85185fa92384c, type: 3}
+    - target: {fileID: 1607414395295021441, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: impact
+      value: 
+      objectReference: {fileID: 21300022, guid: aeda55aaf29947149ac85185fa92384c, type: 3}
+    - target: {fileID: 1607414395295021441, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: recover
+      value: 
+      objectReference: {fileID: 21300024, guid: aeda55aaf29947149ac85185fa92384c, type: 3}
+    - target: {fileID: 1607414395295021441, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: hurt
+      value: 
+      objectReference: {fileID: 21300026, guid: aeda55aaf29947149ac85185fa92384c, type: 3}
+    - target: {fileID: 1607414395295021441, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: rise
+      value: 
+      objectReference: {fileID: 21300028, guid: aeda55aaf29947149ac85185fa92384c, type: 3}
+    - target: {fileID: 1607414395295021441, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: fall
+      value: 
+      objectReference: {fileID: 21300030, guid: aeda55aaf29947149ac85185fa92384c, type: 3}
+    - target: {fileID: 1607414395295021441, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: charge
+      value: 
+      objectReference: {fileID: 21300032, guid: aeda55aaf29947149ac85185fa92384c, type: 3}
+    - target: {fileID: 1607414395295021441, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: volley
+      value: 
+      objectReference: {fileID: 21300034, guid: aeda55aaf29947149ac85185fa92384c, type: 3}
+    - target: {fileID: 1607414395295021441, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+      propertyPath: summon
+      value: 
+      objectReference: {fileID: 21300036, guid: aeda55aaf29947149ac85185fa92384c, type: 3}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []

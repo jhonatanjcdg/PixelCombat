@@ -19,12 +19,30 @@ namespace PixelFrontier.UI
         [SerializeField] private Color defaultSlotColor = new(0.18f, 0.22f, 0.30f, 0.92f);
         [SerializeField] private Color selectedSlotColor = new(0.46f, 0.36f, 0.14f, 0.98f);
 
+        [Header("Commercial Pixel Art Frames")]
+        [SerializeField] private Sprite hotbarFrameSprite;
+        [SerializeField] private Sprite slotNormalSprite;
+        [SerializeField] private Sprite slotActiveSprite;
+        [SerializeField] private float framePpuMultiplier = 2.083333f;
+        [SerializeField] private float slotPpuMultiplier = 2.083333f;
+
         private float _feedbackTimer;
         private int _selectedSlotIndex = 0;
 
         private void Awake()
         {
-            ModalVisualTheme.ApplyHudFrame(GetComponent<UnityEngine.UI.Image>(), ModalVisualTheme.Trim.Brass);
+            var frameImg = GetComponent<UnityEngine.UI.Image>();
+            if (hotbarFrameSprite != null && frameImg != null)
+            {
+                frameImg.sprite = hotbarFrameSprite;
+                frameImg.type = UnityEngine.UI.Image.Type.Sliced;
+                frameImg.pixelsPerUnitMultiplier = framePpuMultiplier;
+                frameImg.color = Color.white;
+            }
+            else
+            {
+                ModalVisualTheme.ApplyHudFrame(frameImg, ModalVisualTheme.Trim.Brass);
+            }
             if (slotButtons != null)
             {
                 for (int i = 0; i < slotButtons.Length; i++)
@@ -93,9 +111,20 @@ namespace PixelFrontier.UI
                 if (slotBackgrounds != null && i < slotBackgrounds.Length && slotBackgrounds[i] != null)
                 {
                     bool selected = i == _selectedSlotIndex;
-                    ModalVisualTheme.ApplyHudFrame(slotBackgrounds[i],
-                        selected ? ModalVisualTheme.Trim.Brass : ModalVisualTheme.Trim.Azure, action: selected);
-                    slotBackgrounds[i].color = Color.Lerp(Color.white, selected ? selectedSlotColor : defaultSlotColor, 0.22f);
+                    if (slotNormalSprite != null && slotActiveSprite != null)
+                    {
+                        slotBackgrounds[i].sprite = selected ? slotActiveSprite : slotNormalSprite;
+                        slotBackgrounds[i].type = UnityEngine.UI.Image.Type.Sliced;
+                        slotBackgrounds[i].pixelsPerUnitMultiplier = slotPpuMultiplier;
+                        slotBackgrounds[i].color = Color.white;
+                        slotBackgrounds[i].rectTransform.localScale = selected ? new Vector3(1.06f, 1.06f, 1f) : Vector3.one;
+                    }
+                    else
+                    {
+                        ModalVisualTheme.ApplyHudFrame(slotBackgrounds[i],
+                            selected ? ModalVisualTheme.Trim.Brass : ModalVisualTheme.Trim.Azure, action: selected);
+                        slotBackgrounds[i].color = Color.Lerp(Color.white, selected ? selectedSlotColor : defaultSlotColor, 0.22f);
+                    }
                 }
             }
         }
@@ -138,7 +167,7 @@ namespace PixelFrontier.UI
                 inv.UseHotbarSlot(index, playerStats, out string msg);
                 if (isBook && combinationPanel != null)
                 {
-                    combinationPanel.SetActive(true);
+                    UIModalManager.OpenPanel(combinationPanel);
                 }
                 if (feedbackText != null && !string.IsNullOrEmpty(msg))
                 {
@@ -153,7 +182,7 @@ namespace PixelFrontier.UI
             else if (feedbackText != null)
             {
                 feedbackText.text = isConsumableOrTrap
-                    ? $"{slot.item.displayName} (Pulsa ATK para usar)"
+                    ? UIPlatformHints.FormatInteractPrompt($"{slot.item.displayName} (Pulsa ATK para usar)")
                     : slot.item.displayName;
                 _feedbackTimer = 1.8f;
             }

@@ -1,4 +1,5 @@
 using System.Collections;
+using PixelFrontier.World;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -86,6 +87,7 @@ namespace PixelFrontier.Core
         {
             if (Instance != null && Instance != this)
             {
+                enabled = false;
                 Destroy(gameObject);
                 return;
             }
@@ -136,6 +138,7 @@ namespace PixelFrontier.Core
         {
             MusicVolume = Mathf.Clamp01(volume);
             PlayerPrefs.SetFloat(MusicVolumePrefKey, MusicVolume);
+            PlayerPrefs.Save();
             ApplyMusicVolumes();
         }
 
@@ -143,6 +146,7 @@ namespace PixelFrontier.Core
         {
             SfxVolume = Mathf.Clamp01(volume);
             PlayerPrefs.SetFloat(SfxVolumePrefKey, SfxVolume);
+            PlayerPrefs.Save();
         }
 
         public AudioClip GetMusicClip(MusicTrack track)
@@ -310,6 +314,37 @@ namespace PixelFrontier.Core
         {
             MusicVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(MusicVolumePrefKey, 0.7f));
             SfxVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(SfxVolumePrefKey, 0.85f));
+        }
+
+        public static MusicTrack ResolveTrackForBiome(BiomeIdentityType biome, bool isBossEncounter, bool isNight)
+        {
+            if (isBossEncounter) return MusicTrack.ArenaBoss;
+            if (isNight || biome == BiomeIdentityType.Darklands || biome == BiomeIdentityType.InfernoDepths)
+            {
+                return MusicTrack.SurvivalNight;
+            }
+            return MusicTrack.Exploration;
+        }
+
+        public void PlayFootstep(FootstepSurfaceType surface)
+        {
+            AudioClip clip = sfxPickup != null ? sfxPickup : sfxHit;
+            if (clip == null || _sfxPool == null || _sfxPool.Length == 0) return;
+
+            float pitch = surface switch
+            {
+                FootstepSurfaceType.Stone => Random.Range(1.05f, 1.15f),
+                FootstepSurfaceType.Snow => Random.Range(0.80f, 0.90f),
+                FootstepSurfaceType.Wood => Random.Range(0.92f, 1.02f),
+                FootstepSurfaceType.Ash => Random.Range(0.75f, 0.86f),
+                _ => Random.Range(0.95f, 1.05f)
+            };
+
+            AudioSource src = _sfxPool[_sfxPoolCursor];
+            _sfxPoolCursor = (_sfxPoolCursor + 1) % _sfxPool.Length;
+            src.pitch = pitch;
+            src.volume = 1f;
+            src.PlayOneShot(clip, Mathf.Clamp01(SfxVolume * 0.30f));
         }
 
         private void ApplyMusicVolumes()

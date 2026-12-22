@@ -14,11 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Crafting.CombinationRecipeSO
   recipeId: bow_gold
   ingredients:
-  - {fileID: 11400000, guid: 3d71230cb21f7d1428657a709dd01554, type: 2}
-  - {fileID: 11400000, guid: 243bf6ef467b8bb4990953b47ecab9b0, type: 2}
+  - {fileID: 11400000, guid: e8cb0726ccc1484a9a0b2b7aba656eee, type: 2}
+  - {fileID: 11400000, guid: 9c9e1b4a4db3454999607861957a77fa, type: 2}
   - {fileID: 11400000, guid: 8196991b07c7ee741b64485e84f1886f, type: 2}
   isOrderSensitive: 0
   resultItem: {fileID: 11400000, guid: 1bc3d5f252e1b1a46826f3191d483bf0, type: 2}
   resultQuantity: 1
-  baseSuccessRate: 60
-  requiredBookId: combo_book_2
+  baseSuccessRate: 100
+  requiredBookId: book_2

@@ -14,11 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Crafting.CombinationRecipeSO
   recipeId: copper_armor
   ingredients:
-  - {fileID: 11400000, guid: 70fae3dd9e6c4bc498b9dd9150573fcc, type: 2}
-  - {fileID: 11400000, guid: e3b5fffdecd9df943984e7c6e183a1b9, type: 2}
-  - {fileID: 11400000, guid: e3b5fffdecd9df943984e7c6e183a1b9, type: 2}
+  - {fileID: 11400000, guid: 6b31acad742a4043a4a407fcbba00099, type: 2}
+  - {fileID: 11400000, guid: 8b30934865fa45c0a2da4d049408698f, type: 2}
+  - {fileID: 11400000, guid: 03e0b1f238804da9a49205d0556fd513, type: 2}
   isOrderSensitive: 0
   resultItem: {fileID: 11400000, guid: 485172215a95dcd4cb24de38c1429e74, type: 2}
   resultQuantity: 1
-  baseSuccessRate: 82
+  baseSuccessRate: 100
   requiredBookId: 

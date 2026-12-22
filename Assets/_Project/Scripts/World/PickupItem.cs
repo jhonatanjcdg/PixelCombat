@@ -312,12 +312,6 @@ namespace PixelFrontier.World
         {
             _collected = true;
 
-            if (_networkDropId > 0)
-            {
-                ActiveNetworkDrops.Remove(_networkDropId);
-                CoopRuntimeBridge.OnCoopRequestClaimDroppedItem?.Invoke(_networkDropId);
-            }
-
             string resolvedId = itemData != null && !string.IsNullOrEmpty(itemData.itemId) ? itemData.itemId : itemId;
             string resolvedName = itemData != null && !string.IsNullOrEmpty(itemData.displayName) ? itemData.displayName : displayName;
             int effectiveAmount = amount;
@@ -336,8 +330,27 @@ namespace PixelFrontier.World
                 ItemDataSO resolvedItem = itemData != null ? itemData : inv.ItemDatabase?.GetItemById(resolvedId);
                 if (resolvedItem != null)
                 {
-                    inv.AddItem(resolvedItem, effectiveAmount);
+                    int remaining = inv.AddItem(resolvedItem, effectiveAmount);
+                    int added = effectiveAmount - remaining;
                     newTotal = inv.GetItemCount(resolvedItem);
+
+                    if (remaining > 0)
+                    {
+                        if (added > 0)
+                        {
+                            SessionCounts[resolvedId] = newTotal;
+                            EventBus.Publish(new PickupCollectedEvent(resolvedId, resolvedName, added, newTotal));
+                        }
+                        else
+                        {
+                            EventBus.Publish(new CoopToastMessageEvent("Mochila llena: libera espacio para recoger objetos."));
+                        }
+
+                        amount = remaining;
+                        _collected = false;
+                        _delayTimer = 0.75f;
+                        return;
+                    }
                 }
                 else
                 {
@@ -351,12 +364,19 @@ namespace PixelFrontier.World
                 AddToSaveInventory(resolvedId, effectiveAmount);
             }
 
+            if (_networkDropId > 0)
+            {
+                ActiveNetworkDrops.Remove(_networkDropId);
+                CoopRuntimeBridge.OnCoopRequestClaimDroppedItem?.Invoke(_networkDropId);
+            }
+
             SessionCounts[resolvedId] = newTotal;
             EventBus.Publish(new PickupCollectedEvent(resolvedId, resolvedName, effectiveAmount, newTotal));
 
             if (_isDynamicInstance)
             {
-                Destroy(gameObject);
+                if (Application.isPlaying) Destroy(gameObject);
+                else DestroyImmediate(gameObject);
             }
             else if (ObjectPool.Instance != null)
             {

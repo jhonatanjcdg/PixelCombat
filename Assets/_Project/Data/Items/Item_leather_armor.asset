@@ -19,12 +19,27 @@ MonoBehaviour:
   category: 3
   rarity: 1
   maxStack: 1
-  sellPrice: 28
+  sellPrice: 24
   bonusHP: 25
   bonusDEF: 5
   bonusATK: 0
   bonusMP: 0
   attackSpeed: 1
   knockback: 3
+  grantsImmunityMask: 0
   healAmount: 0
+  restoreStaminaAmount: 0
+  curesStatusMask: 0
   unlockedBookId: 
+  petId: 
+  cardBonusATK: 0
+  cardBonusDEF: 0
+  toolType: 0
+  toolTier: 0
+  weaponAttackType: 0
+  manaCost: 0
+  projectileSpeed: 13.5
+  projectileType: 0
+  inflictsBurn: 0
+  inflictsFreeze: 0
+  sourceLocationHint: 

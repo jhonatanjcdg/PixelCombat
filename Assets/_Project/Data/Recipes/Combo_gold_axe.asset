@@ -14,11 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Crafting.CombinationRecipeSO
   recipeId: gold_axe
   ingredients:
-  - {fileID: 11400000, guid: fea818527a765424b9058e53357f026d, type: 2}
+  - {fileID: 11400000, guid: e8cb0726ccc1484a9a0b2b7aba656eee, type: 2}
+  - {fileID: 11400000, guid: e8cb0726ccc1484a9a0b2b7aba656eee, type: 2}
   - {fileID: 11400000, guid: 3d71230cb21f7d1428657a709dd01554, type: 2}
-  - {fileID: 11400000, guid: 9a1568b6fa2adc44ba4dbdcbcc9812c5, type: 2}
   isOrderSensitive: 0
   resultItem: {fileID: 11400000, guid: d42c2fc3ae423b440aeb239f3ae54d6f, type: 2}
   resultQuantity: 1
-  baseSuccessRate: 80
+  baseSuccessRate: 100
   requiredBookId: 

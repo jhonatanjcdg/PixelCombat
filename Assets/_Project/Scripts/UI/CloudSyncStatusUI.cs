@@ -38,6 +38,11 @@ namespace PixelFrontier.UI
 
         private void Awake()
         {
+            var kit = UIStyleToolkit.GetKit();
+            IconUI.Action(syncButton, kit?.coop);
+            IconUI.Action(keepLocalButton, kit?.scroll);
+            IconUI.Action(useCloudButton, kit?.coop);
+            IconUI.Action(cancelConflictButton, kit?.exit);
             if (syncButton != null) syncButton.onClick.AddListener(HandleSyncClicked);
             if (keepLocalButton != null) keepLocalButton.onClick.AddListener(() => ResolveConflict(true));
             if (useCloudButton != null) useCloudButton.onClick.AddListener(() => ResolveConflict(false));
@@ -86,6 +91,9 @@ namespace PixelFrontier.UI
                 SmeltingSystem.Instance?.SaveToPlayerData(save);
                 PetHatchery.Instance?.SaveToPlayerData(save);
                 QuestManager.Instance?.SaveToPlayerData(save);
+                PixelFrontier.World.FarmingSystem.Instance?.SaveToPlayerData(save);
+                PixelFrontier.World.TownProgressionSystem.Instance?.SaveToPlayerData(save);
+                PixelFrontier.Quests.ExtendedQuestTracker.Instance?.SaveToPlayerData(save);
             };
 
             CloudSaveManager.OnApplyDownloadedSaveToManagers = save =>
@@ -99,6 +107,10 @@ namespace PixelFrontier.UI
                 SmeltingSystem.Instance?.LoadFromPlayerData(save);
                 PetHatchery.Instance?.LoadFromPlayerData(save);
                 QuestManager.Instance?.LoadFromPlayerData(save);
+                PixelFrontier.World.FarmingSystem.Instance?.LoadFromPlayerData(save);
+                PixelFrontier.World.TownProgressionSystem.Instance?.LoadFromPlayerData(save);
+                PixelFrontier.World.CodexAchievementSystem.Instance?.LoadFromPlayerData(save);
+                PixelFrontier.Quests.ExtendedQuestTracker.Instance?.LoadFromPlayerData(save);
                 if (mainMenuUI != null)
                 {
                     mainMenuUI.RefreshContinueButton();
@@ -110,6 +122,7 @@ namespace PixelFrontier.UI
         {
             CloudSaveManager mgr = CloudSaveManager.EnsureInstance();
             await mgr.SyncNowAsync();
+            if (this == null) return;
             if (mainMenuUI != null)
             {
                 mainMenuUI.RefreshContinueButton();
@@ -121,6 +134,7 @@ namespace PixelFrontier.UI
             HideConflictDialog();
             CloudSaveManager mgr = CloudSaveManager.EnsureInstance();
             await mgr.ResolvePendingConflictAsync(keepLocal);
+            if (this == null) return;
             if (mainMenuUI != null)
             {
                 mainMenuUI.RefreshContinueButton();
@@ -142,7 +156,7 @@ namespace PixelFrontier.UI
             if (conflictDialogRoot == null) return;
             var root = conflictDialogRoot.transform;
             ModalVisualTheme.ApplyOverlay(root, root.Find("ConflictCard") ?? root);
-            conflictDialogRoot.SetActive(true);
+            UIModalManager.OpenPanel(conflictDialogRoot);
             if (conflictReasonText != null) conflictReasonText.text = report.Reason;
             if (localSummaryText != null) localSummaryText.text = $"LOCAL\n{CloudSaveConflictResolver.FormatSummary(local)}";
             if (cloudSummaryText != null) cloudSummaryText.text = $"NUBE\n{CloudSaveConflictResolver.FormatSummary(cloud)}";
@@ -150,7 +164,8 @@ namespace PixelFrontier.UI
 
         public void HideConflictDialog()
         {
-            if (conflictDialogRoot != null) conflictDialogRoot.SetActive(false);
+            if (UIModalManager.Instance != null) UIModalManager.Instance.CloseModal(conflictDialogRoot);
+            else if (conflictDialogRoot != null) conflictDialogRoot.SetActive(false);
         }
 
         private void ApplyVisualState(CloudSyncState state, string message)

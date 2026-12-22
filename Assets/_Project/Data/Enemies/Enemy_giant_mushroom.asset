@@ -27,4 +27,4 @@ MonoBehaviour:
   statusEffect: 0
   statusApplyChance: 0.65
   eggPickupPrefab: {fileID: 0}
-  eggDropChance: 0.12
+  eggDropChance: 0

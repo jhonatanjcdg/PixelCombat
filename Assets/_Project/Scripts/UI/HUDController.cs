@@ -25,6 +25,8 @@ namespace PixelFrontier.UI
         [SerializeField] private TextMeshProUGUI hpValueText;
         [SerializeField] private UnityEngine.UI.Image mpFillImage;
         [SerializeField] private TextMeshProUGUI mpValueText;
+        [SerializeField] private UnityEngine.UI.Image xpFillImage;
+        [SerializeField] private TextMeshProUGUI levelBadgeText;
 
         [Header("Currency Strip (Icons + Numbers)")]
         [SerializeField] private TextMeshProUGUI goldCountText;
@@ -37,6 +39,11 @@ namespace PixelFrontier.UI
         [Header("Auto-Attack Toggle")]
         [SerializeField] private UnityEngine.UI.Button autoAttackButton;
         [SerializeField] private UnityEngine.UI.Image autoAttackBackground;
+        [SerializeField] private UnityEngine.UI.Image autoAttackIconImage;
+        [SerializeField] private Sprite autoAttackOnBgSprite;
+        [SerializeField] private Sprite autoAttackOffBgSprite;
+        [SerializeField] private Sprite autoAttackOnIconSprite;
+        [SerializeField] private Sprite autoAttackOffIconSprite;
         [SerializeField] private TextMeshProUGUI autoAttackLabel;
         [SerializeField] private Color autoOffColor = new(0.18f, 0.21f, 0.28f, 0.92f);
         [SerializeField] private Color autoOnColor = new(0.16f, 0.62f, 0.34f, 0.95f);
@@ -49,6 +56,7 @@ namespace PixelFrontier.UI
         [Header("Panels & Prompts (Phase 2)")]
         [SerializeField] private UnityEngine.UI.Button inventoryButton;
         [SerializeField] private UnityEngine.UI.Button pauseButton;
+        [SerializeField] private GameObject questNotificationBadge;
         [SerializeField] private GameObject inventoryPanel;
         [SerializeField] private GameObject pausePanel;
         [SerializeField] private GameObject interactButtonRoot;
@@ -66,6 +74,13 @@ namespace PixelFrontier.UI
         [SerializeField] private GameObject bossBarRoot;
         [SerializeField] private TextMeshProUGUI bossNameText;
         [SerializeField] private UnityEngine.UI.Image bossHpFill;
+
+        [Header("Phase 6 Android HUD (Minimap & Quest Tracker)")]
+        [SerializeField] private MinimapHUD minimapHud;
+        [SerializeField] private QuestTrackerHUD questTrackerHud;
+
+        public MinimapHUD Minimap => minimapHud;
+        public QuestTrackerHUD QuestTracker => questTrackerHud;
 
         private void Awake()
         {
@@ -119,14 +134,24 @@ namespace PixelFrontier.UI
             EventBus.Subscribe<ArenaTimerChangedEvent>(HandleArenaTimerChanged);
             EventBus.Subscribe<BossHealthChangedEvent>(HandleBossHealthChanged);
             EventBus.Subscribe<DayNightChangedEvent>(HandleDayNightChanged);
+            EventBus.Subscribe<PlayerXpChangedEvent>(HandleXpChanged);
+            EventBus.Subscribe<PlayerLevelUpEvent>(HandleLevelUp);
+            EventBus.Subscribe<QuestsUpdatedEvent>(HandleQuestsUpdated);
 
+            EnsureDiscreteXpBar();
+            EnsurePhase6HudWidgets();
+            ApplyModeVisibility(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);
+            UIAccessibilitySettings.OnSettingsChanged += HandleAccessibilityChanged;
             RefreshInitialCounters();
             RefreshHeroPortrait();
             RefreshCurrencyCounters();
+            RefreshXpDisplay();
+            RefreshQuestBadge();
         }
 
         private void OnDisable()
         {
+            UIAccessibilitySettings.OnSettingsChanged -= HandleAccessibilityChanged;
             _backAction?.Disable();
             EventBus.Unsubscribe<PlayerVitalsChangedEvent>(HandleVitalsChanged);
             EventBus.Unsubscribe<AutoAttackToggledEvent>(HandleAutoAttackToggled);
@@ -137,6 +162,9 @@ namespace PixelFrontier.UI
             EventBus.Unsubscribe<ArenaTimerChangedEvent>(HandleArenaTimerChanged);
             EventBus.Unsubscribe<BossHealthChangedEvent>(HandleBossHealthChanged);
             EventBus.Unsubscribe<DayNightChangedEvent>(HandleDayNightChanged);
+            EventBus.Unsubscribe<PlayerXpChangedEvent>(HandleXpChanged);
+            EventBus.Unsubscribe<PlayerLevelUpEvent>(HandleLevelUp);
+            EventBus.Unsubscribe<QuestsUpdatedEvent>(HandleQuestsUpdated);
         }
 
         private void Update()
@@ -181,8 +209,8 @@ namespace PixelFrontier.UI
                 }
                 else
                 {
-                    Time.timeScale = 1f;
-                    pausePanel.SetActive(false);
+                    if (UIModalManager.Instance != null) UIModalManager.Instance.CloseModal(pausePanel);
+                    else pausePanel.SetActive(false);
                 }
                 touchControls?.ReleaseAllInputs();
                 return true;
@@ -201,7 +229,7 @@ namespace PixelFrontier.UI
 
         public bool HasAnyOpenModal()
         {
-            if (UIModalManager.Instance != null && UIModalManager.Instance.HasOpenModal) return true;
+            if (UIModalManager.Instance != null) return UIModalManager.Instance.HasOpenModal;
             if (inventoryPanel != null && inventoryPanel.activeSelf) return true;
             if (modalPanels != null)
             {
@@ -218,7 +246,11 @@ namespace PixelFrontier.UI
 
         public void CloseAllModalPanels()
         {
-            UIModalManager.Instance?.CloseAllModals();
+            if (UIModalManager.Instance != null)
+            {
+                UIModalManager.Instance.CloseAllModals();
+                return;
+            }
             if (inventoryPanel != null && inventoryPanel.activeSelf) inventoryPanel.SetActive(false);
             if (modalPanels != null)
             {
@@ -235,6 +267,7 @@ namespace PixelFrontier.UI
         private void Start()
         {
             StyleGameplayHud();
+            UIAccessibilitySettings.ApplyAllToScene();
             if (playerCombat != null)
             {
                 UpdateAutoAttackVisual(playerCombat.IsAutoAttackEnabled);
@@ -253,23 +286,6 @@ namespace PixelFrontier.UI
             StyleHudNumber(woodCountText, Color.white);
             StyleHudNumber(stoneCountText, Color.white);
             StyleHudNumber(gelatinCountText, Color.white);
-            if (modeClockText != null && modeClockText.name == "TownClockLabel")
-            {
-                RectTransform label = modeClockText.rectTransform;
-                var badge = new GameObject("TownClockBacking", typeof(RectTransform), typeof(Image));
-                var rect = (RectTransform)badge.transform;
-                rect.SetParent(label.parent, false);
-                rect.SetSiblingIndex(label.GetSiblingIndex());
-                rect.anchorMin = label.anchorMin;
-                rect.anchorMax = label.anchorMax;
-                rect.pivot = label.pivot;
-                rect.anchoredPosition = label.anchoredPosition + Vector2.up * 4f;
-                rect.sizeDelta = new Vector2(284f, label.sizeDelta.y + 8f);
-                var backing = badge.GetComponent<Image>();
-                backing.raycastTarget = false;
-                ModalVisualTheme.ApplyHudFrame(backing, Trim.Brass);
-                modeClockText.color = new Color32(255, 226, 164, 255);
-            }
             if (interactPromptText != null)
             {
                 interactPromptText.color = new Color32(249, 242, 213, 255);
@@ -278,6 +294,7 @@ namespace PixelFrontier.UI
 
             foreach (Image image in GetComponentsInChildren<Image>(true))
             {
+                if (image.sprite != null) continue;
                 switch (image.name)
                 {
                     case "VitalsPanel":
@@ -288,10 +305,13 @@ namespace PixelFrontier.UI
                     case "ResourceCounters":
                         ModalVisualTheme.ApplyHudFrame(image, Trim.Brass);
                         break;
+                    case "Btn_Skill1":
+                    case "Btn_Skill2":
                     case "CoopButton":
                     case "FriendsButton":
                         ModalVisualTheme.ApplyHudFrame(image, Trim.Azure, action: true);
                         break;
+                    case "Btn_Dodge":
                     case "QuestsButton":
                     case "InteractButton":
                         ModalVisualTheme.ApplyHudFrame(image, Trim.Jade, action: true);
@@ -307,6 +327,7 @@ namespace PixelFrontier.UI
         private static void StyleHudNumber(TMP_Text label, Color color)
         {
             if (label == null) return;
+            UIAccessibilitySettings.RestoreTextMetrics(label);
             label.color = color;
             label.fontStyle |= FontStyles.Bold;
             label.enableAutoSizing = true;
@@ -352,6 +373,74 @@ namespace PixelFrontier.UI
             if (mpValueText != null)
             {
                 mpValueText.text = $"{evt.CurrentMP}/{evt.MaxMP}";
+            }
+        }
+
+        private void EnsureDiscreteXpBar()
+        {
+            if (xpFillImage != null || mpFillImage == null) return;
+            Transform parent = mpFillImage.transform.parent;
+            if (parent == null) return;
+
+            var bgGo = new GameObject("XPBarBackground", typeof(RectTransform), typeof(Image));
+            bgGo.transform.SetParent(parent, false);
+            var bgRect = (RectTransform)bgGo.transform;
+            RectTransform mpRect = mpFillImage.rectTransform;
+            bgRect.anchorMin = new Vector2(mpRect.anchorMin.x, Mathf.Max(0f, mpRect.anchorMin.y - 0.08f));
+            bgRect.anchorMax = new Vector2(mpRect.anchorMax.x, mpRect.anchorMin.y);
+            bgRect.offsetMin = new Vector2(mpRect.offsetMin.x, -7f);
+            bgRect.offsetMax = new Vector2(mpRect.offsetMax.x, -2f);
+            var bgImg = bgGo.GetComponent<Image>();
+            bgImg.color = new Color(0.08f, 0.10f, 0.14f, 0.78f);
+
+            var fillGo = new GameObject("XPBarFill", typeof(RectTransform), typeof(Image));
+            fillGo.transform.SetParent(bgGo.transform, false);
+            var fillRect = (RectTransform)fillGo.transform;
+            fillRect.anchorMin = Vector2.zero;
+            fillRect.anchorMax = Vector2.one;
+            fillRect.offsetMin = Vector2.zero;
+            fillRect.offsetMax = Vector2.zero;
+            xpFillImage = fillGo.GetComponent<Image>();
+            xpFillImage.type = Image.Type.Filled;
+            xpFillImage.fillMethod = Image.FillMethod.Horizontal;
+            xpFillImage.color = new Color(0.32f, 0.86f, 0.62f, 0.95f);
+            xpFillImage.fillAmount = 0f;
+        }
+
+        private void HandleXpChanged(PlayerXpChangedEvent evt)
+        {
+            if (xpFillImage != null)
+            {
+                xpFillImage.fillAmount = evt.XpToNext > 0 ? Mathf.Clamp01((float)evt.CurrentXp / evt.XpToNext) : 1f;
+            }
+            if (levelBadgeText != null)
+            {
+                levelBadgeText.text = $"Nv.{evt.Level}";
+            }
+        }
+
+        private void HandleLevelUp(PlayerLevelUpEvent evt)
+        {
+            if (levelBadgeText != null)
+            {
+                levelBadgeText.text = $"Nv.{evt.NewLevel}";
+            }
+            RefreshXpDisplay();
+        }
+
+        private void RefreshXpDisplay()
+        {
+            PlayerSaveData save = GameManager.Instance?.CurrentSaveData;
+            if (save == null) return;
+            int level = Mathf.Max(1, save.level);
+            int req = PlayerProgression.GetXpRequiredForNextLevel(level);
+            if (xpFillImage != null)
+            {
+                xpFillImage.fillAmount = req > 0 ? Mathf.Clamp01((float)save.experience / req) : 1f;
+            }
+            if (levelBadgeText != null)
+            {
+                levelBadgeText.text = $"Nv.{level}";
             }
         }
 
@@ -408,6 +497,26 @@ namespace PixelFrontier.UI
         {
             RefreshInitialCounters();
             RefreshCurrencyCounters();
+            RefreshQuestBadge();
+        }
+
+        private void HandleQuestsUpdated(QuestsUpdatedEvent evt)
+        {
+            RefreshQuestBadge();
+        }
+
+        private void RefreshQuestBadge()
+        {
+            if (questNotificationBadge == null) return;
+            var qm = PixelFrontier.Quests.QuestManager.Instance;
+            if (qm == null)
+            {
+                questNotificationBadge.SetActive(false);
+                return;
+            }
+            var current = qm.GetCurrentQuest();
+            bool ready = current != null && qm.AreObjectivesReady(current, InventoryManager.Instance);
+            questNotificationBadge.SetActive(ready);
         }
 
         private void HandleInteractPromptChanged(InteractPromptChangedEvent evt)
@@ -418,7 +527,7 @@ namespace PixelFrontier.UI
             }
             if (interactPromptText != null)
             {
-                interactPromptText.text = evt.PromptText;
+                interactPromptText.text = UIPlatformHints.FormatInteractPrompt(evt.PromptText);
             }
         }
 
@@ -491,36 +600,128 @@ namespace PixelFrontier.UI
 
         private void TogglePausePanel()
         {
-            if (pausePanel != null)
-            {
-                bool open = !pausePanel.activeSelf;
-                touchControls?.ReleaseAllInputs();
-                if (open)
-                {
-                    if (pauseMenu != null) pauseMenu.OpenPause();
-                    else pausePanel.SetActive(true);
-                    EventBus.Publish(new UiModalOpenedEvent());
-                }
-                else
-                {
-                    if (pauseMenu != null) pauseMenu.ResumeGame();
-                    else pausePanel.SetActive(false);
-                }
-            }
+            if (pausePanel == null) return;
+            if (UIModalManager.Instance != null) UIModalManager.Instance.ToggleModal(pausePanel);
+            else if (pauseMenu == null) pausePanel.SetActive(!pausePanel.activeSelf);
+            else if (pausePanel.activeSelf) pauseMenu.ResumeGame();
+            else pauseMenu.OpenPause();
         }
 
         private void UpdateAutoAttackVisual(bool enabled)
         {
             if (autoAttackBackground != null)
             {
-                ModalVisualTheme.ApplyHudFrame(autoAttackBackground, enabled ? Trim.Jade : Trim.Azure, action: true);
-                // Color remains a tint so combat mode is also distinguishable from adjacent buttons.
-                autoAttackBackground.color = Color.Lerp(Color.white, enabled ? autoOnColor : autoOffColor, 0.18f);
+                if (autoAttackOnBgSprite != null && autoAttackOffBgSprite != null)
+                {
+                    autoAttackBackground.sprite = enabled ? autoAttackOnBgSprite : autoAttackOffBgSprite;
+                    autoAttackBackground.type = Image.Type.Simple;
+                    autoAttackBackground.color = Color.white;
+                }
+                else
+                {
+                    ModalVisualTheme.ApplyHudFrame(autoAttackBackground, enabled ? Trim.Jade : Trim.Azure, action: true);
+                    // Color remains a tint so combat mode is also distinguishable from adjacent buttons.
+                    autoAttackBackground.color = Color.Lerp(Color.white, enabled ? autoOnColor : autoOffColor, 0.18f);
+                }
+            }
+            if (autoAttackIconImage != null && autoAttackOnIconSprite != null && autoAttackOffIconSprite != null)
+            {
+                autoAttackIconImage.sprite = enabled ? autoAttackOnIconSprite : autoAttackOffIconSprite;
+                autoAttackIconImage.color = enabled ? Color.white : new Color(0.78f, 0.82f, 0.90f, 0.90f);
+                autoAttackIconImage.preserveAspect = true;
             }
             if (autoAttackLabel != null)
             {
-                autoAttackLabel.text = enabled ? "AUTO: ON" : "AUTO: OFF";
+                if (autoAttackIconImage != null && autoAttackOnIconSprite != null)
+                {
+                    autoAttackLabel.gameObject.SetActive(false);
+                }
+                else
+                {
+                    autoAttackLabel.text = enabled ? "AUTO: SÍ" : "AUTO: NO";
+                }
             }
+        }
+
+        private void HandleAccessibilityChanged()
+        {
+            RefreshXpDisplay();
+            questTrackerHud?.Refresh();
+            if (minimapHud != null) minimapHud.SetVisible(UIAccessibilitySettings.MinimapVisible);
+        }
+
+        private void EnsurePhase6HudWidgets()
+        {
+            Transform parent = transform.Find("SafeAreaRoot") ?? transform;
+            if (minimapHud == null)
+            {
+                minimapHud = GetComponentInChildren<MinimapHUD>(true);
+                if (minimapHud == null && Application.isPlaying)
+                {
+                    var mapGo = new GameObject("MinimapHUD", typeof(RectTransform));
+                    mapGo.transform.SetParent(parent, false);
+                    minimapHud = mapGo.AddComponent<MinimapHUD>();
+                }
+            }
+            if (questTrackerHud == null)
+            {
+                questTrackerHud = GetComponentInChildren<QuestTrackerHUD>(true);
+                if (questTrackerHud == null && Application.isPlaying)
+                {
+                    var qGo = new GameObject("QuestTrackerHUD", typeof(RectTransform));
+                    qGo.transform.SetParent(parent, false);
+                    questTrackerHud = qGo.AddComponent<QuestTrackerHUD>();
+                }
+            }
+            if (minimapHud != null) PositionWidget(minimapHud.transform as RectTransform, true);
+            if (questTrackerHud != null) PositionWidget(questTrackerHud.transform as RectTransform, false);
+        }
+
+        public static void PositionWidget(RectTransform widget, bool map)
+        {
+            if (widget == null) return;
+            widget.anchorMin = widget.anchorMax = widget.pivot = new Vector2(map ? 1f : 0f, 1f);
+            widget.anchoredPosition = map ? new Vector2(-16f, -88f) : new Vector2(16f, -162f);
+            widget.sizeDelta = map ? new Vector2(280f, 32f) : new Vector2(336f, 58f);
+        }
+
+        public void ApplyModeVisibility(string sceneName)
+        {
+            bool isTown = sceneName == "02_TownHub";
+            bool isArena = sceneName == "04_Arena";
+            bool isSurvival = sceneName == "05_Survival";
+            bool isCombatScene = !isTown && sceneName != "01_MainMenu" && sceneName != "00_Boot";
+
+            if (autoAttackButton != null)
+            {
+                autoAttackButton.gameObject.SetActive(isCombatScene);
+            }
+            if (modeClockText != null)
+            {
+                modeClockText.gameObject.SetActive(isArena || isSurvival);
+            }
+            if (bossBarRoot != null && isTown)
+            {
+                bossBarRoot.SetActive(false);
+            }
+
+            SetCounterRowActive(woodCountText, false);
+            SetCounterRowActive(stoneCountText, false);
+            SetCounterRowActive(gelatinCountText, false);
+            Transform rc = transform.Find("SafeAreaRoot/TopRightPanel/ResourceCounters");
+            if (rc != null && rc.gameObject.activeSelf) rc.gameObject.SetActive(false);
+
+            if (minimapHud != null) minimapHud.ApplySceneVisibility(sceneName);
+            if (questTrackerHud != null) questTrackerHud.gameObject.SetActive(sceneName != "01_MainMenu" && sceneName != "00_Boot");
+        }
+
+        private static void SetCounterRowActive(TextMeshProUGUI label, bool active)
+        {
+            if (label == null) return;
+            GameObject target = label.transform.parent != null && label.transform.parent.name.Contains("Chip")
+                ? label.transform.parent.gameObject
+                : label.gameObject;
+            if (target.activeSelf != active) target.SetActive(active);
         }
 
         private void RefreshInitialCounters()

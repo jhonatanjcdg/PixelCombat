@@ -48,6 +48,9 @@ namespace PixelFrontier.Player
         private float _coyoteTimer;
         private float _jumpBufferTimer;
         private float _knockbackLockTimer;
+        private float _dashTimer;
+        private float _dashSpeedX;
+        private float _dodgeCooldownTimer;
         private int _jumpsRemaining;
         private bool _isGrounded;
 
@@ -55,6 +58,8 @@ namespace PixelFrontier.Player
 
         public int FacingDirection { get; private set; } = 1;
         public bool IsGrounded => _isGrounded;
+        public bool IsDodging => _dashTimer > 0f;
+        public float DodgeCooldownRemaining => Mathf.Max(0f, _dodgeCooldownTimer);
         public int MaxJumps => maxJumps;
         public int JumpsRemaining => _jumpsRemaining;
         public bool IsAttackInputHeld => (_attackAction != null && _attackAction.IsPressed()) || _touchAttackHeld;
@@ -122,6 +127,24 @@ namespace PixelFrontier.Player
             _jumpBufferTimer = 0f;
         }
 
+        public void ApplyDashImpulse(float speedX, float durationSeconds)
+        {
+            _dashSpeedX = FacingDirection * Mathf.Abs(speedX);
+            _dashTimer = Mathf.Max(0.05f, durationSeconds);
+        }
+
+        public bool TryDodge()
+        {
+            if (_dodgeCooldownTimer > 0f || _dashTimer > 0f) return false;
+            if (_stats != null && !_stats.IsAlive) return false;
+
+            _dodgeCooldownTimer = 1.6f;
+            ApplyDashImpulse(12.5f, 0.22f);
+            _stats?.GrantBriefInvulnerability(0.24f);
+            AudioManager.Instance?.PlaySFX(SfxId.Jump, 1.15f);
+            return true;
+        }
+
         public void ApplyKnockback(Vector2 velocity, float lockDuration = 0.18f)
         {
             _knockbackLockTimer = lockDuration;
@@ -141,6 +164,14 @@ namespace PixelFrontier.Player
             if (_knockbackLockTimer > 0f)
             {
                 _knockbackLockTimer -= dt;
+            }
+            if (_dashTimer > 0f)
+            {
+                _dashTimer -= dt;
+            }
+            if (_dodgeCooldownTimer > 0f)
+            {
+                _dodgeCooldownTimer -= dt;
             }
 
             bool jumpJustPressed = (_jumpAction != null && _jumpAction.WasPressedThisFrame()) ||
@@ -192,6 +223,12 @@ namespace PixelFrontier.Player
 
             if (_knockbackLockTimer > 0f)
             {
+                return;
+            }
+
+            if (_dashTimer > 0f)
+            {
+                _rb.linearVelocity = new Vector2(_dashSpeedX, _rb.linearVelocity.y * 0.5f);
                 return;
             }
 

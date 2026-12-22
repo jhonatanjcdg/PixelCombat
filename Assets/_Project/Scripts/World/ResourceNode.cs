@@ -1,5 +1,6 @@
 using PixelFrontier.Combat;
 using PixelFrontier.Core;
+using PixelFrontier.Inventory;
 using UnityEngine;
 
 namespace PixelFrontier.World
@@ -24,7 +25,16 @@ namespace PixelFrontier.World
         [SerializeField] private int minDrops = 2;
         [SerializeField] private int maxDrops = 3;
 
+        private ItemDataSO _seam;
+        public void ConfigureSeam(ItemDataSO material)
+        {
+            _seam = material;
+            // A special seam inherits the same pickaxe requirement as the local ore.
+            if (material != null) nodeName = material.displayName;
+        }
+
         private int _currentHP;
+        private bool _hasAwoken;
         private int _coopNodeIndex = -1;
         private float _shakeTimer;
         private float _flashTimer;
@@ -32,7 +42,7 @@ namespace PixelFrontier.World
         private Color _originalColor = Color.white;
         private Material _originalMaterial;
 
-        public bool IsAlive => _currentHP > 0;
+        public bool IsAlive => (!_hasAwoken && maxHP > 0) || _currentHP > 0;
         public int CurrentHP => _currentHP;
         public int MaxHP => maxHP;
         public int Defense => defense;
@@ -56,6 +66,7 @@ namespace PixelFrontier.World
             {
                 _currentHP = maxHP;
             }
+            EntityRegistry.RegisterResourceNode(this);
         }
 
         public bool CanHarvestWith(ToolType attackerToolType, int attackerToolTier, out string failMessage)
@@ -80,6 +91,7 @@ namespace PixelFrontier.World
 
         private void Awake()
         {
+            _hasAwoken = true;
             if (spriteRenderer == null)
             {
                 spriteRenderer = GetComponentInChildren<SpriteRenderer>();
@@ -98,10 +110,12 @@ namespace PixelFrontier.World
         private void OnEnable()
         {
             _coopNodeIndex = CoopCombatRegistry.RegisterResourceNode(this);
+            EntityRegistry.RegisterResourceNode(this);
         }
 
         private void OnDisable()
         {
+            EntityRegistry.UnregisterResourceNode(this);
             CoopCombatRegistry.UnregisterResourceNode(_coopNodeIndex);
             _coopNodeIndex = -1;
         }
@@ -243,6 +257,8 @@ namespace PixelFrontier.World
 
         private void HarvestAndDisable(bool spawnLocalDrops)
         {
+            if (!gameObject.activeSelf) return;
+            if (spawnLocalDrops && _seam != null) AdventureSession.GrantMaterial(_seam, 2, transform.position);
             string dropItemId = string.Empty;
             if (pickupPrefab != null)
             {
@@ -268,9 +284,17 @@ namespace PixelFrontier.World
 
             if (spawnLocalDrops)
             {
+                // Provide fuel alongside smeltable ores, independent of the random chest pool.
+                if (AdventureSession.Current != null && (dropItemId == "copper_ore" || dropItemId == "iron_ore"))
+                {
+                    var coal = InventoryManager.Instance?.ItemDatabase?.GetItemById("coal");
+                    if (coal != null) PickupItem.SpawnDynamicDrop(coal, 1, transform.position + Vector3.up * .65f,
+                        new Vector2(.9f, 3.5f), false);
+                }
                 EventBus.Publish(new ResourceHarvestedEvent(nodeName, dropItemId));
             }
             gameObject.SetActive(false);
+            if (!Application.isPlaying) EntityRegistry.UnregisterResourceNode(this);
         }
     }
 }

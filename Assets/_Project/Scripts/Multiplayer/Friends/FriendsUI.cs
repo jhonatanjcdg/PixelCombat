@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using PixelFrontier.Core;
+using PixelFrontier.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -62,6 +63,14 @@ namespace PixelFrontier.Multiplayer
 
         private void Awake()
         {
+            var kit = UIStyleToolkit.GetKit();
+            IconUI.Action(refreshButton, kit?.search);
+            IconUI.Action(tabFriendsButton, kit?.friends);
+            IconUI.Action(tabRequestsButton, kit?.scroll);
+            IconUI.Action(tabAddButton, kit?.coop);
+            IconUI.Action(copyOwnTagButton, kit?.scroll);
+            IconUI.Action(saveNameButton, kit?.star);
+            IconUI.Action(sendRequestButton, kit?.friends);
             if (closeButton != null) closeButton.onClick.AddListener(ClosePanel);
             if (refreshButton != null) refreshButton.onClick.AddListener(HandleRefreshClicked);
             if (tabFriendsButton != null) tabFriendsButton.onClick.AddListener(() => SwitchTab(FriendsTab.Friends));
@@ -74,6 +83,7 @@ namespace PixelFrontier.Multiplayer
 
         private async void OnEnable()
         {
+            UIStyleToolkit.ApplyUniformModalTheme(this);
             EventBus.Subscribe<FriendsChangedEvent>(HandleFriendsChanged);
             SwitchTab(_activeTab);
             FriendsManager mgr = FriendsManager.EnsureInstance();
@@ -127,11 +137,11 @@ namespace PixelFrontier.Multiplayer
             FriendsManager mgr = FriendsManager.EnsureInstance();
             if (string.IsNullOrEmpty(mgr.LocalPlayerTag) || mgr.LocalPlayerTag == "Sin conectar")
             {
-                SetBanner("Conéctate primero para obtener tu Tag (Nombre#1234).");
+                SetBanner("Conéctate primero para obtener tu código (Nombre#1234).");
                 return;
             }
             GUIUtility.systemCopyBuffer = mgr.LocalPlayerTag;
-            SetBanner($"Tu Tag '{mgr.LocalPlayerTag}' se copió al portapapeles.");
+            SetBanner($"Tu código '{mgr.LocalPlayerTag}' se copió al portapapeles.");
         }
 
         private async void HandleSaveNameClicked()
@@ -168,7 +178,7 @@ namespace PixelFrontier.Multiplayer
 
             if (statusBannerText != null)
             {
-                statusBannerText.text = mgr.LastStatusMessage;
+                statusBannerText.text = PlayerMessage(mgr.LastStatusMessage);
             }
 
             if (tabRequestsLabel != null)
@@ -189,7 +199,7 @@ namespace PixelFrontier.Multiplayer
 
             if (ownTagDisplayText != null)
             {
-                ownTagDisplayText.text = $"TU TAG: {mgr.LocalPlayerTag}";
+                ownTagDisplayText.text = $"TU CÓDIGO: {mgr.LocalPlayerTag}";
             }
 
             if (editNameInput != null && string.IsNullOrWhiteSpace(editNameInput.text) && mgr.LocalPlayerTag.Contains("#"))
@@ -209,6 +219,27 @@ namespace PixelFrontier.Multiplayer
             }
         }
 
+        internal static string PlayerMessage(string message)
+        {
+            if (string.IsNullOrEmpty(message)) return string.Empty;
+            if (message.Contains("Unity Project ID") || message.Contains("UGS") || message.Contains("Friends"))
+                return "El servicio de amigos no está disponible.";
+            if (message.StartsWith("Error enviando solicitud"))
+                return "No se pudo enviar la solicitud. Comprueba el código e inténtalo de nuevo.";
+            int detail = message.IndexOf(':');
+            if (detail > 0 && message.StartsWith("No se pudo")) return message.Substring(0, detail) + ".";
+            return message.Replace("Co-op", "cooperativo");
+        }
+
+        private static string Presence(FriendEntryInfo friend)
+        {
+            string status = friend.StatusSummary.Replace("Co-op", "cooperativo");
+            string world = friend.Activity?.worldName;
+            if (string.IsNullOrEmpty(world) || !world.StartsWith("world_")) return status;
+            string destination = world.EndsWith("_arena") ? "Arena" : FriendsManager.ResolveFriendlySceneName(null, world);
+            return status.Replace(world, destination == world ? "Exploración" : destination);
+        }
+
         private void PopulateFriendsList(FriendsManager mgr)
         {
             IReadOnlyList<FriendEntryInfo> friends = mgr.Friends;
@@ -218,8 +249,8 @@ namespace PixelFrontier.Multiplayer
                 if (friends.Count == 0)
                 {
                     emptyFriendsText.text = mgr.IsAvailable
-                        ? "Aún no tienes amigos agregados.\nVe a la pestaña AGREGAR y comparte tu Tag (#1234)."
-                        : "Sin conexión a Amigos UGS.\nConéctate a internet para ver tus amigos y unirte en 1 clic.";
+                        ? "Aún no tienes amigos agregados.\nVe a la pestaña AGREGAR y comparte tu código (#1234)."
+                        : "No se pudo conectar con tus amigos.\nConéctate a internet para ver tus amigos y unirte en 1 clic.";
                 }
             }
 
@@ -242,7 +273,7 @@ namespace PixelFrontier.Multiplayer
                 // Info text
                 string colorHex = ColorUtility.ToHtmlStringRGB(dotColor);
                 CreateLabel(row.transform,
-                    $"<b>{friend.PlayerTag}</b>\n<size=14><color=#{colorHex}>{friend.StatusSummary}</color></size>",
+                    $"<b>{friend.PlayerTag}</b>\n<size=14><color=#{colorHex}>{Presence(friend)}</color></size>",
                     17f, TextAlignmentOptions.MidlineLeft, flexibleWidth: 1f);
 
                 // 1-click Join button (when in Co-op with open slot)
@@ -333,7 +364,10 @@ namespace PixelFrontier.Multiplayer
             var go = new GameObject(rowName, typeof(RectTransform), typeof(Image), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
             go.transform.SetParent(parent, false);
             var img = go.GetComponent<Image>();
-            img.color = bg;
+            if (!UIStyleToolkit.ApplyPanelSurface(img, UIStyleToolkit.PanelSurface.CardWood))
+            {
+                img.color = bg;
+            }
 
             var le = go.GetComponent<LayoutElement>();
             le.preferredHeight = height;
@@ -349,6 +383,19 @@ namespace PixelFrontier.Multiplayer
             hlg.childForceExpandHeight = false;
 
             _spawnedRows.Add(go);
+            var kit = UIStyleToolkit.GetKit();
+            var icon = rowName.StartsWith("FriendRow_") ? kit?.friends : kit?.scroll;
+            if (icon != null)
+            {
+                var badge = new GameObject("SocialIcon", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+                badge.transform.SetParent(go.transform, false);
+                var picture = badge.GetComponent<Image>();
+                picture.sprite = icon;
+                picture.preserveAspect = true;
+                picture.raycastTarget = false;
+                var size = badge.GetComponent<LayoutElement>();
+                size.minWidth = size.preferredWidth = size.preferredHeight = 32;
+            }
             return go;
         }
 
@@ -374,8 +421,11 @@ namespace PixelFrontier.Multiplayer
             tmp.alignment = align;
             tmp.color = Color.white;
             tmp.textWrappingMode = TextWrappingModes.NoWrap;
-            tmp.overflowMode = TextOverflowModes.Truncate;
+            tmp.enableAutoSizing = true;
+            tmp.fontSizeMin = 12f;
+            tmp.fontSizeMax = fontSize;
             var le = go.GetComponent<LayoutElement>();
+            le.preferredWidth = 0f;
             le.flexibleWidth = flexibleWidth;
             le.preferredHeight = 46f;
         }
@@ -391,6 +441,7 @@ namespace PixelFrontier.Multiplayer
             le.preferredHeight = 42f;
 
             var btn = go.GetComponent<Button>();
+            btn.targetGraphic = go.GetComponent<Image>();
             btn.onClick.AddListener(onClick);
 
             var txtGo = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
@@ -407,19 +458,44 @@ namespace PixelFrontier.Multiplayer
             tmp.fontStyle = FontStyles.Bold;
             tmp.alignment = TextAlignmentOptions.Center;
             tmp.color = Color.white;
+
+            if (!UIStyleToolkit.ApplyKitButton(btn, UIStyleToolkit.ClassifyButtonRole(go.name, label)))
+            {
+                go.GetComponent<Image>().color = bg;
+            }
+            if (label != "X")
+            {
+                var kit = UIStyleToolkit.GetKit();
+                IconUI.Leading(tmp, label switch
+                {
+                    "UNIRSE" => kit?.play,
+                    "ACEPTAR" => kit?.friends,
+                    _ => kit?.exit
+                }, 18);
+                tmp.enableAutoSizing = true;
+                tmp.fontSizeMin = 11;
+                tmp.fontSizeMax = 15;
+            }
         }
 
         private static void SetTabColor(Button btn, bool active)
         {
             if (btn != null && btn.TryGetComponent(out Image img))
             {
-                img.color = active ? TabActiveColor : TabInactiveColor;
+                if (UIStyleToolkit.GetKit()?.IsComplete == true)
+                {
+                    img.color = active ? Color.white : new Color(0.72f, 0.66f, 0.62f, 0.95f);
+                }
+                else
+                {
+                    img.color = active ? TabActiveColor : TabInactiveColor;
+                }
             }
         }
 
         private void SetBanner(string message)
         {
-            if (statusBannerText != null) statusBannerText.text = message ?? string.Empty;
+            if (statusBannerText != null) statusBannerText.text = PlayerMessage(message);
         }
     }
 }

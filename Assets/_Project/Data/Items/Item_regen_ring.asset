@@ -19,7 +19,7 @@ MonoBehaviour:
   category: 5
   rarity: 3
   maxStack: 1
-  sellPrice: 380
+  sellPrice: 58
   bonusHP: 35
   bonusDEF: 12
   bonusATK: 0
@@ -36,3 +36,10 @@ MonoBehaviour:
   cardBonusDEF: 0
   toolType: 0
   toolTier: 0
+  weaponAttackType: 0
+  manaCost: 0
+  projectileSpeed: 13.5
+  projectileType: 0
+  inflictsBurn: 0
+  inflictsFreeze: 0
+  sourceLocationHint: 

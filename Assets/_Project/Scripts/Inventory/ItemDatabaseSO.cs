@@ -19,7 +19,9 @@ namespace PixelFrontier.Inventory
                 RebuildLookup();
             }
 
-            return _lookup.TryGetValue(itemId, out ItemDataSO item) ? item : null;
+            if (_lookup.TryGetValue(itemId, out ItemDataSO item)) return item;
+            // Older Vanguard saves used this ID for the starter sword.
+            return itemId == "wood_sword" && _lookup.TryGetValue("wooden_sword", out item) ? item : null;
         }
 
         public void RebuildLookup()

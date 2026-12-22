@@ -17,8 +17,8 @@ MonoBehaviour:
   - {fileID: 11400000, guid: e3b5fffdecd9df943984e7c6e183a1b9, type: 2}
   - {fileID: 11400000, guid: c24d3925a1d87fc4e86c0094dd14bb92, type: 2}
   - {fileID: 11400000, guid: 8fbdddcbd35828143ac1cfb83ddb000b, type: 2}
-  isOrderSensitive: 1
+  isOrderSensitive: 0
   resultItem: {fileID: 11400000, guid: a08ee3b50f0fec3498e0cf59e12938a4, type: 2}
   resultQuantity: 1
-  baseSuccessRate: 60
+  baseSuccessRate: 100
   requiredBookId: 

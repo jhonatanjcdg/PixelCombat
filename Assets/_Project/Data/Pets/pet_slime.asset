@@ -17,6 +17,10 @@ MonoBehaviour:
   evolvedDisplayName: Rey Slime Mascota
   rarity: 0
   eggItemId: egg_slime
+  role: 1
+  activeSkill: 1
+  activeSkillCooldown: 12
+  activeSkillNameEs: "Escudo \xC9gida"
   baseSprite: {fileID: 21300000, guid: 98c4934c8d1543f4390f1d60dfddd4d0, type: 3}
   baseSpriteFrameB: {fileID: 21300000, guid: c1d96f897b07a8c44b5773d2c6e3112b, type: 3}
   evolvedSprite: {fileID: 21300000, guid: 7a17c84376e3e6944b3e07126f11b66f, type: 3}
@@ -25,6 +29,7 @@ MonoBehaviour:
   evolveLevel: 10
   incubationSeconds: 30
   movementMode: 0
+  attackElement: 0
   baseAttackDamage: 5
   attackInterval: 1.5
   attackRange: 3.5

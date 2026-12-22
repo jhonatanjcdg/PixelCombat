@@ -36,6 +36,7 @@ namespace PixelFrontier.Core
         {
             if (Instance != null && Instance != this)
             {
+                enabled = false;
                 Destroy(gameObject);
                 return;
             }
@@ -88,6 +89,8 @@ namespace PixelFrontier.Core
 
         public void LoadScene(string sceneName, bool useFade = true)
         {
+            Time.timeScale = 1f;
+            CoopRuntimeBridge.IsLocalInputPaused = false;
             if (string.IsNullOrWhiteSpace(sceneName))
             {
                 return;

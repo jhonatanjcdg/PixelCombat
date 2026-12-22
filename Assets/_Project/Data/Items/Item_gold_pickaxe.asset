@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Inventory.ItemDataSO
   itemId: gold_pickaxe
   displayName: Pico de Oro
-  description: Pico Nivel 4. Pica Cristal de Hielo y Obsidiana.
+  description: Pico nivel 4. Extrae obsidiana y acelera la minería de oro.
   icon: {fileID: 21300000, guid: a36ea563832a3c34392b6425c723062f, type: 3}
   category: 6
   rarity: 3

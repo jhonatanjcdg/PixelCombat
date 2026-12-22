@@ -62,13 +62,35 @@ namespace PixelFrontier.Core
         }
 
         private static readonly UTF8Encoding Utf8NoBom = new(false);
+
+        /// <summary>
+        /// Optional base directory override for automated tests so default SaveSystem
+        /// instances (including 00_Boot GameManager.Awake) never touch Application.persistentDataPath.
+        /// </summary>
+        public static string TestBaseDirectoryOverride { get; set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetTestBaseDirectoryOverride()
+        {
+            TestBaseDirectoryOverride = null;
+        }
+
         public string SaveDirectory { get; }
 
         public SaveSystem(string baseDirectory = null)
         {
-            SaveDirectory = string.IsNullOrWhiteSpace(baseDirectory)
-                ? Path.Combine(Application.persistentDataPath, "Saves")
-                : baseDirectory;
+            if (!string.IsNullOrWhiteSpace(baseDirectory))
+            {
+                SaveDirectory = baseDirectory;
+            }
+            else if (!string.IsNullOrWhiteSpace(TestBaseDirectoryOverride))
+            {
+                SaveDirectory = TestBaseDirectoryOverride;
+            }
+            else
+            {
+                SaveDirectory = Path.Combine(Application.persistentDataPath, "Saves");
+            }
         }
 
         public string GetPrimaryPath(string slotName = DefaultSlotName)
@@ -86,12 +108,35 @@ namespace PixelFrontier.Core
             return $"{GetPrimaryPath(slotName)}.bak";
         }
 
+        public string GetPreCloudBackupPath(string slotName = DefaultSlotName)
+        {
+            return $"{GetPrimaryPath(slotName)}.precloud.bak";
+        }
+
+        public bool CreatePreCloudBackup(string slotName = DefaultSlotName)
+        {
+            string primaryPath = GetPrimaryPath(slotName);
+            if (!File.Exists(primaryPath)) return false;
+
+            try
+            {
+                string preCloudPath = GetPreCloudBackupPath(slotName);
+                File.Copy(primaryPath, preCloudPath, overwrite: true);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[SaveSystem] Failed to create pre-cloud backup: {ex.Message}");
+                return false;
+            }
+        }
+
         public bool HasSave(string slotName = DefaultSlotName)
         {
             return File.Exists(GetPrimaryPath(slotName)) || File.Exists(GetBackupPath(slotName));
         }
 
-        public SaveOperationResult Save(PlayerSaveData data, string slotName = DefaultSlotName)
+        public SaveOperationResult Save(PlayerSaveData data, string slotName = DefaultSlotName, bool updateTimestamp = true)
         {
             if (data == null)
             {
@@ -107,7 +152,10 @@ namespace PixelFrontier.Core
                 Directory.CreateDirectory(SaveDirectory);
 
                 data.schemaVersion = PlayerSaveData.CurrentSchemaVersion;
-                data.lastSavedUtcUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                if (updateTimestamp)
+                {
+                    data.lastSavedUtcUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                }
 
                 string payloadJson = JsonUtility.ToJson(data, false);
                 string expectedChecksum = ComputeSha256Hex(payloadJson);

@@ -26,32 +26,29 @@ namespace PixelFrontier.Combat
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
         {
+            Clear();
+            WorldsById.Clear();
+            RemotePlayers.Clear();
+            _sceneHooked = false;
+        }
+
+        public static void Clear()
+        {
             Enemies.Clear();
             Bosses.Clear();
             Chests.Clear();
             ResourceNodes.Clear();
-            WorldsById.Clear();
-            RemotePlayers.Clear();
+            _lastClientAttackTime.Clear();
             _nextKey = 1;
             _nextChestIndex = 0;
             _nextNodeIndex = 0;
-            _sceneHooked = false;
         }
 
         private static void EnsureSceneHook()
         {
             if (_sceneHooked) return;
             _sceneHooked = true;
-            SceneManager.sceneUnloaded += _ =>
-            {
-                Enemies.Clear();
-                Bosses.Clear();
-                Chests.Clear();
-                ResourceNodes.Clear();
-                _nextKey = 1;
-                _nextChestIndex = 0;
-                _nextNodeIndex = 0;
-            };
+            SceneManager.sceneUnloaded += _ => Clear();
             CoopRuntimeBridge.OnClientApplySelectedWorldId = ApplyWorldById;
             CoopRuntimeBridge.OnApplyNetworkChestOpened = HandleNetworkChestOpened;
             CoopRuntimeBridge.OnApplyNetworkResourceNodeSnapshot = HandleNetworkResourceNodeSnapshot;
@@ -152,14 +149,77 @@ namespace PixelFrontier.Combat
             return Bosses.TryGetValue(key, out boss) && boss != null;
         }
 
+        private static readonly Dictionary<ulong, float> _lastClientAttackTime = new();
+
+        public static bool ValidateHostAttackRequest(
+            ulong senderClientId,
+            int entityKey,
+            Vector3 attackerPos,
+            int reportedAtk,
+            float reportedMultiplier,
+            bool isRangedOrSkill,
+            float currentTime,
+            out int clampedAtk,
+            out float clampedMultiplier,
+            out string rejectReason)
+        {
+            clampedAtk = Mathf.Clamp(reportedAtk, 1, 500);
+            float safeMultiplier = float.IsNaN(reportedMultiplier) || float.IsInfinity(reportedMultiplier)
+                ? 1f
+                : reportedMultiplier;
+            clampedMultiplier = Mathf.Clamp(safeMultiplier, 0.25f, 3.0f);
+            rejectReason = null;
+
+            if (_lastClientAttackTime.TryGetValue(senderClientId, out float lastTime) &&
+                currentTime >= lastTime &&
+                (currentTime - lastTime) < 0.12f)
+            {
+                rejectReason = "Cooldown";
+                return false;
+            }
+
+            Vector3 targetPos;
+            if (TryGetEnemy(entityKey, out EnemyAI enemy) && enemy.IsAlive)
+            {
+                targetPos = enemy.transform.position;
+            }
+            else if (TryGetBoss(entityKey, out BossAI boss) && boss.IsAlive)
+            {
+                targetPos = boss.transform.position;
+            }
+            else
+            {
+                rejectReason = "TargetNotFoundOrDead";
+                return false;
+            }
+
+            float maxReach = isRangedOrSkill ? 15.0f : 4.8f;
+            if (Vector2.Distance(attackerPos, targetPos) > maxReach)
+            {
+                rejectReason = "OutOfRange";
+                return false;
+            }
+
+            _lastClientAttackTime[senderClientId] = currentTime;
+            return true;
+        }
+
+        public static ElementType SanitizeElementType(int elementTypeInt)
+        {
+            return elementTypeInt >= (int)ElementType.Physical && elementTypeInt <= (int)ElementType.Dark
+                ? (ElementType)elementTypeInt
+                : ElementType.Physical;
+        }
+
         public static bool ApplyHostAuthoritativeDamage(
             int entityKey,
             int attackerAtk,
             float skillMultiplier,
             float hitDirection,
-            float knockbackForce)
+            float knockbackForce,
+            ElementType element = ElementType.Physical)
         {
-            var info = new DamageInfo(attackerAtk, skillMultiplier, hitDirection, knockbackForce, null);
+            var info = new DamageInfo(attackerAtk, skillMultiplier, hitDirection, knockbackForce, null, element: element);
             if (TryGetEnemy(entityKey, out EnemyAI enemy) && enemy.IsAlive)
             {
                 enemy.TakeDamage(in info);
@@ -190,6 +250,12 @@ namespace PixelFrontier.Combat
             {
                 boss.ApplyNetworkDamageSnapshot(newHp, scaledMaxHp, damageAmount, isCritical, killed);
             }
+        }
+
+        public static bool CanOpenChest(int index)
+        {
+            return Chests.TryGetValue(index, out var chest) && chest != null && !chest.Opened &&
+                chest.TryGetComponent(out Collider2D trigger) && trigger.isActiveAndEnabled;
         }
 
         public static void HandleNetworkChestOpened(int chestIndex)
@@ -224,7 +290,8 @@ namespace PixelFrontier.Combat
             isCritical = false;
             harvested = false;
 
-            if (!ResourceNodes.TryGetValue(nodeIndex, out ResourceNode node) || node == null || !node.IsAlive)
+            if (!ResourceNodes.TryGetValue(nodeIndex, out ResourceNode node) || node == null || !node.IsAlive ||
+                (node.TryGetComponent(out Collider2D collider) && !collider.enabled))
             {
                 return false;
             }

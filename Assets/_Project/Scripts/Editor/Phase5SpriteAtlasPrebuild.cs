@@ -107,17 +107,20 @@ namespace PixelFrontier.Editor
                 importer.textureSettings = texSettings;
 
                 var packSettings = importer.packingSettings;
-                packSettings.padding = 2;
+                packSettings.padding = 4;
                 packSettings.enableRotation = false;
                 packSettings.enableTightPacking = false;
                 importer.packingSettings = packSettings;
 
+                bool dungeonAtlas = Path.GetFileNameWithoutExtension(atlasPath) == "World_Atlas";
                 var androidSettings = new TextureImporterPlatformSettings
                 {
                     name = "Android",
                     overridden = true,
                     maxTextureSize = 2048,
-                    format = TextureImporterFormat.RGBA32
+                    format = dungeonAtlas ? TextureImporterFormat.RGBA32 : TextureImporterFormat.ASTC_4x4,
+                    textureCompression = dungeonAtlas ? TextureImporterCompression.Uncompressed : TextureImporterCompression.Compressed,
+                    compressionQuality = 100
                 };
                 importer.SetPlatformSettings(androidSettings);
 

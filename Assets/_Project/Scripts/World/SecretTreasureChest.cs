@@ -34,19 +34,29 @@ namespace PixelFrontier.World
         public void Interact(GameObject interactor)
         {
             if (_opened) return;
-            _opened = true;
 
             InventoryManager inv = InventoryManager.Instance;
-            if (inv != null && rewardItems != null)
+            if (rewardItems != null && rewardItems.Length > 0)
             {
+                var toAdd = new System.Collections.Generic.List<InventoryItemDelta>(rewardItems.Length);
                 for (int i = 0; i < rewardItems.Length; i++)
                 {
                     ItemDataSO item = rewardItems[i];
                     int qty = (rewardQuantities != null && i < rewardQuantities.Length) ? Mathf.Max(1, rewardQuantities[i]) : 1;
-                    if (item != null) inv.AddItem(item, qty);
+                    if (item != null) toAdd.Add(new InventoryItemDelta(item, qty));
+                }
+
+                if (toAdd.Count > 0)
+                {
+                    if (inv == null || !inv.TryExecuteTransaction(null, toAdd, out _))
+                    {
+                        EventBus.Publish(new CoopToastMessageEvent("Mochila llena: libera espacio para abrir el Cofre Secreto."));
+                        return;
+                    }
                 }
             }
 
+            _opened = true;
             AudioManager.Instance?.PlaySFX(SfxId.ChestOpen, 1.0f);
             if (GameManager.Instance != null && GameManager.Instance.CurrentSaveData != null)
             {

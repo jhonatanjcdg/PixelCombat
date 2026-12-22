@@ -24,7 +24,7 @@ MonoBehaviour:
   bonusDEF: 0
   bonusATK: 4
   bonusMP: 0
-  attackSpeed: 2.2
+  attackSpeed: 1.45
   knockback: 4.5
   healAmount: 0
   unlockedBookId: 

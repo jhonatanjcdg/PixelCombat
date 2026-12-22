@@ -65,6 +65,7 @@ namespace PixelFrontier.UI
         [SerializeField] private PetQuickSwitcherUI petQuickSwitcher;
 
         private int _selectedBackpackIndex = -1;
+        private int _pendingConfirmSlot = -1;
         private EquipmentSlot? _selectedEquipmentSlot;
         private string _statusMessage = string.Empty;
         private float _statusTimer;
@@ -272,7 +273,16 @@ namespace PixelFrontier.UI
             if (trashSellButton != null)
             {
                 var rt = trashSellButton.GetComponent<RectTransform>();
-                if (rt != null) rt.sizeDelta = new Vector2(92f, 74f);
+                if (rt != null)
+                {
+                    rt.sizeDelta = new Vector2(100f, 74f);
+                    if (rt.Find("TrashIcon") is RectTransform icon)
+                    {
+                        icon.anchorMin = icon.anchorMax = icon.pivot = new Vector2(0.5f, 0f);
+                        icon.anchoredPosition = new Vector2(0f, 8f);
+                        icon.sizeDelta = new Vector2(32f, 32f);
+                    }
+                }
             }
 
             if (closeButton != null)
@@ -427,6 +437,21 @@ namespace PixelFrontier.UI
             InventoryManager inv = ResolveInventory();
             if (inv == null || backpackIndex < 0) return false;
 
+            InventorySlot preview = inv.GetSlot(InventoryContainerType.Backpack, backpackIndex);
+            if (!preview.IsEmpty && inv.IsItemLocked(preview.item.itemId))
+            {
+                ShowStatusMessage($"Objeto bloqueado: {preview.item.displayName}. Desbloquéalo primero.");
+                return false;
+            }
+            if (!preview.IsEmpty && InventoryManager.RequiresDestructionConfirmation(preview.item) && _pendingConfirmSlot != backpackIndex)
+            {
+                _pendingConfirmSlot = backpackIndex;
+                UIAccessibilitySettings.TriggerHaptic();
+                ShowStatusMessage($"¿Tirar {preview.item.displayName}? Toca de nuevo para confirmar.");
+                return false;
+            }
+            _pendingConfirmSlot = -1;
+
             Vector3 dropPos = Vector3.zero;
             int facing = 1;
             if (playerStats != null)
@@ -465,13 +490,27 @@ namespace PixelFrontier.UI
                 ? InventoryContainerType.StorageVault
                 : InventoryContainerType.Backpack;
 
+            InventorySlot preview = inv.GetSlot(container, slotIndex);
+            if (!preview.IsEmpty && inv.IsItemLocked(preview.item.itemId))
+            {
+                ShowStatusMessage($"Objeto bloqueado: {preview.item.displayName}. Desbloquéalo primero.");
+                return false;
+            }
+            if (!preview.IsEmpty && InventoryManager.RequiresDestructionConfirmation(preview.item) && _pendingConfirmSlot != slotIndex)
+            {
+                _pendingConfirmSlot = slotIndex;
+                UIAccessibilitySettings.TriggerHaptic();
+                ShowStatusMessage($"¿Vender {preview.item.displayName}? Toca de nuevo para confirmar.");
+                return false;
+            }
+            _pendingConfirmSlot = -1;
+
             if (!inv.TryTrashOrQuickSellSlot(container, slotIndex, save, out int goldEarned, out ItemDataSO soldItem, out int qty))
             {
                 return false;
             }
 
             AudioManager.Instance?.PlaySFX(SfxId.Pickup, 0.95f);
-            if (save != null) EventBus.Publish(new EconomyChangedEvent(save.gold, save.survivalTokens, save.gems));
             string msg = goldEarned > 0
                 ? $"Vendido {qty}x {soldItem.displayName} (+{goldEarned} Oro)"
                 : $"Descartado {qty}x {soldItem.displayName}";
@@ -641,7 +680,7 @@ namespace PixelFrontier.UI
                     activePetSummaryText.text =
                         $"<b>{data.GetNameForLevel(st.Level)}{evoTag}</b>{switchHint}\n" +
                         $"Nv. {st.Level} · {st.XP}/{st.XpToNextLevel} XP\n" +
-                        $"<color=#9BE7FF>ATK {data.GetAttackForLevel(st.Level)} · {data.GetPassiveSummaryForLevel(st.Level)}</color>";
+                        $"<color=#9BE7FF>ATK {data.GetAttackForLevel(st.Level, st.Affinity)} · {data.GetPassiveSummaryForLevel(st.Level, st.Affinity)}</color>";
                 }
             }
             else
@@ -682,6 +721,13 @@ namespace PixelFrontier.UI
         {
             _selectedEquipmentSlot = null;
             _selectedBackpackIndex = index;
+            _pendingConfirmSlot = -1;
+            InventoryManager inv = ResolveInventory();
+            if (inv != null && index >= 0)
+            {
+                InventorySlot slot = inv.GetSlot(InventoryContainerType.Backpack, index);
+                if (!slot.IsEmpty) inv.ClearNewItemFlag(slot.item.itemId);
+            }
             RefreshBackpack();
             RefreshEquipment();
             RefreshSelectionPanel();
@@ -731,12 +777,13 @@ namespace PixelFrontier.UI
             if (selectedItemText != null)
             {
                 string hex = UIStylePalette.GetRarityHex(slot.item.rarity);
-                string tierStr = slot.item.toolTier > 0 ? $" · Tier {slot.item.toolTier}" : string.Empty;
+                string sym = UIAccessibilitySettings.ColorblindSymbolsEnabled ? $"{UIStylePalette.GetRaritySymbol(slot.item.rarity)} " : string.Empty;
+                string tierStr = slot.item.toolTier > 0 ? $" · Nivel {slot.item.toolTier}" : string.Empty;
                 string mpStr = slot.item.manaCost > 0 ? $" · {slot.item.manaCost} MP" : string.Empty;
                 string deltaPreview = slot.item.IsEquippable
                     ? $"\n<color=#8FF2A6>{FormatStatDeltaPreview(slot.item, eq)}</color>"
                     : string.Empty;
-                selectedItemText.text = $"<b><color=#{hex}>{slot.item.displayName}</color></b> (x{slot.quantity}) · {UIStylePalette.GetRarityName(slot.item.rarity)}{tierStr}{mpStr}{deltaPreview}\n<size=13.5>{slot.item.description}</size>";
+                selectedItemText.text = $"<b><color=#{hex}>{sym}{slot.item.displayName}</color></b> (x{slot.quantity}) · {UIStylePalette.GetRarityName(slot.item.rarity)}{tierStr}{mpStr}{deltaPreview}\n<size=13.5>{slot.item.description}</size>";
             }
 
             // v0.7.2: Show direct action button ONLY for true Equip/Use/Insert/Activate actions — ZERO "A FILA 1" button!
@@ -815,6 +862,15 @@ namespace PixelFrontier.UI
                     AppendDelta(stats, "HP", item.bonusHP);
                     AppendDelta(stats, "MP", item.bonusMP);
                     string attributes = stats.Length > 0 ? stats.ToString() : "Sin bonificaciones";
+                    int mastery = equipment.GetEnhancementLevel(slot);
+                    var enchant = equipment.GetEnchantment(slot);
+                    if (mastery > 0 || enchant.Type != PixelFrontier.Crafting.EnchantmentType.None)
+                    {
+                        attributes += $"\nMaestría de Ranura +{mastery}";
+                        if (enchant.Type != PixelFrontier.Crafting.EnchantmentType.None)
+                            attributes += " · " + PixelFrontier.Crafting.BlacksmithSystem.GetEnchantmentLabel(enchant.Type, enchant.Value);
+                        attributes += "\nAl desequipar pierdes las mejoras. Sustituye la pieza para conservarlas.";
+                    }
                     string extra = item.category == ItemCategory.Weapon
                         ? $"\nVel. {item.attackSpeed:0.0} · Empuje {item.knockback:0.0}"
                         : item.toolTier > 0 ? $"\nNivel de herramienta {item.toolTier}" : string.Empty;
@@ -868,7 +924,7 @@ namespace PixelFrontier.UI
                 }
             }
 
-            return sb.Length > 0 ? $"Cambio vs actual: {sb}" : "Igual que equipado";
+            return sb.Length > 0 ? $"Comparación: {sb}" : "Igual que equipado";
         }
 
         private static void AppendDelta(System.Text.StringBuilder sb, string label, int delta)

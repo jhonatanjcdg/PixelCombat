@@ -34,14 +34,14 @@ Assets/
 
 ---
 
-## Hoja de Ruta por Fases
+## Hoja de Ruta y Estado Actual
 
-- [x] **Fase 0:** Inicialización, estructura de carpetas, URP 2D Pixel Perfect (`480×270`), ajustes Android (`IL2CPP`/`ARM64`/`Landscape`), `GameManager`, `EventBus`, `ObjectPool` y `SaveSystem` atómico con `.bak`.
-- [ ] **Fase 1:** Vertical Slice jugable (movimiento, combate, recolección, Slime, Árbol/Roca, HUD con `SafeAreaFitter`).
-- [ ] **Fase 2:** Pueblo Central (`02_TownHub`), Inventario, Crafteo por Combinación y Fundición.
-- [ ] **Fase 3:** Modos de juego completos (Exploración, Arena y Supervivencia Día/Noche).
-- [ ] **Fase 4:** Mascotas, Misiones tutoriales, Estados Alterados, Cofres, Cartas y 6 biomas.
-- [ ] **Fase 5:** Arte final + Sprite Atlases, Audio, Cloud Save (GPGS), compilación APK/AAB 60 FPS y Co-op online (NGO + UGS).
+- [x] **Fase 0:** Inicialización, estructura de carpetas, URP 2D Pixel Perfect, ajustes Android (`IL2CPP`/`ARM64`/`Landscape`), `GameManager`, `EventBus`, `ObjectPool` y `SaveSystem` atómico con `.bak`.
+- [x] **Base Jugable (v0.10.0):** Pueblo Central (`02_TownHub`), 6 biomas en Exploración, Arena, Supervivencia Día/Noche, 58+ recetas, 5 misiones tutoriales, Mascotas, Cloud Save y Co-op online (NGO + UGS).
+- [x] **Fase 1 (Estabilidad e Integridad del Progreso):** Transacciones atómicas de inventario, unificación de libros/recetas y scroll dinámico en Mesa de Creación, plantas de Hierba recolectables (`Node_HerbBush`), identidad centralizada en `EnemyDataSO`, regeneración sin apilamiento en Supervivencia, pausa contextual en solitario, aislamiento de Modo Creativo y Cloud Save multi-héroe seguro. Ver [CHANGELOG.md](CHANGELOG.md).
+- [x] **Fase 2 (Exploración, Biomas y Generación Procedural):** Distribución ponderada de enemigos sin exclusión temprana, terreno procedural por bioma (colinas, cuevas, puentes, ruinas, habitaciones secretas, zonas de descanso), 8 eventos aleatorios, barra de jefe activada al encuentro, dormancia de enemigos por proximidad y validación de 600 semillas (100×6 biomas). Ver [CHANGELOG.md](CHANGELOG.md).
+- [x] **Fase 3 (Combate, Movimiento y Progresión de Personajes):** Progresión hasta nivel 60 por clase (`Vanguard` y `Mystic`) con 6 habilidades por clase y 2 ranuras activas, barra discreta de XP, combos de 3 golpes, ataque cargado, esquiva, bloqueo/parry, 6 elementos con reacciones, IA táctica con alerta grupal, telegrafía visual en jefes, controles táctiles configurables (escala/opacidad/zurdo) y validación autoritativa Co-op (`110/110` pruebas EditMode). Ver [CHANGELOG.md](CHANGELOG.md).
+- [x] **Fase 4 (Sistema Avanzado de Objetos, Fabricación y Economía):** Inventario avanzado (ordenar, filtrar, buscar, favoritos, bloqueo, división de stacks, transferencia al baúl y recuperación de herramientas básicas), 6 rarezas completas, herrería segura `+1..+10`, 8 encantamientos integrados con cartas, fabricación múltiple/máxima, economía anti-arbitraje con ofertas rotativas y validador de dependencias de recetas (`116/116` pruebas EditMode). Ver [CHANGELOG.md](CHANGELOG.md).
 
 ---
 

@@ -19,10 +19,10 @@ MonoBehaviour:
   category: 1
   rarity: 3
   maxStack: 1
-  sellPrice: 220
+  sellPrice: 245
   bonusHP: 0
   bonusDEF: 0
-  bonusATK: 34
+  bonusATK: 39
   bonusMP: 10
   attackSpeed: 1.95
   knockback: 4.2
@@ -42,3 +42,4 @@ MonoBehaviour:
   projectileType: 1
   inflictsBurn: 0
   inflictsFreeze: 0
+  sourceLocationHint: 

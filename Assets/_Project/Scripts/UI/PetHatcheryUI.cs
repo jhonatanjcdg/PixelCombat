@@ -5,6 +5,7 @@ using PixelFrontier.Inventory;
 using PixelFrontier.Pets;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace PixelFrontier.UI
 {
@@ -27,9 +28,16 @@ namespace PixelFrontier.UI
 
         private readonly List<ItemDataSO> _foundEggs = new();
 
+        private PetCardView[] _cards;
+        private PetStatsView _stats;
+        private RectTransform _grid;
+
         private void Awake()
         {
             UIStyleToolkit.ApplyUniformModalTheme(this);
+            IconUI.Action(debugHatchNowButton, UIStyleToolkit.GetKit()?.star);
+            if (activePetDetailText != null)
+                _stats = new PetStatsView(IconUI.Area(activePetDetailText.transform, "Stats"), true);
             if (closeButton != null) closeButton.onClick.AddListener(() => gameObject.SetActive(false));
             if (debugHatchNowButton != null) debugHatchNowButton.onClick.AddListener(HandleDebugHatchNow);
 
@@ -44,10 +52,26 @@ namespace PixelFrontier.UI
 
             if (petButtons != null)
             {
+                _cards = new PetCardView[petButtons.Length];
                 for (int i = 0; i < petButtons.Length; i++)
                 {
                     int idx = i;
-                    if (petButtons[i] != null) petButtons[i].onClick.AddListener(() => EquipOwnedPet(idx));
+                    if (petButtons[i] == null) continue;
+                    if (_grid == null)
+                    {
+                        _grid = IconUI.Area(petButtons[i].transform.parent, "PetGrid");
+                        var layout = _grid.gameObject.AddComponent<LayoutElement>();
+                        layout.flexibleWidth = layout.flexibleHeight = 1;
+                    }
+                    var rt = (RectTransform)petButtons[i].transform;
+                    rt.SetParent(_grid, false);
+                    float x = i % 2 * .5f;
+                    float height = 1f / Mathf.Ceil(petButtons.Length * .5f);
+                    float top = 1f - i / 2 * height;
+                    _cards[i] = new PetCardView(petButtons[i], petIcons != null && i < petIcons.Length ? petIcons[i] : null,
+                        petLabels != null && i < petLabels.Length ? petLabels[i] : null);
+                    IconUI.SetArea(rt, x, top - height, x + .5f, top, 5);
+                    petButtons[i].onClick.AddListener(() => EquipOwnedPet(idx));
                 }
             }
         }
@@ -95,32 +119,17 @@ namespace PixelFrontier.UI
 
             if (h.IncubatingEggs.Count == 0)
             {
-                OwnedPetState active = h.GetActivePetState();
-                PetDataSO data = h.GetActivePetData();
-                statusText.text = active != null && data != null
-                    ? $"Mascota Activa: {data.GetNameForLevel(active.Level)} (Nv.{active.Level}) · {data.GetPassiveSummaryForLevel(active.Level)}"
-                    : "Selecciona un huevo del inventario para incubar.";
-                if (activePetDetailText != null)
-                {
-                    activePetDetailText.text = active != null && data != null
-                        ? data.GetFullCapabilitySummary(active.Level, active.XP, active.XpToNextLevel)
-                        : "Aún no tienes mascota equipada. Las mascotas atacan enemigos, suben de nivel y evolucionan en Nv.10.";
-                }
+                statusText.text = "Toca un huevo para incubarlo o una mascota para equiparla.";
                 return;
             }
 
             IncubatingEggJob first = h.IncubatingEggs[0];
             int sec = Mathf.CeilToInt(first.RemainingSeconds);
-            statusText.text = $"Incubando ({h.IncubatingEggs.Count}): {first.PetData.displayName} — {sec}s restantes";
-            if (activePetDetailText != null)
-            {
-                OwnedPetState active = h.GetActivePetState();
-                PetDataSO data = h.GetActivePetData();
-                activePetDetailText.text = active != null && data != null
-                    ? data.GetFullCapabilitySummary(active.Level, active.XP, active.XpToNextLevel)
-                    : $"Incubando {first.PetData.displayName} ({first.PetData.GetPassiveSummaryForLevel(1)})...";
-            }
+            statusText.text = $"Incubando ({h.IncubatingEggs.Count}) · {first.PetData.displayName} · {sec} s restantes";
         }
+
+        [SerializeField] private GameObject emptyEggs;
+        [SerializeField] private GameObject emptyPets;
 
         private void RefreshEggList()
         {
@@ -132,6 +141,7 @@ namespace PixelFrontier.UI
                 AddEggsFromContainer(inv.GetContainer(InventoryContainerType.Hotbar));
             }
 
+            if (emptyEggs != null) emptyEggs.SetActive(_foundEggs.Count == 0);
             int btnCount = eggButtons != null ? eggButtons.Length : 0;
             for (int i = 0; i < btnCount; i++)
             {
@@ -172,32 +182,24 @@ namespace PixelFrontier.UI
         private void RefreshOwnedPets()
         {
             PetHatchery h = PetHatchery.Instance;
-            int btnCount = petButtons != null ? petButtons.Length : 0;
-            for (int i = 0; i < btnCount; i++)
+            var active = h != null ? h.GetActivePetState() : null;
+            var activeData = h != null ? h.GetActivePetData() : null;
+            _stats?.Bind(active, activeData);
+            if (activePetDetailText != null)
+                activePetDetailText.text = activeData != null && active != null ? string.Empty
+                    : "Equipa una mascota para recibir su bonificación y ver sus habilidades.";
+
+            bool empty = h == null || h.OwnedPets.Count == 0;
+            if (emptyPets != null) emptyPets.SetActive(empty);
+            if (_grid != null) _grid.gameObject.SetActive(!empty);
+            for (int i = 0; _cards != null && i < _cards.Length; i++)
             {
-                bool has = h != null && i < h.OwnedPets.Count;
-                if (petButtons[i] != null) petButtons[i].gameObject.SetActive(has);
-                if (has && petIcons != null && i < petIcons.Length && petIcons[i] != null)
-                {
-                    OwnedPetState st = h.OwnedPets[i];
-                    PetDataSO data = h.PetDatabase != null ? h.PetDatabase.GetPetById(st.PetId) : null;
-                    Sprite sp = data != null ? data.GetSpriteForLevel(st.Level) : null;
-                    petIcons[i].enabled = sp != null;
-                    petIcons[i].sprite = sp;
-                    petIcons[i].preserveAspect = true;
-                }
-                if (has && petLabels != null && i < petLabels.Length && petLabels[i] != null)
-                {
-                    OwnedPetState st = h.OwnedPets[i];
-                    PetDataSO data = h.PetDatabase != null ? h.PetDatabase.GetPetById(st.PetId) : null;
-                    string name = data != null ? data.GetNameForLevel(st.Level) : st.PetId;
-                    string tag = h.ActivePetId == st.PetId ? " <color=#6CF28B>[ACTIVA]</color>" : string.Empty;
-                    string evo = data != null && data.IsEvolved(st.Level) ? " [EVO]" : string.Empty;
-                    string detail = data != null
-                        ? $"\n<size=13><color=#A4DCFF>ATK {data.GetAttackForLevel(st.Level)} · {data.GetPassiveSummaryForLevel(st.Level)}</color></size>"
-                        : string.Empty;
-                    petLabels[i].text = $"<b>{name}{evo} Nv.{st.Level} ({st.XP}/{st.XpToNextLevel} XP)</b>{tag}{detail}";
-                }
+                if (_cards[i] == null) continue;
+                bool has = !empty && i < h.OwnedPets.Count;
+                petButtons[i].gameObject.SetActive(has);
+                if (!has) continue;
+                var state = h.OwnedPets[i];
+                _cards[i].Bind(state, h.PetDatabase?.GetPetById(state.PetId), h.ActivePetId == state.PetId, false);
             }
         }
 

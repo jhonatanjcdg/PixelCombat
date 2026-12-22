@@ -32,6 +32,20 @@ namespace PixelFrontier.UI
 
         private void Awake()
         {
+            if (badgeTitleText != null)
+            {
+                var title = badgeTitleText.rectTransform;
+                title.anchorMin = Vector2.zero;
+                title.anchorMax = Vector2.one;
+                title.offsetMin = new Vector2(53, 22);
+                title.offsetMax = new Vector2(-7, -5);
+                badgeTitleText.margin = new Vector4(1, 1, 1, 1);
+                badgeTitleText.enableAutoSizing = true;
+                badgeTitleText.fontSizeMin = 8;
+                badgeTitleText.fontSizeMax = 15;
+                badgeTitleText.textWrappingMode = TextWrappingModes.Normal;
+                badgeTitleText.alignment = TextAlignmentOptions.MidlineLeft;
+            }
             if (badgeButton != null) badgeButton.onClick.AddListener(HandleBadgeClicked);
             if (closeCardButton != null) closeCardButton.onClick.AddListener(CloseInfoCard);
             if (infoCardRoot != null) infoCardRoot.SetActive(false);
@@ -52,8 +66,8 @@ namespace PixelFrontier.UI
 
         private void Start()
         {
-            if (badgeButton != null)
-                ModalVisualTheme.ApplyHudFrame(badgeButton.targetGraphic as Image, ModalVisualTheme.Trim.Jade, action: true);
+            if (badgeButton != null && badgeButton.targetGraphic is Image img && img.sprite == null)
+                ModalVisualTheme.ApplyHudFrame(img, ModalVisualTheme.Trim.Jade, action: true);
             if (badgeXpFill != null)
                 badgeXpFill.color = new Color32(139, 223, 176, 255);
             Refresh();
@@ -150,8 +164,8 @@ namespace PixelFrontier.UI
                     : $"<color=#A8B8D0>Evoluciona en Nv.{data.evolveLevel}</color>";
                 cardDetailsText.text =
                     $"{evoLine}\n" +
-                    $"<color=#FF9E8A>Ataque automático:</color> {data.GetAttackForLevel(st.Level)} DMG cada {data.attackInterval:0.#}s\n" +
-                    $"<color=#7EF0A8>Bono pasivo:</color> {data.GetPassiveSummaryForLevel(st.Level)}";
+                    $"<color=#FF9E8A>Ataque automático:</color> {data.GetAttackForLevel(st.Level, st.Affinity)} DMG cada {data.attackInterval:0.#}s\n" +
+                    $"<color=#7EF0A8>Bono pasivo:</color> {data.GetPassiveSummaryForLevel(st.Level, st.Affinity)}";
             }
         }
     }

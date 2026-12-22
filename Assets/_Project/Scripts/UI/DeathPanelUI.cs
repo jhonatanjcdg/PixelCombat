@@ -140,7 +140,7 @@ namespace PixelFrontier.UI
             PlayerStats stats = ResolvePlayerStats();
             if (stats != null && stats.IsAlive)
             {
-                panelRoot.SetActive(false);
+                CloseDeathOverlay();
                 return;
             }
 
@@ -149,6 +149,14 @@ namespace PixelFrontier.UI
 
         private void HandlePlayerDied(PlayerDiedEvent evt)
         {
+            if (SceneManager.GetActiveScene().name == "05_Survival" &&
+                !CoopRuntimeBridge.IsCoopSessionActive &&
+                SurvivalSessionManager.Instance != null)
+            {
+                ResolvePlayerStats()?.CancelAutoRespawnForManualSceneChange();
+                SurvivalSessionManager.Instance.FinalizeRun(GameManager.Instance?.CurrentSaveData, out _);
+                return;
+            }
             ShowDeathOverlay();
         }
 
@@ -156,17 +164,14 @@ namespace PixelFrontier.UI
         {
             _isTeamWipe = false;
             _navigatingAway = false;
-            if (panelRoot != null) panelRoot.SetActive(false);
+            CloseDeathOverlay();
         }
 
         private void HandleCoopTeamWipe(CoopTeamWipeEvent evt)
         {
             _isTeamWipe = true;
             _navigatingAway = true;
-            if (panelRoot != null && !panelRoot.activeSelf)
-            {
-                panelRoot.SetActive(true);
-            }
+            OpenDeathOverlay();
             if (titleText != null) titleText.text = "¡EQUIPO DERROTADO!";
             if (returnTownButton != null) returnTownButton.gameObject.SetActive(false);
             if (mainMenuButton != null) mainMenuButton.gameObject.SetActive(false);
@@ -178,20 +183,33 @@ namespace PixelFrontier.UI
             }
         }
 
+        private void OpenDeathOverlay()
+        {
+            if (panelRoot == null) return;
+            if (UIModalManager.Instance != null)
+            {
+                UIModalManager.Instance.OpenModal(panelRoot, nonDismissible: true);
+                return;
+            }
+            touchControls?.ReleaseAllInputs();
+            hudController?.CloseAllModalPanels();
+            panelRoot.SetActive(true);
+        }
+
+        private void CloseDeathOverlay()
+        {
+            if (panelRoot == null) return;
+            if (UIModalManager.Instance != null) UIModalManager.Instance.CloseModal(panelRoot, force: true);
+            else panelRoot.SetActive(false);
+        }
+
         public void ShowDeathOverlay()
         {
             _navigatingAway = false;
             _isTeamWipe = false;
             _lastDisplayedSeconds = -1;
 
-            touchControls?.ReleaseAllInputs();
-            hudController?.CloseAllModalPanels();
-            EventBus.Publish(new UiModalOpenedEvent());
-
-            if (panelRoot != null)
-            {
-                panelRoot.SetActive(true);
-            }
+            OpenDeathOverlay();
 
             bool isCoop = CoopRuntimeBridge.IsCoopSessionActive;
             bool isTown = SceneManager.GetActiveScene().name == "02_TownHub";
@@ -224,8 +242,9 @@ namespace PixelFrontier.UI
 
             if (CoopRuntimeBridge.IsCoopSessionActive)
             {
+                string prompt = UIPlatformHints.FormatInteractPrompt("Un compañero puede acercarse y pulsar [E] Revivir.");
                 messageText.text = sec > 0
-                    ? $"Un compañero puede acercarse y pulsar [E] Revivir.\nReaparición automática en el punto inicial en {sec} s..."
+                    ? $"{prompt}\nReaparición automática en el punto inicial en {sec} s..."
                     : "Reapareciendo en el punto inicial...";
                 return;
             }
@@ -235,13 +254,13 @@ namespace PixelFrontier.UI
             {
                 messageText.text = sec > 0
                     ? $"Reviviendo en el centro del Pueblo en {sec} s..."
-                    : "Pulsa Revivir para continuar.";
+                    : UIPlatformHints.FormatInteractPrompt("Pulsa Revivir para continuar.");
             }
             else
             {
                 messageText.text = sec > 0
                     ? $"Penalización justa: -15% oro de la sesión (conservas tu equipo e ítems).\nVolviendo al Pueblo automáticamente en {sec} s..."
-                    : "Pulsa Ir al Pueblo o Menú Principal para continuar.";
+                    : UIPlatformHints.FormatInteractPrompt("Pulsa Ir al Pueblo o Menú Principal para continuar.");
             }
         }
 
@@ -253,17 +272,15 @@ namespace PixelFrontier.UI
             bool isTown = SceneManager.GetActiveScene().name == "02_TownHub";
             if (isTown && stats != null)
             {
-                Time.timeScale = 1f;
                 touchControls?.ReleaseAllInputs();
                 stats.RespawnInTownNow();
-                if (panelRoot != null) panelRoot.SetActive(false);
+                CloseDeathOverlay();
                 return;
             }
 
             _navigatingAway = true;
-            Time.timeScale = 1f;
             touchControls?.ReleaseAllInputs();
-            if (panelRoot != null) panelRoot.SetActive(false);
+            CloseDeathOverlay();
 
             if (stats != null)
             {
@@ -280,14 +297,13 @@ namespace PixelFrontier.UI
             if (_navigatingAway) return;
             _navigatingAway = true;
 
-            Time.timeScale = 1f;
             touchControls?.ReleaseAllInputs();
 
             PlayerStats stats = ResolvePlayerStats();
             stats?.CancelAutoRespawnForManualSceneChange();
             SaveDeadRunStateForTown();
 
-            if (panelRoot != null) panelRoot.SetActive(false);
+            CloseDeathOverlay();
             LoadSceneClean("01_MainMenu");
         }
 
@@ -312,6 +328,9 @@ namespace PixelFrontier.UI
                 SmeltingSystem.Instance?.SaveToPlayerData(save);
                 PetHatchery.Instance?.SaveToPlayerData(save);
                 QuestManager.Instance?.SaveToPlayerData(save);
+                FarmingSystem.Instance?.SaveToPlayerData(save);
+                TownProgressionSystem.Instance?.SaveToPlayerData(save);
+                ExtendedQuestTracker.Instance?.SaveToPlayerData(save);
                 save.lastSceneName = "02_TownHub";
                 GameManager.Instance.SaveGame();
             }

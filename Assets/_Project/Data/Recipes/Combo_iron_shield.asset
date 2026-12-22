@@ -14,11 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Crafting.CombinationRecipeSO
   recipeId: iron_shield
   ingredients:
-  - {fileID: 11400000, guid: 535271da8766a8445b6e57651157a8a5, type: 2}
-  - {fileID: 11400000, guid: 9a1568b6fa2adc44ba4dbdcbcc9812c5, type: 2}
-  - {fileID: 11400000, guid: 69bee6590192f884fbb2205f80fd0ac5, type: 2}
+  - {fileID: 11400000, guid: bd3841e166cd4b9490ac7ca10d96f09c, type: 2}
+  - {fileID: 11400000, guid: bd3841e166cd4b9490ac7ca10d96f09c, type: 2}
+  - {fileID: 11400000, guid: efb56429309b42d59d7b6bd14d46df37, type: 2}
   isOrderSensitive: 0
   resultItem: {fileID: 11400000, guid: 21c6f4981f76f2d4ea69aba49c9a0402, type: 2}
   resultQuantity: 1
-  baseSuccessRate: 80
+  baseSuccessRate: 100
   requiredBookId: 

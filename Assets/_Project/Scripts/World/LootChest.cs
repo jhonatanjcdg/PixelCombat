@@ -11,19 +11,25 @@ namespace PixelFrontier.World
         [SerializeField] private int minGold = 15;
         [SerializeField] private int maxGold = 40;
 
+        private ItemDataSO _forgeReward;
+        public void ConfigureForgeReward(ItemDataSO item) => _forgeReward = item;
         private bool _opened;
+        public bool Opened => _opened;
         private int _coopChestIndex = -1;
 
-        public string InteractPrompt => _opened ? "Cofre Abierto" : "[E] Abrir Cofre";
+        public string InteractPrompt => _opened ? "Cofre Abierto" :
+            _forgeReward != null ? "[E] Cofre de planos" : "[E] Abrir Cofre";
         public Transform Transform => transform;
 
         private void OnEnable()
         {
             _coopChestIndex = CoopCombatRegistry.RegisterChest(this);
+            EntityRegistry.RegisterChest(this);
         }
 
         private void OnDisable()
         {
+            EntityRegistry.UnregisterChest(this);
             CoopCombatRegistry.UnregisterChest(_coopChestIndex);
             _coopChestIndex = -1;
         }
@@ -51,6 +57,23 @@ namespace PixelFrontier.World
         public void ApplyNetworkOpened(bool grantLocalRewards)
         {
             if (_opened) return;
+
+            ItemDataSO chosen = null;
+            int chosenQty = 0;
+            if (grantLocalRewards && possibleItems != null && possibleItems.Length > 0)
+            {
+                chosen = possibleItems[Random.Range(0, possibleItems.Length)];
+                chosenQty = chosen != null ? Random.Range(1, 3) : 0;
+
+                if (chosen != null && InventoryManager.Instance != null &&
+                    !CoopRuntimeBridge.IsCoopSessionActive &&
+                    !InventoryManager.Instance.CanFitItem(chosen, chosenQty))
+                {
+                    EventBus.Publish(new CoopToastMessageEvent("Mochila llena: libera espacio para abrir el cofre."));
+                    return;
+                }
+            }
+
             _opened = true;
 
             SpriteRenderer sr = GetComponentInChildren<SpriteRenderer>();
@@ -68,12 +91,13 @@ namespace PixelFrontier.World
                 GameManager.Instance.CurrentSaveData.gold += gold;
             }
 
-            if (possibleItems != null && possibleItems.Length > 0 && InventoryManager.Instance != null)
+            if (_forgeReward != null) AdventureSession.GrantMaterial(_forgeReward, 2, transform.position);
+            if (chosen != null && InventoryManager.Instance != null)
             {
-                ItemDataSO chosen = possibleItems[Random.Range(0, possibleItems.Length)];
-                if (chosen != null)
+                int remaining = InventoryManager.Instance.AddItem(chosen, chosenQty);
+                if (remaining > 0)
                 {
-                    InventoryManager.Instance.AddItem(chosen, Random.Range(1, 3));
+                    PickupItem.SpawnDynamicDrop(chosen, remaining, transform.position + new Vector3(0f, 0.5f, 0f), new Vector2(0f, 3.2f), isLocalDropper: false);
                 }
             }
 

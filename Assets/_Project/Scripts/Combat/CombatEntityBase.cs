@@ -1,5 +1,6 @@
 using System;
 using PixelFrontier.Core;
+using PixelFrontier.Player;
 using PixelFrontier.World;
 using UnityEngine;
 
@@ -20,7 +21,9 @@ namespace PixelFrontier.Combat
         [SerializeField] protected float knockbackResist = 0.1f;
 
         [Header("Visuals & Drops")]
+        [SerializeField] protected EnemyDataSO enemyData;
         [SerializeField] protected string enemyId = "slime";
+        [SerializeField] protected ElementType innateElement = ElementType.Physical;
         [SerializeField] protected SpriteRenderer spriteRenderer;
         [SerializeField] protected Material whiteFlashMaterial;
         [SerializeField] protected WorldHealthBar healthBar;
@@ -38,19 +41,52 @@ namespace PixelFrontier.Combat
         protected float _burnTimer;
         protected float _burnTickTimer;
         protected float _freezeTimer;
+        private float _poisonTimer;
         protected float _zoneHpMultiplier = 1f;
         protected float _zoneAtkMultiplier = 1f;
 
         public bool IsBurning => _burnTimer > 0f;
         public bool IsFrozen => _freezeTimer > 0f;
+        public bool IsPoisoned => _poisonTimer > 0f;
+        public ElementalReactionType LastReaction { get; private set; }
 
-        public Func<int, float, float, float, bool> DirectNetworkDamageHandler { get; set; }
+        public Func<int, float, float, float, int, bool> DirectNetworkDamageHandler { get; set; }
         public Action<int, bool, bool> OnHostAuthoritativeHitApplied { get; set; }
 
         public bool IsAlive => _currentHP > 0 && !_isDeadProcessed;
         public int CurrentHP => _currentHP;
         public int EffectiveMaxHP => _scaledMaxHP > 0 ? _scaledMaxHP : maxHP;
         public int CoopEntityKey => _coopEntityKey;
+        public void SetCoopEntityKeyForTests(int key) => _coopEntityKey = key;
+        public string EnemyId => enemyData != null && !string.IsNullOrEmpty(enemyData.enemyId) ? enemyData.enemyId : enemyId;
+        public EnemyDataSO EnemyData => enemyData;
+
+        protected ExplorationEnemyBalance DungeonBalance =>
+            WorldSelectionState.ForScene(gameObject.scene.name)?.GetExplorationBalance(enemyData);
+
+        public void BindEnemyData(EnemyDataSO data)
+        {
+            enemyData = data;
+            if (data == null) return;
+            if (!string.IsNullOrEmpty(data.enemyId)) enemyId = data.enemyId;
+            var balance = DungeonBalance;
+            maxHP = Mathf.Max(1, balance?.maxHP ?? data.maxHP);
+            defense = Mathf.Max(0, balance?.defense ?? data.defense);
+            attackDamage = Mathf.Max(1, balance?.attackDamage ?? data.attackDamage);
+            ApplyEnemyData(data);
+
+            // Spawners can bind after Awake. Preserve the HP fraction and existing zone scaling.
+            if (_scaledMaxHP > 0)
+            {
+                float fraction = (float)_currentHP / _scaledMaxHP;
+                _scaledMaxHP = Mathf.Max(1, Mathf.RoundToInt(CoopDifficultyScaler.ScaleMaxHPForCurrentSession(maxHP) * _zoneHpMultiplier));
+                if (IsAlive) _currentHP = Mathf.Max(1, Mathf.RoundToInt(_scaledMaxHP * fraction));
+                healthBar?.SetHealth(_currentHP, _scaledMaxHP);
+            }
+        }
+
+        protected abstract void ApplyEnemyData(EnemyDataSO data);
+
         public bool FacingLeft => spriteRenderer != null && spriteRenderer.flipX;
         public int Defense => defense;
         public float KnockbackResist => knockbackResist;
@@ -61,6 +97,7 @@ namespace PixelFrontier.Combat
 
         protected virtual void InitializeCombatBase()
         {
+            BindEnemyData(enemyData);
             _rb = GetComponent<Rigidbody2D>();
             _rb.interpolation = RigidbodyInterpolation2D.Interpolate;
             _rb.freezeRotation = true;
@@ -96,7 +133,8 @@ namespace PixelFrontier.Combat
                 2 => 1.38f,
                 _ => 1.60f
             };
-            _zoneAtkMultiplier = 1f + z * 0.12f;
+            // Keep guardian hits below the boss's heavy attacks even in the last branch.
+            _zoneAtkMultiplier = 1f + Mathf.Min(z, 3) * (DungeonBalance != null ? .07f : .12f);
 
             int newMax = Mathf.Max(1, Mathf.RoundToInt(CoopDifficultyScaler.ScaleMaxHPForCurrentSession(maxHP) * _zoneHpMultiplier));
             if (_scaledMaxHP <= 0)
@@ -111,6 +149,29 @@ namespace PixelFrontier.Combat
                 if (IsAlive) _currentHP = Mathf.Max(1, Mathf.RoundToInt(_scaledMaxHP * ratio));
             }
             healthBar?.SetHealth(_currentHP, _scaledMaxHP);
+        }
+
+        public void ApplyEliteModifiers(float hpMult, float atkMult, Color? tint = null, float scaleMult = 1f)
+        {
+            float clampedHp = Mathf.Max(1f, hpMult);
+            float clampedAtk = Mathf.Max(1f, atkMult);
+            _zoneHpMultiplier *= clampedHp;
+            _zoneAtkMultiplier *= clampedAtk;
+
+            int newMax = Mathf.Max(1, Mathf.RoundToInt(CoopDifficultyScaler.ScaleMaxHPForCurrentSession(maxHP) * _zoneHpMultiplier));
+            _scaledMaxHP = newMax;
+            _currentHP = newMax;
+            healthBar?.SetHealth(_currentHP, _scaledMaxHP);
+
+            if (scaleMult > 1.01f)
+            {
+                transform.localScale = new Vector3(scaleMult, scaleMult, 1f);
+            }
+            if (tint.HasValue && spriteRenderer != null)
+            {
+                _originalColor = tint.Value;
+                spriteRenderer.color = tint.Value;
+            }
         }
 
         public virtual void ApplyCoopDifficultyScale(int playerCount)
@@ -150,6 +211,7 @@ namespace PixelFrontier.Combat
 
         protected void TickCombatBaseTimers(float dt, float burnPercentPerTick, int minBurnDamage, bool suppressTintOverride = false)
         {
+            if (_poisonTimer > 0f) _poisonTimer -= dt;
             if (_flashTimer > 0f)
             {
                 _flashTimer -= dt;
@@ -251,7 +313,8 @@ namespace PixelFrontier.Combat
                         damageInfo.RawAttackerAtk,
                         damageInfo.SkillMultiplier,
                         damageInfo.HitDirection,
-                        damageInfo.KnockbackForce);
+                        damageInfo.KnockbackForce,
+                        (int)damageInfo.Element);
                     return new DamageResult(1, false, false);
                 }
 
@@ -262,20 +325,55 @@ namespace PixelFrontier.Combat
                         damageInfo.RawAttackerAtk,
                         damageInfo.SkillMultiplier,
                         damageInfo.HitDirection,
-                        damageInfo.KnockbackForce);
+                        damageInfo.KnockbackForce,
+                        (int)damageInfo.Element);
                     return new DamageResult(1, false, false);
                 }
             }
 
+            PlayerStats attacker = damageInfo.Attacker != null ? damageInfo.Attacker.GetComponent<PlayerStats>() : null;
+            float critChance = DamageCalculator.BaseCritChance;
+            float critMultiplier = DamageCalculator.CritMultiplier;
+            if (attacker != null)
+            {
+                critChance += attacker.CritChanceBonus * 0.01f;
+                critMultiplier += attacker.CritDamageBonus * 0.01f;
+            }
             DamageCalculator.CalculationResult calc = DamageCalculator.Calculate(
-                damageInfo.RawAttackerAtk,
-                defense,
-                damageInfo.SkillMultiplier);
+                damageInfo.RawAttackerAtk, defense, damageInfo.SkillMultiplier, critChance, critMultiplier);
+
+            int finalDmg = calc.Damage;
+            if (this is BossAI && attacker != null)
+                finalDmg = Mathf.RoundToInt(finalDmg * (1f + attacker.BossDamagePercent * 0.01f));
+
+            LastReaction = ElementalReactionType.None;
+            if (damageInfo.Element != ElementType.Physical)
+            {
+                LastReaction = ElementalSystem.EvaluateReaction(
+                    damageInfo.Element,
+                    _burnTimer > 0f,
+                    _freezeTimer > 0f,
+                    IsPoisoned,
+                    out float reactionMult,
+                    out string reactionLabel);
+                finalDmg = DamageCalculator.ApplyElementalDamage(finalDmg, damageInfo.Element, innateElement, reactionMult);
+                if (LastReaction != ElementalReactionType.None && Application.isPlaying)
+                {
+                    EventBus.Publish(new FloatingWorldNoticeEvent(HitPopupPosition, reactionLabel, new Color(1f, 0.85f, 0.35f, 1f)));
+                }
+
+                if (damageInfo.Element == ElementType.Poison) _poisonTimer = 4f;
+                else if (damageInfo.Element == ElementType.Fire) ApplyElementalStatus(true, false, 4f);
+                else if (damageInfo.Element == ElementType.Ice) ApplyElementalStatus(false, true, 4f);
+            }
 
             int maxHealth = EffectiveMaxHP;
-            _currentHP = Mathf.Max(0, _currentHP - calc.Damage);
+            int hpLost = Mathf.Min(_currentHP, finalDmg);
+            _currentHP -= hpLost;
+            if (attacker != null && attacker.LifeStealPercent > 0f)
+                attacker.Heal(Mathf.RoundToInt(hpLost * attacker.LifeStealPercent * 0.01f));
             healthBar?.SetHealth(_currentHP, maxHealth);
-            EventBus.Publish(new DamageDealtEvent(HitPopupPosition, calc.Damage, calc.IsCritical, false));
+            EventBus.Publish(new DamageDealtEvent(HitPopupPosition, finalDmg, calc.IsCritical, false));
             OnHealthChanged();
             OnAfterAuthoritativeDamage(in damageInfo);
             OnPlayHitFeedback();
@@ -283,12 +381,12 @@ namespace PixelFrontier.Combat
             bool killed = _currentHP <= 0;
             if (OnHostAuthoritativeHitApplied != null)
             {
-                OnHostAuthoritativeHitApplied.Invoke(calc.Damage, calc.IsCritical, killed);
+                OnHostAuthoritativeHitApplied.Invoke(finalDmg, calc.IsCritical, killed);
             }
             else if (CoopRuntimeBridge.IsCoopSessionActive && CoopRuntimeBridge.IsHost && _coopEntityKey != 0)
             {
                 CoopRuntimeBridge.OnHostBroadcastEnemyDamage?.Invoke(
-                    _coopEntityKey, _currentHP, maxHealth, calc.Damage, calc.IsCritical, killed);
+                    _coopEntityKey, _currentHP, maxHealth, finalDmg, calc.IsCritical, killed);
             }
 
             if (killed)
@@ -296,7 +394,7 @@ namespace PixelFrontier.Combat
                 OnEntityDie();
             }
 
-            return new DamageResult(calc.Damage, calc.IsCritical, killed);
+            return new DamageResult(finalDmg, calc.IsCritical, killed);
         }
 
         public void ApplyNetworkDamageSnapshot(int newHp, int scaledMaxHp, int damageAmount, bool isCritical, bool killed)

@@ -53,6 +53,7 @@ namespace PixelFrontier.Pets
 
         private void OnEnable()
         {
+            EntityRegistry.RegisterPet(this);
             EventBus.Subscribe<ActivePetChangedEvent>(HandleActivePetChanged);
             RefreshVisualAndPassive();
         }
@@ -61,6 +62,7 @@ namespace PixelFrontier.Pets
         {
             EventBus.Unsubscribe<ActivePetChangedEvent>(HandleActivePetChanged);
             ClearPassiveBonuses();
+            EntityRegistry.UnregisterPet(this);
         }
 
         private void Start()
@@ -84,9 +86,63 @@ namespace PixelFrontier.Pets
             }
 
             if (_attackTimer > 0f) _attackTimer -= dt;
+            if (_skillCooldownTimer > 0f) _skillCooldownTimer -= dt;
 
             StepFollow(data, state, dt);
             TryAutoAttack(data, state);
+        }
+
+        private float _skillCooldownTimer;
+        private GameObject AttackOwner => playerTransform != null ? playerTransform.gameObject : gameObject;
+
+        public bool TryCastActiveSkill(PlayerStats stats = null)
+        {
+            PetHatchery hatchery = ActiveHatchery;
+            if (hatchery == null || _skillCooldownTimer > 0f) return false;
+
+            PetDataSO data = hatchery.GetActivePetData();
+            OwnedPetState state = hatchery.GetActivePetState();
+            if (data == null || state == null) return false;
+
+            PlayerStats targetStats = stats != null ? stats : playerStats;
+            float affMult = PetDataSO.GetAffinityMultiplier(state.Affinity);
+            _skillCooldownTimer = Mathf.Max(2f, data.activeSkillCooldown);
+
+            switch (data.activeSkill)
+            {
+                case PetActiveSkillType.HealingPulse:
+                    if (targetStats != null) targetStats.Heal(Mathf.RoundToInt(15 * affMult));
+                    return true;
+                case PetActiveSkillType.ArcaneSurge:
+                    if (targetStats != null) targetStats.RestoreMana(Mathf.RoundToInt(18 * affMult));
+                    return true;
+                case PetActiveSkillType.AegisShield:
+                    if (targetStats != null) targetStats.ApplyTemporaryDefenseBuff(0.30f * affMult, 5f);
+                    return true;
+                case PetActiveSkillType.ResourceMagnet:
+                    var pickups = FindObjectsByType<PixelFrontier.World.PickupItem>();
+                    for (int i = 0; i < pickups.Length; i++)
+                    {
+                        if (pickups[i] != null && Vector2.Distance(transform.position, pickups[i].transform.position) <= 6f)
+                        {
+                            pickups[i].transform.position = transform.position;
+                        }
+                    }
+                    return true;
+                default: // PowerStrike
+                    var enemies = EntityRegistry.Enemies;
+                    for (int i = 0; i < enemies.Count; i++)
+                    {
+                        if (enemies[i] != null && enemies[i].IsAlive && Vector2.Distance(transform.position, enemies[i].transform.position) <= data.attackRange + 2f)
+                        {
+                            int dmg = Mathf.RoundToInt(data.GetAttackForLevel(state.Level) * 2f * affMult);
+                            var info = new DamageInfo(dmg, 1.25f, 0f, 0f, AttackOwner, element: data.attackElement);
+                            enemies[i].TakeDamage(in info);
+                            return true;
+                        }
+                    }
+                    return true;
+            }
         }
 
         public void InitializeForTests(Transform player, PlayerStats stats, PetHatchery hatchery)
@@ -133,7 +189,7 @@ namespace PixelFrontier.Pets
                 transform.localScale = new Vector3(_baseScale, _baseScale, 1f);
             }
 
-            ApplyPassiveBonus(data, state.Level);
+            ApplyPassiveBonus(data, state);
         }
 
         private void SnapNearPlayer()
@@ -362,14 +418,14 @@ namespace PixelFrontier.Pets
 
         private void ExecuteAttack(IDamageable target, PetDataSO data, OwnedPetState state)
         {
-            int atk = data.GetAttackForLevel(state.Level);
+            int atk = data.GetAttackForLevel(state.Level, state.Affinity);
             float dir = 1f;
             if (target is Component c)
             {
                 dir = c.transform.position.x >= transform.position.x ? 1f : -1f;
             }
 
-            var info = new DamageInfo(atk, 1f, dir, 1.5f, gameObject);
+            var info = new DamageInfo(atk, 1f, dir, 1.5f, AttackOwner, element: data.attackElement);
             DamageResult res = target.TakeDamage(in info);
             if (res.FinalDamage > 0)
             {
@@ -377,9 +433,9 @@ namespace PixelFrontier.Pets
             }
         }
 
-        private void ApplyPassiveBonus(PetDataSO data, int level)
+        private void ApplyPassiveBonus(PetDataSO data, OwnedPetState state)
         {
-            float val = data.GetPassiveValueForLevel(level);
+            float val = data.GetPassiveValueForLevel(state.Level, state.Affinity);
             int bonusAtk = data.passiveType == PetPassiveType.BonusAttack ? Mathf.RoundToInt(val) : 0;
             int bonusDef = data.passiveType == PetPassiveType.BonusDefense ? Mathf.RoundToInt(val) : 0;
             float mpRegen = data.passiveType == PetPassiveType.ManaRegenPerSecond ? val : 0f;

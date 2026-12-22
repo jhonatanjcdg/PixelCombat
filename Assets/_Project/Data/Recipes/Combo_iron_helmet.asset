@@ -14,11 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Crafting.CombinationRecipeSO
   recipeId: iron_helmet
   ingredients:
-  - {fileID: 11400000, guid: 5afd0efca64d80144bc21a057462a4bd, type: 2}
+  - {fileID: 11400000, guid: bd3841e166cd4b9490ac7ca10d96f09c, type: 2}
+  - {fileID: 11400000, guid: efb56429309b42d59d7b6bd14d46df37, type: 2}
   - {fileID: 11400000, guid: 9a1568b6fa2adc44ba4dbdcbcc9812c5, type: 2}
-  - {fileID: 11400000, guid: 1506a4acf86bfbd4f9fece2a60c51d3a, type: 2}
   isOrderSensitive: 0
   resultItem: {fileID: 11400000, guid: 8675f678258802b44ac92c15864fb1e5, type: 2}
   resultQuantity: 1
-  baseSuccessRate: 80
+  baseSuccessRate: 100
   requiredBookId: 

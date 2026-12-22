@@ -17,7 +17,8 @@ namespace PixelFrontier.UI
         [SerializeField] private TextMeshProUGUI gemCountText;
         [SerializeField] private TextMeshProUGUI feedbackText;
 
-        [Header("Buy Offers (up to 9 Visual Cards)")]
+        [Header("Buy Offers")]
+        [SerializeField] private RectTransform[] offerRows;
         [SerializeField] private UnityEngine.UI.Button[] offerButtons;
         [SerializeField] private TextMeshProUGUI[] offerLabels;
         [SerializeField] private UnityEngine.UI.Image[] offerItemIcons;
@@ -34,9 +35,19 @@ namespace PixelFrontier.UI
 
         private MerchantCatalogSO _activeCatalog;
 
+        private TextMeshProUGUI _sellPrice;
+
         private void Awake()
         {
+            if (goldCoinSprite == null) goldCoinSprite = UIStyleToolkit.GetKit()?.gold;
+            if (survivalTokenSprite == null) survivalTokenSprite = UIStyleToolkit.GetKit()?.token;
             UIStyleToolkit.ApplyUniformModalTheme(this);
+            if (sellLabel != null)
+            {
+                _sellPrice = IconUI.Label(IconUI.Area(sellLabel.transform, "SellPrice", .74f, 0, 1, 1), 18);
+                _sellPrice.color = UIStyleToolkit.GoldHeaderText;
+                IconUI.Leading(_sellPrice, goldCoinSprite, 24);
+            }
             if (closeButton != null) closeButton.onClick.AddListener(() => gameObject.SetActive(false));
             if (sellSelectedButton != null) sellSelectedButton.onClick.AddListener(HandleSellFirstMaterial);
 
@@ -78,7 +89,7 @@ namespace PixelFrontier.UI
         {
             if (_activeCatalog == null) return;
 
-            if (titleText != null) titleText.text = _activeCatalog.merchantTitle;
+            if (titleText != null) titleText.text = _activeCatalog.merchantTitle.Replace("Tokens", "Fichas");
             RefreshBalance();
             RefreshOffers();
             RefreshSellHint();
@@ -97,7 +108,7 @@ namespace PixelFrontier.UI
 
             if (currencyBalanceText != null)
             {
-                currencyBalanceText.text = $"Oro: {gold}  |  Tokens: {tokens}";
+                currencyBalanceText.text = $"Oro: {gold}  |  Fichas: {tokens}";
             }
         }
 
@@ -105,8 +116,18 @@ namespace PixelFrontier.UI
         {
             if (_activeCatalog == null || offerButtons == null) return;
 
+            // Balance the last two rows when the catalog has ten offers.
+            int count = _activeCatalog.offers?.Count ?? 0;
+            if (offerRows != null && offerRows.Length == 4 && offerButtons.Length >= 10)
+            {
+                offerButtons[8].transform.SetParent(offerRows[count > 9 ? 3 : 2], false);
+                offerButtons[8].transform.SetSiblingIndex(count > 9 ? 0 : 2);
+                for (int row = 0; row < offerRows.Length; row++)
+                    offerRows[row].gameObject.SetActive(row * 3 < count);
+            }
+
             bool isGold = _activeCatalog.currencyType == MerchantCurrencyType.Gold;
-            string curr = isGold ? "Oro" : "Tokens";
+            string curr = isGold ? "Oro" : "Fichas";
             Sprite currSprite = isGold ? goldCoinSprite : survivalTokenSprite;
             bool hasPriceTexts = offerPriceTexts != null && offerPriceTexts.Length > 0;
 
@@ -170,69 +191,85 @@ namespace PixelFrontier.UI
                 sellItemIcon.sprite = sellIdx >= 0 && item != null ? item.icon : null;
                 sellItemIcon.preserveAspect = true;
             }
-            sellLabel.text = sellIdx >= 0
-                ? $"Vender 1x {item.displayName} (+{Mathf.Max(1, item.sellPrice)} Oro)"
-                : "Sin ítems vendibles en Mochila";
+            bool available = sellIdx >= 0 && item != null;
+            if (_sellPrice != null)
+            {
+                _sellPrice.gameObject.SetActive(available);
+                var margin = sellLabel.margin;
+                margin.z = available ? 110 : 0;
+                sellLabel.margin = margin;
+                if (available) _sellPrice.text = $"+{EconomySystem.ComputeSafeSellPrice(item, GetCatalogUnitBuyPrice(item))}";
+            }
+            sellLabel.text = available ? $"Vender 1x {item.displayName}" : "Sin ítems vendibles en Mochila";
         }
 
-        private void BuyOffer(int index)
+        private void BuyOffer(int index) => BuyOfferQuantity(index, 1);
+
+        public bool BuyOfferQuantity(int index, int bundleCount)
         {
-            if (_activeCatalog == null || _activeCatalog.offers == null || index < 0 || index >= _activeCatalog.offers.Count) return;
-
-            ShopOfferEntry offer = _activeCatalog.offers[index];
-            if (offer.item == null || InventoryManager.Instance == null || GameManager.Instance == null) return;
-
-            PlayerSaveData save = GameManager.Instance.CurrentSaveData;
-            if (save == null) return;
-
-            if (_activeCatalog.currencyType == MerchantCurrencyType.Gold)
+            PlayerSaveData save = GameManager.Instance != null ? GameManager.Instance.CurrentSaveData : null;
+            bool ok = EconomySystem.TryBuyQuantity(_activeCatalog, index, bundleCount, InventoryManager.Instance, save, out string msg);
+            if (feedbackText != null) feedbackText.text = msg?.Replace("Tokens", "Fichas");
+            if (ok)
             {
-                if (save.gold < offer.price)
-                {
-                    if (feedbackText != null) feedbackText.text = "Oro insuficiente.";
-                    return;
-                }
-                save.gold -= offer.price;
+                GameManager.Instance?.SaveGame();
+                RefreshBalance();
             }
-            else
+            return ok;
+        }
+
+        private int GetCatalogUnitBuyPrice(ItemDataSO item)
+        {
+            if (item == null || _activeCatalog == null || _activeCatalog.offers == null
+                || _activeCatalog.currencyType != MerchantCurrencyType.Gold) return 0;
+
+            int lowest = 0;
+            foreach (ShopOfferEntry offer in _activeCatalog.offers)
             {
-                if (save.survivalTokens < offer.price)
-                {
-                    if (feedbackText != null) feedbackText.text = "Tokens de Supervivencia insuficientes.";
-                    return;
-                }
-                save.survivalTokens -= offer.price;
+                if (offer.item != item) continue;
+                int unit = Mathf.Max(1, offer.price / Mathf.Max(1, offer.quantity));
+                if (lowest == 0 || unit < lowest) lowest = unit;
             }
+            return lowest;
+        }
 
-            int qty = Mathf.Max(1, offer.quantity);
-            InventoryManager.Instance.AddItem(offer.item, qty);
-            GameManager.Instance.SaveGame();
-            EventBus.Publish(new EconomyChangedEvent(save.gold, save.survivalTokens, save.gems));
+        public bool SellSlotQuantity(int backpackSlotIndex, int quantity)
+        {
+            PlayerSaveData save = GameManager.Instance != null ? GameManager.Instance.CurrentSaveData : null;
+            InventoryManager inv = InventoryManager.Instance;
+            ItemDataSO item = inv != null ? inv.GetSlot(InventoryContainerType.Backpack, backpackSlotIndex).item : null;
+            bool ok = EconomySystem.TrySellFromSlot(backpackSlotIndex, quantity, inv, save, out string msg,
+                catalogUnitBuyPrice: GetCatalogUnitBuyPrice(item));
+            if (feedbackText != null) feedbackText.text = msg?.Replace("Tokens", "Fichas");
+            if (ok)
+            {
+                GameManager.Instance?.SaveGame();
+                RefreshAll();
+            }
+            return ok;
+        }
 
-            if (feedbackText != null) feedbackText.text = $"Compraste {qty}x {offer.item.displayName}.";
-            RefreshBalance();
+        public bool RecoverBasicStarterTools()
+        {
+            if (InventoryManager.Instance == null) return false;
+            bool ok = InventoryManager.Instance.TryRecoverBasicStarterTools(out string msg);
+            if (feedbackText != null) feedbackText.text = msg?.Replace("Tokens", "Fichas");
+            if (ok)
+            {
+                GameManager.Instance?.SaveGame();
+                RefreshAll();
+            }
+            return ok;
         }
 
         private void HandleSellFirstMaterial()
         {
-            InventoryManager inv = InventoryManager.Instance;
-            PlayerSaveData save = GameManager.Instance != null ? GameManager.Instance.CurrentSaveData : null;
-            if (inv == null || save == null) return;
-
-            int slotIdx = FindFirstSellableBackpackSlot(out ItemDataSO item);
-            if (slotIdx < 0 || item == null) return;
-
-            if (!inv.RemoveFromSlot(InventoryContainerType.Backpack, slotIdx, 1)) return;
-            int price = Mathf.Max(1, item.sellPrice);
-            save.gold += price;
-            GameManager.Instance.SaveGame();
-            EventBus.Publish(new EconomyChangedEvent(save.gold, save.survivalTokens, save.gems));
-
-            if (feedbackText != null) feedbackText.text = $"Vendiste 1x {item.displayName} por {price} Oro.";
-            RefreshAll();
+            int slotIdx = FindFirstSellableBackpackSlot(out _);
+            if (slotIdx < 0) return;
+            SellSlotQuantity(slotIdx, 1);
         }
 
-        private static int FindFirstSellableBackpackSlot(out ItemDataSO foundItem)
+        private int FindFirstSellableBackpackSlot(out ItemDataSO foundItem)
         {
             foundItem = null;
             InventoryManager inv = InventoryManager.Instance;
@@ -241,7 +278,8 @@ namespace PixelFrontier.UI
             for (int i = 0; i < InventoryManager.BackpackSize; i++)
             {
                 InventorySlot s = inv.GetSlot(InventoryContainerType.Backpack, i);
-                if (!s.IsEmpty && s.item.sellPrice > 0)
+                if (!s.IsEmpty && !inv.IsItemLocked(s.item.itemId)
+                    && EconomySystem.ComputeSafeSellPrice(s.item, GetCatalogUnitBuyPrice(s.item)) > 0)
                 {
                     foundItem = s.item;
                     return i;

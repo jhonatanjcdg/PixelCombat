@@ -57,6 +57,7 @@ namespace PixelFrontier.Player
 
         private PlayerStats _stats;
         private PlayerController _controller;
+        private Rigidbody2D _body;
         private StatusEffectHandler _statusHandler;
         private InventoryManager _overrideInventory;
         private float _cooldownTimer;
@@ -71,8 +72,14 @@ namespace PixelFrontier.Player
 
         private float _equipmentAttackSpeed;
         private float _equipmentKnockback;
+        private int _comboStep;
+        private float _comboResetTimer;
+        private float _attackHoldDuration;
+        private bool _wasAttackHeld;
+        private bool _isBlocking;
 
         public const string DefaultAutoAttackPrefKey = "PF_DefaultAutoAttack";
+        public const float ChargedAttackHoldThreshold = 0.55f;
 
         public bool IsAutoAttackEnabled { get; private set; }
         public float LastAttackTimestamp { get; private set; } = -10f;
@@ -80,6 +87,9 @@ namespace PixelFrontier.Player
         public WeaponAttackType LastWeaponAttackType { get; private set; } = WeaponAttackType.Melee;
         public PlayerProjectile LastFiredProjectile { get; private set; }
         public int LastHealedAmount { get; private set; }
+        public int CurrentComboStep => _comboStep;
+        public bool IsBlocking => _isBlocking;
+        public PlayerSkillExecutor SkillExecutor { get; private set; }
 
         private InventoryManager ResolveInventory() => _overrideInventory != null ? _overrideInventory : InventoryManager.Instance;
 
@@ -90,6 +100,8 @@ namespace PixelFrontier.Player
             if (_stats == null) _stats = GetComponent<PlayerStats>();
             if (_controller == null) _controller = GetComponent<PlayerController>();
             if (_statusHandler == null) _statusHandler = GetComponent<StatusEffectHandler>();
+            _body = GetComponent<Rigidbody2D>();
+            SkillExecutor = GetComponent<PlayerSkillExecutor>() ?? gameObject.AddComponent<PlayerSkillExecutor>();
         }
 
         public ItemDataSO GetActivePrimaryHandItem()
@@ -151,6 +163,8 @@ namespace PixelFrontier.Player
             _stats = GetComponent<PlayerStats>();
             _controller = GetComponent<PlayerController>();
             _statusHandler = GetComponent<StatusEffectHandler>();
+            _body = GetComponent<Rigidbody2D>();
+            SkillExecutor = GetComponent<PlayerSkillExecutor>() ?? gameObject.AddComponent<PlayerSkillExecutor>();
 
             RegisterProjectileVisuals();
 
@@ -354,6 +368,11 @@ namespace PixelFrontier.Player
 
             if (_cooldownTimer > 0f) _cooldownTimer -= dt;
             if (_emptyFeedbackCooldown > 0f) _emptyFeedbackCooldown -= dt;
+            if (_comboResetTimer > 0f)
+            {
+                _comboResetTimer -= dt;
+                if (_comboResetTimer <= 0f) _comboStep = 0;
+            }
 
             if (_slashTimer > 0f)
             {
@@ -378,12 +397,25 @@ namespace PixelFrontier.Player
             RefreshHeldItemVisual();
             UpdateHeldItemTransform();
 
-            if (CoopRuntimeBridge.IsLocalInputPaused || _stats == null || !_stats.IsAlive || _cooldownTimer > 0f)
+            if (CoopRuntimeBridge.IsLocalInputPaused || _stats == null || !_stats.IsAlive)
             {
+                _wasAttackHeld = false;
+                _attackHoldDuration = 0f;
                 return;
             }
 
-            if (_controller != null && _controller.IsAttackInputHeld)
+            bool held = _controller != null && _controller.IsAttackInputHeld;
+            bool chargedRelease = !held && _wasAttackHeld && _attackHoldDuration >= ChargedAttackHoldThreshold;
+            _wasAttackHeld = held;
+            _attackHoldDuration = held ? _attackHoldDuration + dt : 0f;
+            if (chargedRelease)
+            {
+                ExecuteChargedAttack();
+                return;
+            }
+
+            if (_cooldownTimer > 0f) return;
+            if (held)
             {
                 TryPerformAttack();
             }
@@ -391,14 +423,9 @@ namespace PixelFrontier.Player
             {
                 ItemDataSO handItem = GetActivePrimaryHandItem();
                 HotbarActionKind kind = ClassifyHotbarItem(handItem);
-                if (kind == HotbarActionKind.Weapon && handItem != null && handItem.weaponAttackType == WeaponAttackType.HealingStaff)
-                {
-                    return; // Never spam healing staff MP automatically
-                }
+                if (kind == HotbarActionKind.Weapon && handItem.weaponAttackType == WeaponAttackType.HealingStaff) return;
                 if ((kind == HotbarActionKind.Weapon || kind == HotbarActionKind.Tool) && HasLivingTargetInRange(handItem))
-                {
                     TryPerformAttack();
-                }
             }
         }
 
@@ -512,7 +539,7 @@ namespace PixelFrontier.Player
             return true;
         }
 
-        private bool PerformRangedOrMagicAttack(ItemDataSO handItem, int facing)
+        private bool PerformRangedOrMagicAttack(ItemDataSO handItem, int facing, bool charged = false)
         {
             bool isMagic = handItem.weaponAttackType == WeaponAttackType.MagicStaff;
             int mpCost = Mathf.Max(0, handItem.manaCost);
@@ -545,18 +572,26 @@ namespace PixelFrontier.Player
                 : (isMagic ? ProjectileVisualType.ArcaneOrb : ProjectileVisualType.Arrow);
             int rawAtk = ComputeHitDamageForTarget(handItem, HotbarActionKind.Weapon, DamageTargetType.Enemy);
 
+            float knockback = EffectiveKnockback;
+            if (charged)
+            {
+                rawAtk = Mathf.RoundToInt(rawAtk * 1.75f);
+                knockback *= 1.5f;
+                _cooldownTimer *= 1.1f;
+            }
+
             LastFiredProjectile = PlayerProjectile.SpawnPooled(
                 spawnOrigin,
                 shootDir,
                 speed,
                 rawAtk,
-                EffectiveKnockback,
+                knockback,
                 pType,
                 targetLayers,
                 gameObject,
                 handItem.inflictsBurn,
                 handItem.inflictsFreeze,
-                visualOnly: false);
+                visualOnly: false, element: ResolveItemElement(handItem));
 
             // Muzzle / Staff Tip luminous flash
             PlayerProjectile.GetBurstColors(pType, out Color c1, out Color c2);
@@ -571,7 +606,7 @@ namespace PixelFrontier.Player
                     (int)pType,
                     speed,
                     rawAtk,
-                    EffectiveKnockback,
+                    knockback,
                     handItem.inflictsBurn,
                     handItem.inflictsFreeze,
                     SceneManager.GetActiveScene().name);
@@ -606,10 +641,9 @@ namespace PixelFrontier.Player
 
             int healVal = Mathf.Max(15, handItem.healAmount);
             int hpBefore = _stats.CurrentHP;
-            _stats.Heal(healVal);
+            CastHealingWave(_stats, healVal, HealingStaffCoopRadius);
             LastHealedAmount = _stats.CurrentHP - hpBefore;
 
-            HealingWaveVfx.Spawn(transform.position, HealingStaffCoopRadius * 0.72f);
             AudioManager.Instance?.PlaySFX(SfxId.ComboSuccess, 0.92f);
 
             string notice = LastHealedAmount > 0 ? $"+{LastHealedAmount} HP (Aura Curativa)" : "Aura Curativa";
@@ -618,20 +652,18 @@ namespace PixelFrontier.Player
                 notice,
                 new Color(0.42f, 1f, 0.58f, 1f)));
 
-            if (CoopRuntimeBridge.IsCoopSessionActive)
-            {
-                string casterName = GameManager.Instance?.CurrentSaveData != null && !string.IsNullOrWhiteSpace(GameManager.Instance.CurrentSaveData.heroName)
-                    ? GameManager.Instance.CurrentSaveData.heroName
-                    : "Sanador";
-                CoopRuntimeBridge.OnCoopBroadcastHealingWave?.Invoke(
-                    transform.position,
-                    healVal,
-                    HealingStaffCoopRadius,
-                    casterName,
-                    SceneManager.GetActiveScene().name);
-            }
-
             return true;
+        }
+
+        internal static void CastHealingWave(PlayerStats stats, int amount, float radius)
+        {
+            stats.Heal(amount);
+            Vector3 origin = stats.transform.position;
+            HealingWaveVfx.Spawn(origin, radius * 0.72f);
+            if (!CoopRuntimeBridge.IsCoopSessionActive) return;
+            string name = GameManager.Instance?.CurrentSaveData?.heroName;
+            CoopRuntimeBridge.OnCoopBroadcastHealingWave?.Invoke(origin, amount, radius,
+                string.IsNullOrWhiteSpace(name) ? "Sanador" : name, SceneManager.GetActiveScene().name);
         }
 
         private bool HasLivingTargetInRange(ItemDataSO handItem)
@@ -693,10 +725,89 @@ namespace PixelFrontier.Player
             return 0;
         }
 
-        private void ExecuteHitbox(int facing, ItemDataSO handItem, HotbarActionKind actionKind)
+        public void SetBlocking(bool active)
+        {
+            ItemDataSO handItem = GetActivePrimaryHandItem();
+            bool canBlock = handItem == null || handItem.category != ItemCategory.Weapon || handItem.weaponAttackType == WeaponAttackType.Melee;
+            _isBlocking = active && canBlock && _stats != null && _stats.IsAlive;
+            if (_stats != null)
+            {
+                _stats.SetBlocking(_isBlocking);
+                if (_isBlocking) _stats.TriggerParryWindow(0.25f);
+            }
+        }
+
+        public bool ExecuteChargedAttack()
+        {
+            if (CoopRuntimeBridge.IsLocalInputPaused || _stats == null || !_stats.IsAlive) return false;
+            ItemDataSO handItem = GetActivePrimaryHandItem();
+            HotbarActionKind actionKind = ClassifyHotbarItem(handItem);
+            if (actionKind != HotbarActionKind.Weapon && actionKind != HotbarActionKind.Tool) return false;
+
+            int facing = _controller != null ? _controller.FacingDirection : 1;
+            if (actionKind == HotbarActionKind.Weapon && handItem.weaponAttackType != WeaponAttackType.Melee)
+            {
+                return handItem.weaponAttackType == WeaponAttackType.HealingStaff
+                    ? PerformHealingStaffCast(handItem, facing)
+                    : PerformRangedOrMagicAttack(handItem, facing, charged: true);
+            }
+
+            LastActionKind = actionKind;
+            LastWeaponAttackType = WeaponAttackType.Melee;
+            LastAttackTimestamp = Time.time;
+            ShowSlashVisual(facing, handItem, actionKind);
+            ExecuteHitbox(facing, handItem, actionKind, multiplierOverride: 1.75f, knockbackMultiplier: 1.5f);
+            _cooldownTimer = AttackCooldown * 1.1f;
+            if (Application.isPlaying)
+            {
+                GameFeelManager.Instance?.TriggerHitStop(0.03f);
+                EventBus.Publish(new FloatingWorldNoticeEvent(transform.position + new Vector3(0f, 1.5f, 0f), "¡Golpe Cargado!", new Color(1f, 0.85f, 0.35f, 1f)));
+            }
+            return true;
+        }
+
+        public static ElementType ResolveItemElement(ItemDataSO item)
+        {
+            if (item == null) return ElementType.Physical;
+            if (item.inflictsBurn || item.projectileType == ProjectileVisualType.Fireball) return ElementType.Fire;
+            if (item.inflictsFreeze || item.projectileType == ProjectileVisualType.FrostShard) return ElementType.Ice;
+            if (item.projectileType == ProjectileVisualType.ArcaneOrb) return ElementType.Lightning;
+            return ElementType.Physical;
+        }
+
+        private void ExecuteHitbox(
+            int facing,
+            ItemDataSO handItem,
+            HotbarActionKind actionKind,
+            float multiplierOverride = -1f,
+            float knockbackMultiplier = 1f)
         {
             int hitCount = QueryHitbox(facing);
             _damagedThisSwing.Clear();
+
+            float comboMult = 1f;
+            if (multiplierOverride > 0f)
+            {
+                comboMult = multiplierOverride;
+            }
+            else if (actionKind == HotbarActionKind.Weapon)
+            {
+                comboMult = _comboStep switch
+                {
+                    1 => 1.12f,
+                    2 => 1.35f,
+                    _ => 1.0f
+                };
+                if (_controller != null && !_controller.IsGrounded)
+                {
+                    comboMult *= (_body != null && _body.linearVelocity.y < -1.5f) ? 1.45f : 1.15f;
+                }
+                _comboStep = (_comboStep + 1) % 3;
+                _comboResetTimer = 0.85f;
+            }
+
+            float finalKb = EffectiveKnockback * knockbackMultiplier * (_comboStep == 0 && actionKind == HotbarActionKind.Weapon ? 1.2f : 1f);
+            ElementType elem = ResolveItemElement(handItem);
 
             for (int i = 0; i < hitCount; i++)
             {
@@ -720,12 +831,13 @@ namespace PixelFrontier.Player
 
                 var damageInfo = new DamageInfo(
                     atkPower,
-                    skillMultiplier,
+                    skillMultiplier * comboMult,
                     facing,
-                    EffectiveKnockback,
+                    finalKb,
                     gameObject,
                     activeToolType,
-                    activeToolTier);
+                    activeToolTier,
+                    elem);
 
                 DamageResult result = target.TakeDamage(in damageInfo);
                 if (result.FinalDamage > 0)
@@ -765,7 +877,8 @@ namespace PixelFrontier.Player
                 ItemRarity.Uncommon => new Color(1f, 0.74f, 0.38f, 0.95f),
                 ItemRarity.Rare => new Color(0.55f, 0.88f, 1f, 0.95f),
                 ItemRarity.Epic => new Color(1f, 0.84f, 0.28f, 0.95f),
-                ItemRarity.Master => new Color(0.96f, 0.36f, 1f, 0.95f),
+                ItemRarity.Legendary => new Color(1f, 0.74f, 0.20f, 0.95f),
+                ItemRarity.Mythic => new Color(1f, 0.32f, 0.64f, 0.95f),
                 _ => Color.white
             };
         }

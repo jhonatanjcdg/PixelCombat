@@ -8,9 +8,17 @@ namespace PixelFrontier.UI
     /// </summary>
     public sealed class UIModalEntry : MonoBehaviour
     {
+        [SerializeField] private bool nonDismissible;
+
+        public bool NonDismissible
+        {
+            get => nonDismissible;
+            set => nonDismissible = value;
+        }
+
         private void OnEnable()
         {
-            UIModalManager.Instance?.NotifyModalEnabled(gameObject);
+            UIModalManager.Instance?.NotifyModalEnabled(gameObject, nonDismissible);
         }
 
         private void OnDisable()

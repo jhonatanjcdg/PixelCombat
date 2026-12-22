@@ -26,7 +26,27 @@ MonoBehaviour:
   - {fileID: 9158010785124311841, guid: c5fddf811462cea4a909c824ddb56b7c, type: 3}
   - {fileID: 537916368840291075, guid: b958709fb93e65c4e85ee86a5aa8aa2b, type: 3}
   - {fileID: 8202154967868455465, guid: 7827b23a71719774aa351c0a1ef2de86, type: 3}
+  - {fileID: 1000390705771347361, guid: d02324c40b70988428617c620bd5e1d9, type: 3}
   bossPrefab: {fileID: 3547910035569897742, guid: b4b5e562ea591af4dafff2d79257b4fa, type: 3}
+  explorationBalance:
+  - enemy: {fileID: 11400000, guid: 57abc7e0bd3f6cc4db048c46452053c2, type: 2}
+    maxHP: 32
+    attackDamage: 12
+    defense: 1
+    goldDrop: 3
+    statusApplyChance: 0
+  - enemy: {fileID: 11400000, guid: 7aae59c2141642643a8f858ab05fae40, type: 2}
+    maxHP: 48
+    attackDamage: 15
+    defense: 3
+    goldDrop: 4
+    statusApplyChance: 0
+  - enemy: {fileID: 11400000, guid: 3f93b933a9ada644c8427906811b5e03, type: 2}
+    maxHP: 220
+    attackDamage: 18
+    defense: 4
+    goldDrop: 100
+    statusApplyChance: 0.5
   skyBackgroundSprite: {fileID: 21300000, guid: 91ec58405b9a28e4abde9acb9d907cd3, type: 3}
   farParallaxSprite: {fileID: 21300000, guid: c4a8d4eb3c19866408a95aa90295c5d3, type: 3}
   midParallaxSprite: {fileID: 21300000, guid: a2d597eab757275469efdb950de5ad0a, type: 3}
@@ -35,3 +55,36 @@ MonoBehaviour:
   zoneWidth: 40
   endBossSpawnChance: 0.9
   arenaWallTint: {r: 0.54, g: 0.58, b: 0.66, a: 1}
+  biomeIdentity: 0
+  enemySpawnTable:
+  - enemyData: {fileID: 11400000, guid: 57abc7e0bd3f6cc4db048c46452053c2, type: 2}
+    tier: 0
+    weight: 0.55
+    minZone: 0
+    maxZone: 11
+    minGuaranteedCount: 12
+    eliteHpMultiplier: 1
+    eliteAtkMultiplier: 1
+  - enemyData: {fileID: 11400000, guid: 7aae59c2141642643a8f858ab05fae40, type: 2}
+    tier: 1
+    weight: 0.45
+    minZone: 1
+    maxZone: 11
+    minGuaranteedCount: 8
+    eliteHpMultiplier: 1.45
+    eliteAtkMultiplier: 1.2
+  randomEventTable:
+  - eventType: 0
+    weight: 1
+  - eventType: 3
+    weight: 1
+  - eventType: 6
+    weight: 1
+  - eventType: 1
+    weight: 1
+  safeStartHalfWidth: 10
+  restZoneInterval: 4
+  maxConsecutiveSameEnemy: 2
+  minEnemyGroupSpacing: 5
+  maxSimultaneousActiveEnemies: 16
+  lockTutorialSeed: 1

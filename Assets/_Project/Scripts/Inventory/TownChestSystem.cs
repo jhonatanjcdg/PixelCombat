@@ -115,12 +115,6 @@ namespace PixelFrontier.Inventory
                 return false;
             }
 
-            if (!inventory.RemoveItem(key, 1))
-            {
-                statusMessage = "No se pudo consumir la llave.";
-                return false;
-            }
-
             ChestLootEntry entry = tier == ChestTier.Master
                 ? RollUniformMaster(table, roll0To1)
                 : RollWeighted(table, roll0To1);
@@ -128,9 +122,17 @@ namespace PixelFrontier.Inventory
             rewardItem = entry.item;
             rewardQuantity = Mathf.Max(1, entry.quantity);
 
-            if (rewardItem != null)
+            var toRemove = new[] { new InventoryItemDelta(key, 1) };
+            var toAdd = rewardItem != null
+                ? new[] { new InventoryItemDelta(rewardItem, rewardQuantity) }
+                : System.Array.Empty<InventoryItemDelta>();
+
+            if (!inventory.TryExecuteTransaction(toRemove, toAdd, out _))
             {
-                inventory.AddItem(rewardItem, rewardQuantity);
+                rewardItem = null;
+                rewardQuantity = 0;
+                statusMessage = "Mochila llena: libera espacio antes de abrir el cofre.";
+                return false;
             }
 
             AudioManager.Instance?.PlaySFX(SfxId.ChestOpen, 1.0f);

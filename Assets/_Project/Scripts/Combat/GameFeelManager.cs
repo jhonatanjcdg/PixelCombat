@@ -55,12 +55,12 @@ namespace PixelFrontier.Core
         {
             EventBus.Unsubscribe<DamageDealtEvent>(HandleDamageDealt);
             EventBus.Unsubscribe<ResourceHarvestedEvent>(HandleResourceHarvested);
-            RestoreTimeScale();
+            CancelHitStop();
         }
 
         private void OnDestroy()
         {
-            RestoreTimeScale();
+            CancelHitStop();
             if (Instance == this)
             {
                 Instance = null;
@@ -84,7 +84,7 @@ namespace PixelFrontier.Core
             if (_hitStopRoutine != null)
             {
                 StopCoroutine(_hitStopRoutine);
-                RestoreTimeScale();
+                CancelHitStop();
             }
             _hitStopRoutine = StartCoroutine(HitStopCoroutine(seconds));
         }
@@ -101,7 +101,7 @@ namespace PixelFrontier.Core
             _hitStopRoutine = null;
         }
 
-        private void RestoreTimeScale()
+        public void CancelHitStop()
         {
             if (_hitStopRoutine != null)
             {

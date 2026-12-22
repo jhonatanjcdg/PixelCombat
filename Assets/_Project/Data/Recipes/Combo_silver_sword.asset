@@ -14,11 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Crafting.CombinationRecipeSO
   recipeId: silver_sword
   ingredients:
-  - {fileID: 11400000, guid: cd5794fdbe8602f42a00fe6ccffd1549, type: 2}
-  - {fileID: 11400000, guid: d90e5bf62177584438d40be904ec33da, type: 2}
-  - {fileID: 11400000, guid: 9a1568b6fa2adc44ba4dbdcbcc9812c5, type: 2}
+  - {fileID: 11400000, guid: b1deb43adbe9483385d0c0feaf5c2242, type: 2}
+  - {fileID: 11400000, guid: 10c0d2fd308f406cb6fe2f7bbadbca43, type: 2}
+  - {fileID: 11400000, guid: 30c27dfa23674ee99f848e7e90a35ad1, type: 2}
   isOrderSensitive: 0
   resultItem: {fileID: 11400000, guid: 57d7550f5ab443344bb096ca1ac47fe6, type: 2}
   resultQuantity: 1
-  baseSuccessRate: 78
+  baseSuccessRate: 100
   requiredBookId: 

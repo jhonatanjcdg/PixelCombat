@@ -24,11 +24,13 @@ namespace PixelFrontier.Inventory
 
     public enum ItemRarity
     {
-        Common,
-        Uncommon,
-        Rare,
-        Epic,
-        Master
+        Common = 0,
+        Uncommon = 1,
+        Rare = 2,
+        Epic = 3,
+        Legendary = 4,
+        Master = 4,
+        Mythic = 5
     }
 
     public enum WeaponAttackType
@@ -92,6 +94,9 @@ namespace PixelFrontier.Inventory
         public bool inflictsBurn;
         public bool inflictsFreeze;
 
+        [Header("Source & Economy (Phase 4)")]
+        public string sourceLocationHint;
+
         public bool IsEquippable =>
             category == ItemCategory.Weapon ||
             category == ItemCategory.Shield ||
@@ -124,6 +129,37 @@ namespace PixelFrontier.Inventory
                 };
             }
             return $"Herramienta Nivel {Mathf.Max(1, requiredTier)}+";
+        }
+
+        public static string ResolveMaterialSourceHint(ItemDataSO item)
+        {
+            if (item == null) return string.Empty;
+            if (!string.IsNullOrWhiteSpace(item.sourceLocationHint))
+            {
+                return item.sourceLocationHint.Trim();
+            }
+
+            string id = (item.itemId ?? string.Empty).Trim().ToLowerInvariant();
+            if (string.IsNullOrEmpty(id)) return "Exploración, cofres o comercio en el Pueblo.";
+
+            return id switch
+            {
+                "wood" => "Árboles en Praderas, Tierras Oscuras y Valle de Hongos (Hacha).",
+                "stone" => "Rocas en Praderas, Tierras Oscuras y Ruinas Antiguas (Pico).",
+                "herb" => "Arbustos en Praderas, Tierras Oscuras y Valle de Hongos.",
+                "coal" => "Al extraer cobre o hierro en una mazmorra.",
+                "gelatin" => "Slimes en Praderas y Supervivencia.",
+                "copper_ore" => "Vetas de cobre en Praderas y Tierras Oscuras (Pico de Madera+).",
+                "iron_ore" => "Valle de Hongos y Profundidades Ígneas (Pico de Cobre+).",
+                "silver_ore" or "ice_crystal" => "Valle Nevado (Pico de Hierro+) o enemigos de la zona.",
+                "gold_ore" => "Ruinas Antiguas (Pico de Hierro+) y espectros.",
+                "obsidian" => "Profundidades Ígneas (Pico de Oro+) y enemigos de la zona.",
+                "combination_book_1" => "Combina lingote de cobre, gelatina y hierba.",
+                "combination_book_2" => "Combina lingote de hierro, mena de plata y cristal de hielo.",
+                "copper_ingot" => "Horno del Pueblo o cofres especiales en Praderas y Tierras Oscuras.",
+                "iron_ingot" => "Horno del Pueblo o cofres especiales del Valle de Hongos.",
+                _ => "Botín de enemigos, cofres, fundición o mercaderes del Pueblo."
+            };
         }
     }
 }

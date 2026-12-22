@@ -16,7 +16,7 @@ MonoBehaviour:
   ingredients:
   - {fileID: 11400000, guid: 8196991b07c7ee741b64485e84f1886f, type: 2}
   - {fileID: 11400000, guid: 8fbdddcbd35828143ac1cfb83ddb000b, type: 2}
-  - {fileID: 11400000, guid: c24d3925a1d87fc4e86c0094dd14bb92, type: 2}
+  - {fileID: 11400000, guid: 8fbdddcbd35828143ac1cfb83ddb000b, type: 2}
   isOrderSensitive: 0
   resultItem: {fileID: 11400000, guid: bdb0d1a35f457c24584296557edd3a91, type: 2}
   resultQuantity: 1

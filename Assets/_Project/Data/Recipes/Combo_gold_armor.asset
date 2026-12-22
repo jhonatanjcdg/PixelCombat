@@ -14,11 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Crafting.CombinationRecipeSO
   recipeId: gold_armor
   ingredients:
-  - {fileID: 11400000, guid: 5a3e502c0d48f1149b6075161a7b3adc, type: 2}
-  - {fileID: 11400000, guid: 3d71230cb21f7d1428657a709dd01554, type: 2}
-  - {fileID: 11400000, guid: 3d71230cb21f7d1428657a709dd01554, type: 2}
+  - {fileID: 11400000, guid: e8cb0726ccc1484a9a0b2b7aba656eee, type: 2}
+  - {fileID: 11400000, guid: cb90608391e14aab903233a0704378ac, type: 2}
+  - {fileID: 11400000, guid: 9c9e1b4a4db3454999607861957a77fa, type: 2}
   isOrderSensitive: 0
   resultItem: {fileID: 11400000, guid: 5fe981e7c9b4d074bb38568a96320dfc, type: 2}
   resultQuantity: 1
-  baseSuccessRate: 72
+  baseSuccessRate: 100
   requiredBookId: 

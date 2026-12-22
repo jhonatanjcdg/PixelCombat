@@ -38,11 +38,23 @@ namespace PixelFrontier.UI
         {
             UIStyleToolkit.ApplyUniformModalTheme(this);
             _system = new TownChestSystem(lootConfig);
+            BindKey(openSilverButton, ChestTier.Silver);
+            BindKey(openGoldButton, ChestTier.Gold);
+            BindKey(openMasterButton, ChestTier.Master);
 
             if (closeButton != null) closeButton.onClick.AddListener(() => gameObject.SetActive(false));
             if (openSilverButton != null) openSilverButton.onClick.AddListener(() => OpenChest(ChestTier.Silver));
             if (openGoldButton != null) openGoldButton.onClick.AddListener(() => OpenChest(ChestTier.Gold));
             if (openMasterButton != null) openMasterButton.onClick.AddListener(() => OpenChest(ChestTier.Master));
+        }
+
+        private void BindKey(Button card, ChestTier tier)
+        {
+            var icon = card != null ? card.transform.Find("OpenPill/CostKeyIcon")?.GetComponent<Image>() : null;
+            var key = _system.GetRequiredKey(tier);
+            if (icon == null || key == null || key.icon == null) return;
+            icon.sprite = key.icon;
+            icon.enabled = icon.preserveAspect = true;
         }
 
         private void OnEnable()
@@ -83,7 +95,7 @@ namespace PixelFrontier.UI
             {
                 _bounceTimer = Mathf.Max(0f, _bounceTimer - dt);
                 float t = _bounceTimer / 0.35f;
-                float scale = 1f + Mathf.Sin(t * Mathf.PI) * 0.12f;
+                float scale = 1f + Mathf.Sin(t * Mathf.PI) * 0.04f;
                 chestCardRects[_bouncingCardIndex].localScale = new Vector3(scale, scale, 1f);
                 if (_bounceTimer <= 0f)
                 {
@@ -99,13 +111,17 @@ namespace PixelFrontier.UI
             if (_system == null && lootConfig != null) _system = new TownChestSystem(lootConfig);
             if (_system == null) return;
 
-            bool opened = _system.TryOpenChest(tier, InventoryManager.Instance, out ItemDataSO rewardItem, out _, out string msg);
-            if (resultText != null) resultText.text = msg;
+            bool opened = _system.TryOpenChest(tier, InventoryManager.Instance, out ItemDataSO rewardItem, out int quantity, out string msg);
+            ItemDataSO key = _system.GetRequiredKey(tier);
+            bool missingKey = !opened && key != null && InventoryManager.Instance != null
+                && InventoryManager.Instance.GetItemCount(key) < 1;
+            if (resultText != null)
+                resultText.text = opened && rewardItem != null ? $"<b>x{quantity}</b>  {rewardItem.displayName}" : msg;
 
             if (lastRewardIcon != null)
             {
-                lastRewardIcon.enabled = rewardItem != null && rewardItem.icon != null;
-                lastRewardIcon.sprite = rewardItem != null ? rewardItem.icon : null;
+                lastRewardIcon.sprite = missingKey ? key.icon : rewardItem?.icon;
+                lastRewardIcon.enabled = lastRewardIcon.sprite != null;
                 lastRewardIcon.preserveAspect = true;
             }
 

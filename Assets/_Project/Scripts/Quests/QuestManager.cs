@@ -218,16 +218,18 @@ namespace PixelFrontier.Quests
                 return false;
             }
 
+            var toRemove = new List<InventoryItemDelta>(1);
             if (current.requiredTurnInItem != null && current.requiredTurnInCount > 0)
             {
-                if (inventory == null || !inventory.RemoveItem(current.requiredTurnInItem, current.requiredTurnInCount))
+                if (inventory == null || inventory.GetItemCount(current.requiredTurnInItem) < current.requiredTurnInCount)
                 {
                     return false;
                 }
+                toRemove.Add(new InventoryItemDelta(current.requiredTurnInItem, current.requiredTurnInCount));
             }
 
-            // Grant item rewards
-            if (inventory != null && current.rewardItems != null)
+            var toAdd = new List<InventoryItemDelta>();
+            if (current.rewardItems != null)
             {
                 for (int i = 0; i < current.rewardItems.Length; i++)
                 {
@@ -237,8 +239,24 @@ namespace PixelFrontier.Quests
                         : 1;
                     if (item != null)
                     {
-                        inventory.AddItem(item, qty);
+                        toAdd.Add(new InventoryItemDelta(item, qty));
                     }
+                }
+            }
+
+            if (toAdd.Count > 0)
+            {
+                if (inventory == null || !inventory.TryExecuteTransaction(toRemove, toAdd, out _))
+                {
+                    EventBus.Publish(new QuestsUpdatedEvent("Mochila llena: libera espacio para reclamar la recompensa."));
+                    return false;
+                }
+            }
+            else if (toRemove.Count > 0)
+            {
+                if (inventory == null || !inventory.TryExecuteTransaction(toRemove, null, out _))
+                {
+                    return false;
                 }
             }
 
@@ -248,6 +266,7 @@ namespace PixelFrontier.Quests
             {
                 save.gold += Mathf.Max(0, current.rewardGold);
                 save.survivalTokens += Mathf.Max(0, current.rewardSurvivalTokens);
+                save.gems += Mathf.Max(0, current.rewardGems);
                 if (current.unlocksSmelter)
                 {
                     save.smelterUnlocked = true;
@@ -292,6 +311,8 @@ namespace PixelFrontier.Quests
             {
                 save.questProgress.Add(kvp.Value);
             }
+
+            ExtendedQuestTracker.Instance?.SaveToPlayerData(save);
         }
 
         public void LoadFromPlayerData(PlayerSaveData save)
@@ -332,6 +353,7 @@ namespace PixelFrontier.Quests
             }
 
             EnsureFirstActiveQuest();
+            ExtendedQuestTracker.Instance?.LoadFromPlayerData(save);
             EventBus.Publish(new QuestsUpdatedEvent());
         }
 
@@ -373,7 +395,7 @@ namespace PixelFrontier.Quests
             }
             else if (current.objectiveType == QuestObjectiveType.ArtOfFurnace &&
                      evt.ResultItemId == "survival_pretzel" &&
-                     evt.UsedBookId == "book_1")
+                     PixelFrontier.Crafting.CombinationSystem.NormalizeBookId(evt.UsedBookId) == "book_1")
             {
                 if (p.stepA < 1) { p.stepA = 1; changed = true; }
             }
@@ -403,7 +425,12 @@ namespace PixelFrontier.Quests
             }
             else if (current.objectiveType == QuestObjectiveType.ArenaBaptism && evt.IsBoss)
             {
-                if (p.stepA < 1)
+                bool validMode = !evt.Mode.HasValue || evt.Mode.Value == PixelFrontier.World.GameModeType.Arena;
+                bool validWorld = string.IsNullOrEmpty(evt.WorldId) ||
+                                  string.Equals(evt.WorldId, "world_grasslands_arena", System.StringComparison.OrdinalIgnoreCase);
+                bool validBoss = string.IsNullOrEmpty(evt.EnemyId) ||
+                                 string.Equals(evt.EnemyId, "boss_slime_king", System.StringComparison.OrdinalIgnoreCase);
+                if (validMode && validWorld && validBoss && p.stepA < 1)
                 {
                     p.stepA = 1;
                     changed = true;
@@ -423,6 +450,11 @@ namespace PixelFrontier.Quests
             QuestDataSO current = GetCurrentQuest();
             if (current == null || current.objectiveType != QuestObjectiveType.ArenaBaptism) return;
 
+            bool validMode = !evt.Mode.HasValue || evt.Mode.Value == PixelFrontier.World.GameModeType.Arena;
+            bool validWorld = string.IsNullOrEmpty(evt.WorldId) ||
+                              string.Equals(evt.WorldId, "world_grasslands_arena", System.StringComparison.OrdinalIgnoreCase);
+            if (!validMode || !validWorld) return;
+
             QuestProgressSaveData p = GetProgress(current.questId);
             if (p.stepA < 1)
             {
@@ -437,6 +469,14 @@ namespace PixelFrontier.Quests
             QuestDataSO current = GetCurrentQuest();
             if (current == null || current.objectiveType != QuestObjectiveType.SurviveNightWithTraps) return;
 
+            bool isSurvival = evt.Mode.HasValue
+                ? evt.Mode.Value == PixelFrontier.World.GameModeType.Survival
+                : (!Application.isPlaying ||
+                   UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "05_Survival" ||
+                   (PixelFrontier.World.WorldSelectionState.SelectedWorld != null &&
+                    PixelFrontier.World.WorldSelectionState.SelectedWorld.mode == PixelFrontier.World.GameModeType.Survival));
+            if (!isSurvival) return;
+
             QuestProgressSaveData p = GetProgress(current.questId);
             p.stepB++;
             _progressMap[current.questId] = p;
@@ -449,7 +489,7 @@ namespace PixelFrontier.Quests
             if (current == null || current.objectiveType != QuestObjectiveType.SurviveNightWithTraps) return;
 
             QuestProgressSaveData p = GetProgress(current.questId);
-            if (p.stepB >= 2 && p.stepA < 1)
+            if (p.stepA < 1)
             {
                 p.stepA = 1;
                 _progressMap[current.questId] = p;

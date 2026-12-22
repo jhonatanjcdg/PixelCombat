@@ -39,6 +39,7 @@ namespace PixelFrontier.Combat
         [SerializeField] private float projectileSpeed = 6.2f;
         [SerializeField] private float enrageHpThreshold = 0.5f;
         [SerializeField] private Color furyAuraColor = new(1f, 0.34f, 0.22f, 1f);
+        [SerializeField] private float encounterTriggerRadius = 14f;
 
         private Transform _playerTransform;
         private IDamageable _playerDamageable;
@@ -53,8 +54,17 @@ namespace PixelFrontier.Combat
         private float _seismicAirTimer;
         private int _attackCycleCounter;
         private float _furyPulseTimer;
+        private bool _encounterStarted;
+        private float _bossZoneEntranceX = float.NegativeInfinity;
+        private float _bossZoneMinX = float.NegativeInfinity;
+        private float _bossZoneMaxX = float.PositiveInfinity;
+
+        internal bool IsWindingUp => _isTelegraphing;
+        internal bool IsChargingSpell => _pendingPattern is BossAttackPattern.ProjectileVolley or BossAttackPattern.MinionSummon;
+        internal bool IsSeismicAirborne => _isSeismicAirborne;
 
         public int CurrentPhase { get; private set; } = 1;
+        public bool IsEncounterStarted => _encounterStarted;
         public bool IsPhaseTwo => CurrentPhase >= 2;
         public bool IsEnraged => IsPhaseTwo || (EffectiveMaxHP > 0 && ((float)_currentHP / EffectiveMaxHP) <= enrageHpThreshold);
         public override Vector3 HitPopupPosition => transform.position + new Vector3(0f, 2.2f, 0f);
@@ -93,9 +103,20 @@ namespace PixelFrontier.Combat
             return BossAttackPattern.HeavyDashSlam;
         }
 
+        private Collider2D _bodyCollider;
+
+        protected override void ApplyEnemyData(EnemyDataSO data)
+        {
+            moveSpeed = data.moveSpeed;
+            goldReward = DungeonBalance?.goldDrop ?? data.goldDrop;
+            if (!string.IsNullOrEmpty(data.displayName)) bossName = data.displayName;
+            innateElement = ResolveBossElement(EnemyId);
+        }
+
         private void Awake()
         {
             InitializeCombatBase();
+            _bodyCollider = GetComponent<Collider2D>();
         }
 
         private void OnEnable()
@@ -105,30 +126,73 @@ namespace PixelFrontier.Combat
             _isSeismicAirborne = false;
             CurrentPhase = 1;
             _coopEntityKey = CoopCombatRegistry.RegisterBoss(this);
+            EntityRegistry.RegisterBoss(this);
             EventBus.Subscribe<CoopDifficultyScaleChangedEvent>(HandleCoopDifficultyChanged);
         }
 
         private void OnDisable()
         {
             EventBus.Unsubscribe<CoopDifficultyScaleChangedEvent>(HandleCoopDifficultyChanged);
+            EntityRegistry.UnregisterBoss(this);
             CoopCombatRegistry.UnregisterBoss(_coopEntityKey);
             _coopEntityKey = 0;
         }
 
         private void Start()
         {
-            GameObject p = GameObject.FindWithTag("Player");
-            if (p != null)
+            Player.PlayerStats ps = EntityRegistry.GetPlayerStats();
+            if (ps != null)
             {
-                _playerTransform = p.transform;
-                _playerDamageable = p.GetComponent<IDamageable>();
+                _playerTransform = ps.transform;
+                _playerDamageable = ps;
             }
+            else
+            {
+                Transform p = EntityRegistry.GetPlayerTransform();
+                if (p != null)
+                {
+                    _playerTransform = p;
+                    _playerDamageable = p.GetComponent<IDamageable>();
+                }
+            }
+
+            // Only show boss bar immediately in Arena mode; Exploration waits until the player enters the Boss Zone.
+            bool isArena = WorldSelectionState.SelectedWorld != null &&
+                           WorldSelectionState.SelectedWorld.mode == GameModeType.Arena;
+            if (isArena)
+            {
+                BeginEncounter();
+            }
+        }
+
+        public void ConfigureBossZone(float entranceX, float minX, float maxX)
+        {
+            _bossZoneEntranceX = entranceX;
+            _bossZoneMinX = Mathf.Min(minX, maxX);
+            _bossZoneMaxX = Mathf.Max(minX, maxX);
+        }
+
+        public void BeginEncounter()
+        {
+            if (_encounterStarted || !IsAlive) return;
+            _encounterStarted = true;
             EventBus.Publish(new BossHealthChangedEvent(true, bossName, _currentHP, EffectiveMaxHP));
+            if (Application.isPlaying)
+            {
+                EventBus.Publish(new FloatingWorldNoticeEvent(HitPopupPosition, $"¡{bossName}!", furyAuraColor));
+            }
         }
 
         protected override void OnHealthChanged()
         {
-            EventBus.Publish(new BossHealthChangedEvent(_currentHP > 0, bossName, _currentHP, EffectiveMaxHP));
+            if (!_encounterStarted && _currentHP < EffectiveMaxHP && IsAlive)
+            {
+                BeginEncounter();
+            }
+            if (_encounterStarted)
+            {
+                EventBus.Publish(new BossHealthChangedEvent(_currentHP > 0, bossName, _currentHP, EffectiveMaxHP));
+            }
             EvaluatePhaseTransition();
         }
 
@@ -189,6 +253,21 @@ namespace PixelFrontier.Combat
             TickCombatBaseTimers(dt, 0.03f, 6, suppressTintOverride: _isTelegraphing || IsEnraged);
         }
 
+        private float FeetY => _bodyCollider != null ? _bodyCollider.bounds.min.y : _rb.position.y;
+
+        private static float GroundAt(float x, float feetY)
+        {
+            RaycastHit2D hit = Physics2D.Raycast(new Vector2(x, feetY + 0.3f), Vector2.down, 32f, 1 << 8);
+            return hit.collider != null ? hit.point.y : float.NegativeInfinity;
+        }
+
+        private void SetHorizontalSpeed(float speed)
+        {
+            float step = Time.fixedDeltaTime;
+            float next = Mathf.Clamp(_rb.position.x + speed * step, _bossZoneMinX, _bossZoneMaxX);
+            _rb.linearVelocity = new Vector2((next - _rb.position.x) / step, _rb.linearVelocity.y);
+        }
+
         private void FixedUpdate()
         {
             if (_isCoopClientPuppet || CoopRuntimeBridge.IsCoopClient)
@@ -199,6 +278,10 @@ namespace PixelFrontier.Combat
                 }
                 return;
             }
+
+            Vector2 position = _rb.position;
+            float boundedX = Mathf.Clamp(position.x, _bossZoneMinX, _bossZoneMaxX);
+            if (boundedX != position.x) _rb.position = new Vector2(boundedX, position.y);
 
             if (!IsAlive || _isTelegraphing)
             {
@@ -217,14 +300,27 @@ namespace PixelFrontier.Combat
                 return;
             }
 
+            if (!_encounterStarted)
+            {
+                float distToPlayer = Vector2.Distance(transform.position, activeTarget.position);
+                bool enteredZone = _bossZoneEntranceX > float.NegativeInfinity && activeTarget.position.x >= _bossZoneEntranceX;
+                if (distToPlayer <= encounterTriggerRadius || enteredZone)
+                {
+                    BeginEncounter();
+                }
+                else
+                {
+                    _rb.linearVelocity = new Vector2(0f, _rb.linearVelocity.y);
+                    return;
+                }
+            }
+
             if (_isSeismicAirborne)
             {
                 _seismicAirTimer += Time.fixedDeltaTime;
-                if (_seismicAirTimer > 0.22f && Mathf.Abs(_rb.linearVelocity.y) <= 0.15f && transform.position.y <= 0.45f)
-                {
-                    TriggerSeismicLandingShockwave();
-                }
-                else if (_seismicAirTimer > 1.8f)
+                SetHorizontalSpeed(_rb.linearVelocity.x);
+                if (_seismicAirTimer > 0.22f && _rb.linearVelocity.y <= 0.15f &&
+                    FeetY - GroundAt(_rb.position.x, FeetY) <= 0.12f)
                 {
                     TriggerSeismicLandingShockwave();
                 }
@@ -234,11 +330,11 @@ namespace PixelFrontier.Combat
             if (_dashActiveTimer > 0f)
             {
                 float enragedDash = IsEnraged ? dashLungeSpeed * 1.18f : dashLungeSpeed;
-                _rb.linearVelocity = new Vector2(_dashDir * enragedDash, _rb.linearVelocity.y);
+                SetHorizontalSpeed(_dashDir * enragedDash);
                 if (!_dashHitApplied && Mathf.Abs(activeTarget.position.x - transform.position.x) <= attackRange + 0.55f)
                 {
                     _dashHitApplied = true;
-                    var info = new DamageInfo(EffectiveAttackDamage, IsEnraged ? 1.45f : 1.3f, _dashDir, knockbackForce * 1.15f, gameObject);
+                    var info = new DamageInfo(EffectiveAttackDamage, IsEnraged ? 1.45f : 1.3f, _dashDir, knockbackForce * 1.15f, gameObject, element: ResolveBossElement(EnemyId));
                     activeDamageable.TakeDamage(in info);
                 }
                 return;
@@ -253,7 +349,7 @@ namespace PixelFrontier.Combat
             if (_cooldownTimer <= 0f && absDx <= rangedAttackRange + 1.5f)
             {
                 _rb.linearVelocity = new Vector2(0f, _rb.linearVelocity.y);
-                int activeEnemies = FindObjectsByType<EnemyAI>().Length;
+                int activeEnemies = EntityRegistry.CountAliveEnemies();
                 bool canSummon = minionPrefab != null && activeEnemies < 4;
                 BossAttackPattern next = SelectNextPattern(absDx, IsPhaseTwo, _attackCycleCounter, projectilePrefab != null, canSummon);
                 StartTelegraph(next, dx);
@@ -266,14 +362,77 @@ namespace PixelFrontier.Combat
             }
             else
             {
-                _rb.linearVelocity = new Vector2(Mathf.Sign(dx) * effSpeed, _rb.linearVelocity.y);
+                SetHorizontalSpeed(Mathf.Sign(dx) * effSpeed);
             }
         }
 
         protected override void OnPlayHitFeedback()
         {
             PlayWhiteHitFlash(!_isTelegraphing);
-            PixelBurstSpawner.Instance?.SpawnEnemyHit(HitPopupPosition, enemyId, 7);
+            PixelBurstSpawner.Instance?.SpawnEnemyHit(HitPopupPosition, EnemyId, 7);
+        }
+
+        private SpriteRenderer _telegraphIndicator;
+        private static Sprite _telegraphLineSprite;
+
+        public bool IsTelegraphIndicatorActive => _telegraphIndicator != null && _telegraphIndicator.gameObject.activeSelf;
+
+        public void TriggerTelegraphForTests(BossAttackPattern pattern, float dx)
+        {
+            StartTelegraph(pattern, dx);
+        }
+
+        public static ElementType ResolveBossElement(string bossId)
+        {
+            if (string.IsNullOrWhiteSpace(bossId)) return ElementType.Physical;
+            return bossId.Trim().ToLowerInvariant() switch
+            {
+                "boss_inferno_lord" => ElementType.Fire,
+                "boss_glacial_golem" => ElementType.Ice,
+                "boss_skeleton_lord" => ElementType.Dark,
+                "boss_toxic_mushroom_king" => ElementType.Poison,
+                _ => ElementType.Physical
+            };
+        }
+
+        private void SetTelegraphIndicator(bool active, float dir, BossAttackPattern pattern)
+        {
+            if (!active)
+            {
+                if (_telegraphIndicator != null) _telegraphIndicator.gameObject.SetActive(false);
+                return;
+            }
+
+            if (_telegraphIndicator == null)
+            {
+                var go = new GameObject("BossTelegraphIndicator");
+                go.transform.SetParent(transform, false);
+                _telegraphIndicator = go.AddComponent<SpriteRenderer>();
+                _telegraphIndicator.sortingOrder = 15;
+                if (_telegraphLineSprite == null)
+                {
+                    var tex = new Texture2D(1, 1);
+                    tex.SetPixel(0, 0, Color.white);
+                    tex.Apply();
+                    _telegraphLineSprite = Sprite.Create(tex, new Rect(0, 0, 1, 1), new Vector2(0.5f, 0.5f), 1f);
+                }
+                _telegraphIndicator.sprite = _telegraphLineSprite;
+            }
+
+            float length = pattern == BossAttackPattern.ProjectileVolley ? rangedAttackRange : Mathf.Max(2.2f, attackRange + 1.2f);
+            float sign = Mathf.Abs(dir) > 0.01f ? Mathf.Sign(dir) : 1f;
+            _telegraphIndicator.transform.localPosition = new Vector3(sign * (length * 0.5f), 0.35f, 0f);
+            _telegraphIndicator.transform.localScale = new Vector3(length, pattern == BossAttackPattern.SeismicJumpSlam ? 0.38f : 0.22f, 1f);
+            ElementType elem = ResolveBossElement(EnemyId);
+            _telegraphIndicator.color = elem switch
+            {
+                ElementType.Fire => new Color(1f, 0.36f, 0.14f, 0.55f),
+                ElementType.Ice => new Color(0.35f, 0.85f, 1f, 0.55f),
+                ElementType.Dark => new Color(0.68f, 0.32f, 0.95f, 0.55f),
+                ElementType.Poison => new Color(0.45f, 0.92f, 0.28f, 0.55f),
+                _ => new Color(1f, 0.25f, 0.25f, 0.55f)
+            };
+            _telegraphIndicator.gameObject.SetActive(true);
         }
 
         private void StartTelegraph(BossAttackPattern pattern, float dx)
@@ -284,6 +443,7 @@ namespace PixelFrontier.Combat
             _telegraphTimer = IsEnraged ? telegraphDuration * 0.80f : telegraphDuration;
             _cooldownTimer = IsEnraged ? attackCooldown * 0.72f : attackCooldown;
             _attackCycleCounter++;
+            SetTelegraphIndicator(true, _dashDir, pattern);
             if (spriteRenderer != null)
             {
                 spriteRenderer.color = pattern switch
@@ -298,6 +458,7 @@ namespace PixelFrontier.Combat
 
         private void ExecuteTelegraphedAttack()
         {
+            SetTelegraphIndicator(false, _dashDir, _pendingPattern);
             GameFeelManager.Instance?.TriggerCameraShake(0.22f, 0.18f);
             if (!IsAlive) return;
             if (!CoopCombatRegistry.FindClosestAlivePlayer(
@@ -316,6 +477,7 @@ namespace PixelFrontier.Combat
             switch (_pendingPattern)
             {
                 case BossAttackPattern.ProjectileVolley when projectilePrefab != null:
+                    _visualAnimator?.Strike(EnemyPose.Volley, 0.2f);
                     FireProjectileVolley(activeTarget.position, dir);
                     return;
 
@@ -326,17 +488,19 @@ namespace PixelFrontier.Combat
                     return;
 
                 case BossAttackPattern.MinionSummon when minionPrefab != null:
+                    _visualAnimator?.Strike(EnemyPose.Summon, 0.3f);
                     SummonArenaMinions();
                     return;
 
                 default:
                     _dashDir = dir;
                     _dashActiveTimer = dashLungeDuration;
+                    _visualAnimator?.Strike(EnemyPose.Impact, dashLungeDuration);
                     _dashHitApplied = false;
                     if (Mathf.Abs(dx) <= attackRange + 0.7f)
                     {
                         _dashHitApplied = true;
-                        var info = new DamageInfo(EffectiveAttackDamage, IsEnraged ? 1.45f : 1.3f, dir, knockbackForce * 1.15f, gameObject);
+                        var info = new DamageInfo(EffectiveAttackDamage, IsEnraged ? 1.45f : 1.3f, dir, knockbackForce * 1.15f, gameObject, element: ResolveBossElement(EnemyId));
                         activeDamageable.TakeDamage(in info);
                     }
                     return;
@@ -347,6 +511,7 @@ namespace PixelFrontier.Combat
         {
             _isSeismicAirborne = false;
             _rb.linearVelocity = Vector2.zero;
+            _visualAnimator?.Strike(EnemyPose.Impact, 0.2f);
             VFXManager.Instance?.SpawnSeismicShockwave(transform.position, furyAuraColor);
             GameFeelManager.Instance?.TriggerCameraShake(0.30f, 0.22f);
 
@@ -363,7 +528,7 @@ namespace PixelFrontier.Combat
                     float dir = Mathf.Abs(target.position.x - transform.position.x) > 0.01f
                         ? Mathf.Sign(target.position.x - transform.position.x)
                         : 1f;
-                    var info = new DamageInfo(EffectiveAttackDamage, IsEnraged ? 1.55f : 1.35f, dir, knockbackForce * 1.25f, gameObject);
+                    var info = new DamageInfo(EffectiveAttackDamage, IsEnraged ? 1.55f : 1.35f, dir, knockbackForce * 1.25f, gameObject, element: ResolveBossElement(EnemyId));
                     damageable.TakeDamage(in info);
                 }
             }
@@ -376,7 +541,10 @@ namespace PixelFrontier.Combat
             for (int i = 0; i < count; i++)
             {
                 float offset = (i == 0 ? -1.8f : 1.8f);
-                Vector3 pos = new(transform.position.x + offset, 0.1f, 0f);
+                float x = Mathf.Clamp(transform.position.x + offset, _bossZoneMinX, _bossZoneMaxX);
+                float ground = GroundAt(x, FeetY);
+                if (float.IsNegativeInfinity(ground)) continue;
+                Vector3 pos = new(x, ground + Physics2D.defaultContactOffset, transform.position.z);
                 GameObject spawned = (CoopRuntimeBridge.IsCoopHost && CoopRuntimeBridge.OnHostSpawnNetworkEnemy != null)
                     ? CoopRuntimeBridge.OnHostSpawnNetworkEnemy(minionPrefab, pos, Quaternion.identity)
                     : Instantiate(minionPrefab, pos, Quaternion.identity);
@@ -404,10 +572,10 @@ namespace PixelFrontier.Combat
             {
                 float rad = (startAngle + i * spreadStep) * Mathf.Deg2Rad;
                 Vector2 vel = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)) * spd;
-                GameObject projGo = Instantiate(projectilePrefab, origin, Quaternion.identity);
+                GameObject projGo = EnemyProjectile.SpawnPooled(projectilePrefab, origin, Quaternion.identity);
                 if (projGo != null && projGo.TryGetComponent(out EnemyProjectile proj))
                 {
-                    proj.Initialize(vel, projDmg, knockbackForce * 0.65f, gameObject, 3.0f);
+                    proj.Initialize(vel, projDmg, knockbackForce * 0.65f, gameObject, 3.0f, ResolveBossElement(EnemyId));
                 }
             }
         }
@@ -419,7 +587,8 @@ namespace PixelFrontier.Combat
 
             GameFeelManager.Instance?.TriggerHitStop(0.035f);
             GameFeelManager.Instance?.TriggerCameraShake(0.25f, 0.22f);
-            PixelBurstSpawner.Instance?.SpawnEnemyDefeat(transform.position, enemyId, 14);
+            string resolvedId = EnemyId;
+            PixelBurstSpawner.Instance?.SpawnEnemyDefeat(transform.position, resolvedId, 14);
             WorldSelectionState.SessionGoldEarned += goldReward;
             if (GameManager.Instance != null && GameManager.Instance.CurrentSaveData != null)
             {
@@ -430,9 +599,9 @@ namespace PixelFrontier.Combat
                     : CoopRuntimeBridge.ActiveWorldId;
                 bool isHardestBiomeBoss = string.Equals(activeWorldId, "world_inferno_exp", StringComparison.OrdinalIgnoreCase) ||
                                           string.Equals(activeWorldId, "world_inferno_arena", StringComparison.OrdinalIgnoreCase) ||
-                                          string.Equals(enemyId, "boss_inferno_lord", StringComparison.OrdinalIgnoreCase) ||
-                                          string.Equals(enemyId, "boss_inferno", StringComparison.OrdinalIgnoreCase) ||
-                                          string.Equals(enemyId, "boss_night_overlord", StringComparison.OrdinalIgnoreCase);
+                                          string.Equals(resolvedId, "boss_inferno_lord", StringComparison.OrdinalIgnoreCase) ||
+                                          string.Equals(resolvedId, "boss_inferno", StringComparison.OrdinalIgnoreCase) ||
+                                          string.Equals(resolvedId, "boss_night_overlord", StringComparison.OrdinalIgnoreCase);
                 if (isHardestBiomeBoss)
                 {
                     if (EquipmentManager.Instance != null)
@@ -447,16 +616,23 @@ namespace PixelFrontier.Combat
                 GameManager.Instance.SaveGame();
             }
 
-            if (rareDropPrefab != null && ObjectPool.Instance != null)
+            var rewardPrefab = DungeonBalance?.bossDropOverride;
+            if (rewardPrefab == null) rewardPrefab = rareDropPrefab;
+            if (rewardPrefab != null && ObjectPool.Instance != null)
             {
-                GameObject drop = ObjectPool.Instance.Spawn(rareDropPrefab, transform.position + new Vector3(0f, 0.8f, 0f), Quaternion.identity);
+                GameObject drop = ObjectPool.Instance.Spawn(rewardPrefab, transform.position + new Vector3(0f, 0.8f, 0f), Quaternion.identity);
                 if (drop != null && drop.TryGetComponent(out PickupItem pickup))
                 {
                     pickup.Launch(new Vector2(0f, 4.5f));
                 }
             }
 
-            EventBus.Publish(new EnemyKilledEvent(enemyId, true));
+            WorldConfigSO activeWorld = WorldSelectionState.ForScene(gameObject.scene.name);
+            EventBus.Publish(new EnemyKilledEvent(
+                resolvedId,
+                true,
+                activeWorld != null ? activeWorld.worldId : null,
+                activeWorld != null ? activeWorld.mode : (GameModeType?)null));
             EventBus.Publish(new BossHealthChangedEvent(false, bossName, 0, EffectiveMaxHP));
             OnBossDefeated?.Invoke();
 

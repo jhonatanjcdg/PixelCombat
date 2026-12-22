@@ -14,11 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Crafting.CombinationRecipeSO
   recipeId: copper_helmet
   ingredients:
-  - {fileID: 11400000, guid: 066356e6322f1344d99d16fb07b5e4af, type: 2}
+  - {fileID: 11400000, guid: 6b31acad742a4043a4a407fcbba00099, type: 2}
+  - {fileID: 11400000, guid: 8b30934865fa45c0a2da4d049408698f, type: 2}
   - {fileID: 11400000, guid: e3b5fffdecd9df943984e7c6e183a1b9, type: 2}
-  - {fileID: 11400000, guid: 69bee6590192f884fbb2205f80fd0ac5, type: 2}
   isOrderSensitive: 0
   resultItem: {fileID: 11400000, guid: 5afd0efca64d80144bc21a057462a4bd, type: 2}
   resultQuantity: 1
-  baseSuccessRate: 85
+  baseSuccessRate: 100
   requiredBookId: 

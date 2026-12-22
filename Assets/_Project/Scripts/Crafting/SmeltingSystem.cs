@@ -51,11 +51,14 @@ namespace PixelFrontier.Crafting
         [SerializeField] private RecipeDatabaseSO recipeDatabase;
 
         private readonly List<SmeltingJob> _queue = new();
+        private readonly List<InventorySlot> _pendingRewards = new();
         private readonly List<int> _completedIndices = new();
+        private bool _isClaimingPendingRewards;
         private int _smelterLevel = 1;
 
         public RecipeDatabaseSO RecipeDatabase => recipeDatabase;
         public IReadOnlyList<SmeltingJob> Queue => _queue;
+        public IReadOnlyList<InventorySlot> PendingRewards => _pendingRewards;
         public int SmelterLevel => _smelterLevel;
         public float SpeedMultiplier => SpeedMultipliers[Mathf.Clamp(_smelterLevel - 1, 0, MaxSmelterLevel - 1)];
         public int MaxParallelSlots => ParallelSlotsByLevel[Mathf.Clamp(_smelterLevel - 1, 0, MaxSmelterLevel - 1)];
@@ -91,6 +94,24 @@ namespace PixelFrontier.Crafting
             }
         }
 
+        private void OnEnable()
+        {
+            EventBus.Subscribe<InventoryChangedEvent>(HandleInventoryChanged);
+        }
+
+        private void OnDisable()
+        {
+            EventBus.Unsubscribe<InventoryChangedEvent>(HandleInventoryChanged);
+        }
+
+        private void HandleInventoryChanged(InventoryChangedEvent evt)
+        {
+            if (_pendingRewards.Count > 0 && InventoryManager.Instance != null)
+            {
+                TryClaimPendingRewards(InventoryManager.Instance);
+            }
+        }
+
         private void OnDestroy()
         {
             if (Instance == this)
@@ -111,8 +132,52 @@ namespace PixelFrontier.Crafting
         {
             recipeDatabase = db;
             _queue.Clear();
+            _pendingRewards.Clear();
             _smelterLevel = Mathf.Clamp(smelterLevel, 1, MaxSmelterLevel);
             LastCompletionWasDouble = false;
+        }
+
+        public int TryClaimPendingRewards(InventoryManager inventory)
+        {
+            if (_isClaimingPendingRewards || inventory == null || _pendingRewards.Count == 0) return 0;
+
+            _isClaimingPendingRewards = true;
+            try
+            {
+                int delivered = 0;
+                bool changed = false;
+                for (int i = _pendingRewards.Count - 1; i >= 0; i--)
+                {
+                    InventorySlot pending = _pendingRewards[i];
+                    if (pending.IsEmpty)
+                    {
+                        _pendingRewards.RemoveAt(i);
+                        changed = true;
+                        continue;
+                    }
+
+                    if (inventory.CanFitItem(pending.item, pending.quantity))
+                    {
+                        // AddItem publishes InventoryChangedEvent synchronously.
+                        _pendingRewards.RemoveAt(i);
+                        inventory.AddItem(pending.item, pending.quantity);
+                        delivered += pending.quantity;
+                        changed = true;
+                        EventBus.Publish(new ItemSmeltedEvent(pending.item.itemId, pending.quantity));
+                    }
+                }
+
+                if (changed)
+                {
+                    SyncToSaveData();
+                    EventBus.Publish(new SmeltingUpdatedEvent(delivered > 0 ? "Lingotes pendientes entregados" : null));
+                }
+                return delivered;
+            }
+            finally
+            {
+                _isClaimingPendingRewards = false;
+            }
         }
 
         public void SetSmelterLevelForTests(int level)
@@ -197,34 +262,39 @@ namespace PixelFrontier.Crafting
             if (p != null) VFXManager.Instance?.SpawnSmeltComplete(p.transform.position);
 
             message = $"¡Horno mejorado a Nivel {_smelterLevel}! Vel. {SpeedMultiplier:0.##}x · {MaxParallelSlots} colas · {Mathf.RoundToInt(DoubleIngotChance * 100)}% doble.";
+            EventBus.Publish(new EconomyChangedEvent(save.gold, save.survivalTokens, save.gems));
             EventBus.Publish(new SmeltingUpdatedEvent());
             return true;
         }
 
+        internal static bool IsValidRecipe(SmeltingRecipeSO recipe)
+        {
+            return recipe != null && recipe.oreItem != null && recipe.coalItem != null && recipe.resultItem != null
+                && recipe.oreQuantity > 0 && recipe.coalQuantity > 0 && recipe.resultQuantity > 0;
+        }
+
         public bool CanStartSmelt(SmeltingRecipeSO recipe, InventoryManager inventory)
         {
-            if (recipe == null || inventory == null || recipe.oreItem == null || recipe.coalItem == null || recipe.resultItem == null)
-            {
-                return false;
-            }
+            if (inventory == null || !IsValidRecipe(recipe)) return false;
 
-            return inventory.GetItemCount(recipe.oreItem) >= recipe.oreQuantity &&
-                   inventory.GetItemCount(recipe.coalItem) >= recipe.coalQuantity;
+            int ore = inventory.GetItemCount(recipe.oreItem);
+            if (recipe.oreItem == recipe.coalItem)
+            {
+                return ore >= (long)recipe.oreQuantity + recipe.coalQuantity;
+            }
+            return ore >= recipe.oreQuantity && inventory.GetItemCount(recipe.coalItem) >= recipe.coalQuantity;
         }
 
         public bool StartSmelt(SmeltingRecipeSO recipe, InventoryManager inventory)
         {
-            if (!CanStartSmelt(recipe, inventory))
-            {
-                return false;
-            }
+            if (inventory == null || !IsValidRecipe(recipe)) return false;
 
-            if (!inventory.RemoveItem(recipe.oreItem, recipe.oreQuantity)) return false;
-            if (!inventory.RemoveItem(recipe.coalItem, recipe.coalQuantity))
+            var costs = new[]
             {
-                inventory.AddItem(recipe.oreItem, recipe.oreQuantity);
-                return false;
-            }
+                new InventoryItemDelta(recipe.oreItem, recipe.oreQuantity),
+                new InventoryItemDelta(recipe.coalItem, recipe.coalQuantity)
+            };
+            if (!inventory.TryExecuteTransaction(costs, null, out _)) return false;
 
             _queue.Add(new SmeltingJob
             {
@@ -284,14 +354,23 @@ namespace PixelFrontier.Crafting
                         outQty *= 2;
                     }
 
-                    inventory.AddItem(completed.Recipe.resultItem, outQty);
-                    lastCompletedName = isDouble
-                        ? $"{completed.Recipe.resultItem.displayName} x{outQty} (DOBLE!)"
-                        : completed.Recipe.resultItem.displayName;
+                    if (inventory.CanFitItem(completed.Recipe.resultItem, outQty))
+                    {
+                        inventory.AddItem(completed.Recipe.resultItem, outQty);
+                        lastCompletedName = isDouble
+                            ? $"{completed.Recipe.resultItem.displayName} x{outQty} (DOBLE!)"
+                            : completed.Recipe.resultItem.displayName;
 
-                    EventBus.Publish(new ItemSmeltedEvent(completed.Recipe.resultItem.itemId, outQty));
-                    GameObject p = GameObject.FindWithTag("Player");
-                    if (p != null) VFXManager.Instance?.SpawnSmeltComplete(p.transform.position);
+                        EventBus.Publish(new ItemSmeltedEvent(completed.Recipe.resultItem.itemId, outQty));
+                        GameObject p = GameObject.FindWithTag("Player");
+                        if (p != null) VFXManager.Instance?.SpawnSmeltComplete(p.transform.position);
+                    }
+                    else
+                    {
+                        _pendingRewards.Add(new InventorySlot { item = completed.Recipe.resultItem, quantity = outQty });
+                        lastCompletedName = $"Mochila llena: {completed.Recipe.resultItem.displayName} x{outQty} en espera";
+                        EventBus.Publish(new CoopToastMessageEvent($"Mochila llena: {completed.Recipe.resultItem.displayName} guardado en el horno."));
+                    }
                 }
                 changed = true;
             }
@@ -319,33 +398,60 @@ namespace PixelFrontier.Crafting
                     totalSeconds = job.TotalSeconds
                 });
             }
+            save.pendingSmeltRewards ??= new List<InventorySlotSaveData>();
+            save.pendingSmeltRewards.Clear();
+            for (int i = 0; i < _pendingRewards.Count; i++)
+            {
+                InventorySlot s = _pendingRewards[i];
+                if (s.IsEmpty) continue;
+                save.pendingSmeltRewards.Add(new InventorySlotSaveData
+                {
+                    itemId = s.item.itemId,
+                    quantity = s.quantity
+                });
+            }
             save.lastSmeltUtcUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         }
 
-        public void LoadFromPlayerData(PlayerSaveData save)
+        public void LoadFromPlayerData(PlayerSaveData save, ItemDatabaseSO itemDbOverride = null)
         {
             _queue.Clear();
+            _pendingRewards.Clear();
             if (save == null) return;
 
             _smelterLevel = Mathf.Clamp(save.smelterLevel < 1 ? 1 : save.smelterLevel, 1, MaxSmelterLevel);
-            if (recipeDatabase == null || save.smeltingQueue == null)
+            if (recipeDatabase != null && save.smeltingQueue != null)
             {
-                EventBus.Publish(new SmeltingUpdatedEvent());
-                return;
+                for (int i = 0; i < save.smeltingQueue.Count; i++)
+                {
+                    SmeltingJobSaveData saved = save.smeltingQueue[i];
+                    SmeltingRecipeSO recipe = recipeDatabase.GetSmeltingRecipeById(saved.recipeId);
+                    if (recipe != null)
+                    {
+                        _queue.Add(new SmeltingJob
+                        {
+                            Recipe = recipe,
+                            RemainingSeconds = Mathf.Max(0.01f, saved.remainingSeconds),
+                            TotalSeconds = Mathf.Max(0.1f, saved.totalSeconds)
+                        });
+                    }
+                }
             }
 
-            for (int i = 0; i < save.smeltingQueue.Count; i++)
+            ItemDatabaseSO db = itemDbOverride != null
+                ? itemDbOverride
+                : (InventoryManager.Instance != null ? InventoryManager.Instance.ItemDatabase : null);
+            if (save.pendingSmeltRewards != null && db != null)
             {
-                SmeltingJobSaveData saved = save.smeltingQueue[i];
-                SmeltingRecipeSO recipe = recipeDatabase.GetSmeltingRecipeById(saved.recipeId);
-                if (recipe != null)
+                for (int i = 0; i < save.pendingSmeltRewards.Count; i++)
                 {
-                    _queue.Add(new SmeltingJob
+                    InventorySlotSaveData savedReward = save.pendingSmeltRewards[i];
+                    if (string.IsNullOrEmpty(savedReward.itemId) || savedReward.quantity <= 0) continue;
+                    ItemDataSO item = db.GetItemById(savedReward.itemId);
+                    if (item != null)
                     {
-                        Recipe = recipe,
-                        RemainingSeconds = Mathf.Max(0.01f, saved.remainingSeconds),
-                        TotalSeconds = Mathf.Max(0.1f, saved.totalSeconds)
-                    });
+                        _pendingRewards.Add(new InventorySlot { item = item, quantity = savedReward.quantity });
+                    }
                 }
             }
 

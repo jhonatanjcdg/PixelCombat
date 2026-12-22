@@ -198,7 +198,9 @@ namespace PixelFrontier.Player
             {
                 ActiveEffectState state = kvp.Value;
                 float effectiveDt = Mathf.Min(deltaTime, state.RemainingSeconds);
+                int displayedSeconds = Mathf.CeilToInt(state.RemainingSeconds);
                 state.RemainingSeconds -= deltaTime;
+                stateChanged |= Mathf.CeilToInt(state.RemainingSeconds) != displayedSeconds;
 
                 if (state.Type == StatusEffectType.Poison)
                 {
@@ -231,8 +233,8 @@ namespace PixelFrontier.Player
                 _activeEffects.Remove(_expiredScratch[i]);
             }
 
-            // Refresh HUD timers smoothly even while running.
-            if (stateChanged || _activeEffects.Count > 0)
+            // The HUD displays whole seconds. Damage still ticks at simulation speed.
+            if (stateChanged)
             {
                 PublishState();
             }

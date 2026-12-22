@@ -72,6 +72,7 @@ namespace PixelFrontier.Core
         {
             if (Instance != null && Instance != this)
             {
+                enabled = false;
                 Destroy(gameObject);
                 return;
             }

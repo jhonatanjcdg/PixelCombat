@@ -55,6 +55,15 @@ namespace PixelFrontier.UI
         private static readonly Color TabActiveColor = new(0.24f, 0.50f, 0.78f, 1f);
         private static readonly Color TabInactiveColor = new(0.15f, 0.19f, 0.28f, 1f);
 
+        public static bool? TestOverrideCreativeAllowed { get; set; }
+        public static bool IsCreativeModeAllowed => TestOverrideCreativeAllowed ?? (Application.isEditor || Debug.isDebugBuild);
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetCreativeStatics()
+        {
+            TestOverrideCreativeAllowed = null;
+        }
+
         public CreativeCategoryFilter ActiveFilter => _activeFilter;
         public string LastStatusMessage { get; private set; } = string.Empty;
 
@@ -140,6 +149,12 @@ namespace PixelFrontier.UI
 
         public bool GrantItem(ItemDataSO item, int quantity)
         {
+            if (!IsCreativeModeAllowed)
+            {
+                SetStatus("Catálogo creativo deshabilitado en versión de publicación.");
+                return false;
+            }
+
             InventoryManager inv = ResolveInventory();
             if (item == null || quantity <= 0 || inv == null)
             {
@@ -168,10 +183,16 @@ namespace PixelFrontier.UI
 
         public bool GrantCurrencyBoost(int gold = 1000, int tokens = 100, int gems = 100)
         {
+            if (!IsCreativeModeAllowed)
+            {
+                SetStatus("Catálogo creativo deshabilitado en versión de publicación.");
+                return false;
+            }
+
             GameManager gm = ResolveGameManager();
             if (gm == null || gm.CurrentSaveData == null)
             {
-                SetStatus("GameManager no disponible.");
+                SetStatus("Partida no disponible.");
                 return false;
             }
 
@@ -183,7 +204,7 @@ namespace PixelFrontier.UI
             EventBus.Publish(new EconomyChangedEvent(save.gold, save.survivalTokens, save.gems));
             AudioManager.Instance?.PlaySFX(SfxId.ChestOpen, 0.85f);
             RefreshCurrencyText();
-            SetStatus($"Recursos añadidos: +{gold} Oro, +{tokens} Tokens, +{gems} Gemas.");
+            SetStatus($"Recursos añadidos: +{gold} Oro, +{tokens} fichas, +{gems} Gemas.");
             return true;
         }
 
@@ -256,7 +277,7 @@ namespace PixelFrontier.UI
             if (gemCountText != null) gemCountText.text = gems.ToString();
             if (currencySummaryText != null)
             {
-                currencySummaryText.text = $"Oro: {gold}   |   Tokens: {tokens}   |   Gemas: {gems}";
+                currencySummaryText.text = $"Oro: {gold}   |   Fichas: {tokens}   |   Gemas: {gems}";
             }
         }
 
@@ -344,12 +365,15 @@ namespace PixelFrontier.UI
             if (sharedFont != null) tmp.font = sharedFont;
             string hex = UIStylePalette.GetRarityHex(item.rarity);
             string statTag = BuildCompactStatLine(item);
-            tmp.text = $"<b><color=#{hex}>{item.displayName}</color></b>\n<size=14><color=#B4C2D8>{statTag}</color></size>";
+            tmp.text = $"<b><color=#{hex}>{item.displayName}</color></b>\n<size=85%><color=#B4C2D8>{statTag}</color></size>";
             tmp.fontSize = 18f;
             tmp.alignment = TextAlignmentOptions.MidlineLeft;
             tmp.color = Color.white;
-            tmp.overflowMode = TextOverflowModes.Truncate;
+            tmp.enableAutoSizing = true;
+            tmp.fontSizeMin = 12f;
+            tmp.fontSizeMax = 18f;
             var txtLe = txtGo.GetComponent<LayoutElement>();
+            txtLe.preferredWidth = 0f;
             txtLe.flexibleWidth = 1f;
             txtLe.preferredHeight = 50f;
 
@@ -369,7 +393,9 @@ namespace PixelFrontier.UI
             le.preferredWidth = width; le.minWidth = width;
             le.preferredHeight = 44f;
 
-            go.GetComponent<Button>().onClick.AddListener(onClick);
+            var button = go.GetComponent<Button>();
+            button.targetGraphic = go.GetComponent<Image>();
+            button.onClick.AddListener(onClick);
 
             var txtGo = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
             txtGo.transform.SetParent(go.transform, false);
@@ -396,7 +422,7 @@ namespace PixelFrontier.UI
                 if (item.bonusMP != 0) parts.Add($"+{item.bonusMP} MP");
                 if (parts.Count > 0) return string.Join(" · ", parts);
             }
-            return !string.IsNullOrWhiteSpace(item.description) ? item.description : item.category.ToString();
+            return !string.IsNullOrWhiteSpace(item.description) ? item.description.Replace("Hotbar", "barra rápida") : UIStylePalette.GetRarityName(item.rarity);
         }
 
         private ItemDatabaseSO ResolveDatabase()

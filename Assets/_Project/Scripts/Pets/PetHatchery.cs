@@ -13,6 +13,7 @@ namespace PixelFrontier.Pets
         public string PetId;
         public int Level = 1;
         public int XP;
+        public int Affinity;
 
         public int XpToNextLevel => Mathf.Max(50, Level * 50);
     }
@@ -42,8 +43,11 @@ namespace PixelFrontier.Pets
         [SerializeField] private float debugIncubationMultiplier = 1f;
         [SerializeField] private bool debugHatchAllNow;
 
+        private const float IncubationUpdateInterval = 0.5f;
+
         private readonly List<OwnedPetState> _ownedPets = new();
         private readonly List<IncubatingEggJob> _incubatingEggs = new();
+        private float _incubationAccumulatedDelta;
 
         public PetDatabaseSO PetDatabase => petDatabase;
         public IReadOnlyList<OwnedPetState> OwnedPets => _ownedPets;
@@ -79,11 +83,44 @@ namespace PixelFrontier.Pets
             }
         }
 
+        private void OnDisable()
+        {
+            FlushPendingIncubationDelta();
+        }
+
+        private void OnApplicationPause(bool pauseStatus)
+        {
+            if (pauseStatus)
+            {
+                FlushPendingIncubationDelta();
+            }
+        }
+
+        private void OnApplicationQuit()
+        {
+            FlushPendingIncubationDelta();
+        }
+
         private void OnDestroy()
         {
+            FlushPendingIncubationDelta();
             if (Instance == this)
             {
                 Instance = null;
+            }
+        }
+
+        private void FlushPendingIncubationDelta()
+        {
+            if (_incubatingEggs.Count > 0 && _incubationAccumulatedDelta > 0f)
+            {
+                float step = _incubationAccumulatedDelta;
+                _incubationAccumulatedDelta = 0f;
+                Tick(step);
+            }
+            else
+            {
+                _incubationAccumulatedDelta = 0f;
             }
         }
 
@@ -98,7 +135,27 @@ namespace PixelFrontier.Pets
 
             if (_incubatingEggs.Count > 0)
             {
-                Tick(Time.deltaTime * Mathf.Max(1f, debugIncubationMultiplier));
+                _incubationAccumulatedDelta += Time.deltaTime * Mathf.Max(1f, debugIncubationMultiplier);
+                bool anyReadyToComplete = false;
+                for (int i = 0; i < _incubatingEggs.Count; i++)
+                {
+                    if (_incubatingEggs[i].RemainingSeconds <= _incubationAccumulatedDelta)
+                    {
+                        anyReadyToComplete = true;
+                        break;
+                    }
+                }
+
+                if (anyReadyToComplete || _incubationAccumulatedDelta >= IncubationUpdateInterval)
+                {
+                    float step = _incubationAccumulatedDelta;
+                    _incubationAccumulatedDelta = 0f;
+                    Tick(step);
+                }
+            }
+            else
+            {
+                _incubationAccumulatedDelta = 0f;
             }
         }
 
@@ -107,6 +164,7 @@ namespace PixelFrontier.Pets
             petDatabase = database;
             _ownedPets.Clear();
             _incubatingEggs.Clear();
+            _incubationAccumulatedDelta = 0f;
             ActivePetId = string.Empty;
         }
 
@@ -145,6 +203,7 @@ namespace PixelFrontier.Pets
         {
             if (_incubatingEggs.Count == 0) return;
 
+            _incubationAccumulatedDelta = 0f;
             float maxRemaining = 0f;
             for (int i = 0; i < _incubatingEggs.Count; i++)
             {
@@ -232,6 +291,8 @@ namespace PixelFrontier.Pets
             if (state.Level != prevLevel)
             {
                 PublishActivePet();
+                PixelFrontier.Quests.ExtendedQuestTracker.Instance?.RecordProgress(
+                    PixelFrontier.Quests.QuestObjectiveType.FeedOrLevelPet, ActivePetId, state.Level - prevLevel);
             }
             EventBus.Publish(new HatcheryUpdatedEvent());
             return true;
@@ -257,6 +318,48 @@ namespace PixelFrontier.Pets
             return petDatabase != null ? petDatabase.GetPetById(ActivePetId) : null;
         }
 
+        public bool FeedPet(string petId, int xpGain = 25, int affinityGain = 10)
+        {
+            OwnedPetState st = GetOwnedPet(petId);
+            if (st == null) return false;
+
+            st.Affinity = Mathf.Clamp(st.Affinity + Mathf.Max(0, affinityGain), 0, 100);
+            st.XP += Mathf.Max(0, xpGain);
+            while (st.XP >= st.XpToNextLevel)
+            {
+                st.XP -= st.XpToNextLevel;
+                st.Level++;
+            }
+
+            SyncAndSave();
+            if (st.PetId == ActivePetId) PublishActivePet();
+            PixelFrontier.Quests.ExtendedQuestTracker.Instance?.RecordProgress(
+                PixelFrontier.Quests.QuestObjectiveType.FeedOrLevelPet, petId, 1);
+            EventBus.Publish(new HatcheryUpdatedEvent());
+            return true;
+        }
+
+        public bool FeedPetWithItem(string petId, ItemDataSO foodItem, InventoryManager inventory)
+        {
+            if (foodItem == null || inventory == null || GetOwnedPet(petId) == null) return false;
+            if (!inventory.RemoveItem(foodItem, 1)) return false;
+            int xp = Mathf.Max(20, foodItem.healAmount > 0 ? foodItem.healAmount : 25);
+            return FeedPet(petId, xp, 12);
+        }
+
+        public static string ComparePets(PetDataSO a, int levelA, int affA, PetDataSO b, int levelB, int affB)
+        {
+            if (a == null || b == null) return string.Empty;
+            int atkA = a.GetAttackForLevel(levelA, affA);
+            int atkB = b.GetAttackForLevel(levelB, affB);
+            float pasA = a.GetPassiveValueForLevel(levelA, affA);
+            float pasB = b.GetPassiveValueForLevel(levelB, affB);
+
+            return $"{a.GetNameForLevel(levelA)} ({PetDataSO.GetRoleNameEs(a.role)}) vs {b.GetNameForLevel(levelB)} ({PetDataSO.GetRoleNameEs(b.role)})\n" +
+                   $"ATK: {atkA} vs {atkB} | Pasiva: {pasA:0.#} vs {pasB:0.#}\n" +
+                   $"Habilidad: {a.activeSkillNameEs} vs {b.activeSkillNameEs}";
+        }
+
         public void SaveToPlayerData(PlayerSaveData save)
         {
             if (save == null) return;
@@ -270,7 +373,8 @@ namespace PixelFrontier.Pets
                 {
                     petId = _ownedPets[i].PetId,
                     level = _ownedPets[i].Level,
-                    xp = _ownedPets[i].XP
+                    xp = _ownedPets[i].XP,
+                    affinity = _ownedPets[i].Affinity
                 });
             }
 
@@ -295,6 +399,7 @@ namespace PixelFrontier.Pets
         {
             _ownedPets.Clear();
             _incubatingEggs.Clear();
+            _incubationAccumulatedDelta = 0f;
             ActivePetId = string.Empty;
 
             if (save == null) return;
@@ -310,8 +415,10 @@ namespace PixelFrontier.Pets
                         {
                             PetId = p.petId,
                             Level = Mathf.Max(1, p.level),
-                            XP = Mathf.Max(0, p.xp)
+                            XP = Mathf.Max(0, p.xp),
+                            Affinity = Mathf.Clamp(p.affinity, 0, 100)
                         });
+                        PixelFrontier.World.CodexAchievementSystem.Instance?.RecordPetDiscovered(p.petId);
                     }
                 }
             }
@@ -368,6 +475,7 @@ namespace PixelFrontier.Pets
             }
 
             AudioManager.Instance?.PlaySFX(SfxId.EggHatch, 1.0f);
+            PixelFrontier.World.CodexAchievementSystem.Instance?.RecordPetDiscovered(petData.petId);
 
             if (string.IsNullOrEmpty(ActivePetId))
             {

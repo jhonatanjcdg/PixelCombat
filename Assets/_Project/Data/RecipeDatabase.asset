@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: RecipeDatabase
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Crafting.RecipeDatabaseSO
   combinationRecipes:
+  - {fileID: 11400000, guid: f1b6d751ed094148ad9440e4578c18ac, type: 2}
   - {fileID: 11400000, guid: 79014e5779b519940a54dc279c14b6bd, type: 2}
   - {fileID: 11400000, guid: d197a984e6fa0bc4baa4ba9930dd3131, type: 2}
   - {fileID: 11400000, guid: d2ef77f29b7f2454b8a2267e52d715c9, type: 2}

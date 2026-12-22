@@ -14,11 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Crafting.CombinationRecipeSO
   recipeId: iron_axe
   ingredients:
-  - {fileID: 11400000, guid: ed9a23305853e5c45933163597219729, type: 2}
+  - {fileID: 11400000, guid: bd3841e166cd4b9490ac7ca10d96f09c, type: 2}
+  - {fileID: 11400000, guid: bd3841e166cd4b9490ac7ca10d96f09c, type: 2}
   - {fileID: 11400000, guid: 9a1568b6fa2adc44ba4dbdcbcc9812c5, type: 2}
-  - {fileID: 11400000, guid: 8196991b07c7ee741b64485e84f1886f, type: 2}
   isOrderSensitive: 0
   resultItem: {fileID: 11400000, guid: fea818527a765424b9058e53357f026d, type: 2}
   resultQuantity: 1
-  baseSuccessRate: 85
+  baseSuccessRate: 100
   requiredBookId: 

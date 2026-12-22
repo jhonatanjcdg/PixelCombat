@@ -1,0 +1,66 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4cb5e3a7f4beb6f4998f031a2dabf946, type: 3}
+  m_Name: UIStyleKit
+  m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.UI.UIStyleKitSO
+  windowMain: {fileID: 21300000, guid: 0cdfff555a211624bb88afc0ae2f5b9a, type: 3}
+  cardWood: {fileID: 21300000, guid: 78d2b40d62706f242b23d43bda310ddd, type: 3}
+  cardParchment: {fileID: 21300000, guid: 38f52ef74c83e9c4a96ace0f8cf35fbf, type: 3}
+  inputField: {fileID: 21300000, guid: 6ebb6f9a8d910f745945b1679aa75b17, type: 3}
+  titleBanner: {fileID: 21300000, guid: 6edccb0f2a70cb949bb902072a4d1a56, type: 3}
+  btnPrimaryNormal: {fileID: 21300000, guid: e41ff3d1719e16c4a96bd31992af953d, type: 3}
+  btnPrimaryPressed: {fileID: 21300000, guid: a8ca95c804ae4d045b7d6586662e0027, type: 3}
+  btnSecondaryNormal: {fileID: 21300000, guid: 758481c4e05070b40bb41ede7e1e4f78, type: 3}
+  btnSecondaryPressed: {fileID: 21300000, guid: 5309e9596dd84f44089db6cd7a2ae801, type: 3}
+  btnDangerNormal: {fileID: 21300000, guid: 8d09617dba7b1f744ba71e6b44b7d5e6, type: 3}
+  btnDangerPressed: {fileID: 21300000, guid: 928749ee8305f7a4ca12b614b720886a, type: 3}
+  sword: {fileID: 21300000, guid: bd8e9937b1659f1468ab50a52dc6eb79, type: 3}
+  shield: {fileID: 21300000, guid: 290f28f96929ed44b97b0b25379009c5, type: 3}
+  star: {fileID: 21300000, guid: cd84408c6320ea24eb926a3554735ed0, type: 3}
+  food: {fileID: 21300000, guid: 3e6a8f15e35ef6240a58012cfdd73255, type: 3}
+  compare: {fileID: 21300000, guid: fd701d32acce5334584c74b67eafd904, type: 3}
+  heart: {fileID: 21300000, guid: 52184efbfcbc9b24c82037ad714f93f0, type: 3}
+  gold: {fileID: 21300000, guid: f64b0b3d42a4cfb45a58910182119d02, type: 3}
+  token: {fileID: 21300000, guid: e42cadd6e1051d24a882e26decb3700f, type: 3}
+  gem: {fileID: 21300000, guid: 1122b99a16be89846b2760af2a094fda, type: 3}
+  chest: {fileID: 21300000, guid: fcdb037b1829dcd47a42b497c49bfbc4, type: 3}
+  bag: {fileID: 21300000, guid: 3f73cae6b4c8c6e409508a6bb824c9ff, type: 3}
+  card: {fileID: 21300000, guid: 7a8aaa86bc623f44095744c881682534, type: 3}
+  furnace: {fileID: 21300000, guid: e12bea849a71b7741bcbcf715f32cddf, type: 3}
+  hammer: {fileID: 21300000, guid: 9c3f1396fd16ab2438b15afdbe2a4d54, type: 3}
+  herb: {fileID: 21300000, guid: addfee460492dd949ab22a5ea8028d50, type: 3}
+  trap: {fileID: 21300000, guid: c1df5004bad155c4fa6d366837f593b1, type: 3}
+  ingot: {fileID: 21300000, guid: fc10ea9510fa9f94dba4e7e3d29fc8ec, type: 3}
+  play: {fileID: 21300000, guid: 07cb1d302563ad546bd26eb1c622cda3, type: 3}
+  exit: {fileID: 21300000, guid: 717523282d7380948996b60e39303007, type: 3}
+  scroll: {fileID: 21300000, guid: d11d60883f7a91245904fba161a9f6c8, type: 3}
+  map: {fileID: 21300000, guid: 122a319ccaf743f489e7b1efa00f9b09, type: 3}
+  settings: {fileID: 21300000, guid: 3a042b271feef754b9a6ceab9e8f1196, type: 3}
+  friends: {fileID: 21300000, guid: e2cbae2f1c61b104cbb4e6c78278755d, type: 3}
+  coop: {fileID: 21300000, guid: 257bcfa441a26584592e31a0e9c196ca, type: 3}
+  search: {fileID: 21300000, guid: d4bcab8c5d1e14845ab92ccf7ddbad19, type: 3}
+  lockIcon: {fileID: 21300000, guid: cebd3d0620fec21469e61d51c412e0de, type: 3}
+  create: {fileID: 21300000, guid: e081680e42fb62d44adb3eb0ac2310c9, type: 3}
+  vanguard: {fileID: 21300000, guid: e164c50c27c84631b42c73303c790030, type: 3}
+  mystic: {fileID: 21300000, guid: 654c921ba8ac4712994d02a12ee41189, type: 3}
+  gear: {fileID: 21300000, guid: 38a3c4a6154412342bcf60cb6888e7f1, type: 3}
+  spark: {fileID: 21300000, guid: 55b603a03be590a4694a84432374d122, type: 3}
+  dash: {fileID: 21300000, guid: 0588f59b823b7e141b8054d4459d7990, type: 3}
+  slime: {fileID: 21300000, guid: bf5c79fc3bfcdf24f835eb0a3bc55f99, type: 3}
+  bat: {fileID: 21300000, guid: 0b7fe9eb50b533c43999c34aef1ea53b, type: 3}
+  beetle: {fileID: 21300000, guid: 89972ad8172739d49b4fe572350e2dd6, type: 3}
+  wolf: {fileID: 21300000, guid: d706b1ff76fecc5499dc35fc8605d9c3, type: 3}
+  mushroom: {fileID: 21300000, guid: cbac029e861e22544b779f1c01435db5, type: 3}
+  skeleton: {fileID: 21300000, guid: 0a3e60714c5a8d5468fb0d8e467ab495, type: 3}
+  elemental: {fileID: 21300000, guid: 276f114f96d5ade469e5d33aeaef80b1, type: 3}
+  boss: {fileID: 21300000, guid: 5c40f399ed1819240bcf35b4118d3107, type: 3}
+  inferno: {fileID: 21300000, guid: 800646147be8b5440867e5a35b932d24, type: 3}

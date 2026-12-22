@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using PixelFrontier.Combat;
 using PixelFrontier.Core;
+using PixelFrontier.Crafting;
 using PixelFrontier.Player;
 using UnityEngine;
 
@@ -25,8 +26,28 @@ namespace PixelFrontier.Inventory
         public int BonusMP { get; }
         public float WeaponAttackSpeed { get; }
         public float WeaponKnockback { get; }
+        public float LifeStealPercent { get; }
+        public float CritChanceBonus { get; }
+        public float CritDamageBonus { get; }
+        public float ManaRegenBonus { get; }
+        public float ElementalResistPercent { get; }
+        public float BossDamagePercent { get; }
+        public float GatheringBonusPercent { get; }
 
-        public EquipmentBonusStats(int hp, int def, int atk, int mp, float attackSpeed, float knockback)
+        public EquipmentBonusStats(
+            int hp,
+            int def,
+            int atk,
+            int mp,
+            float attackSpeed,
+            float knockback,
+            float lifeStealPercent = 0f,
+            float critChanceBonus = 0f,
+            float critDamageBonus = 0f,
+            float manaRegenBonus = 0f,
+            float elementalResistPercent = 0f,
+            float bossDamagePercent = 0f,
+            float gatheringBonusPercent = 0f)
         {
             BonusHP = hp;
             BonusDEF = def;
@@ -34,6 +55,13 @@ namespace PixelFrontier.Inventory
             BonusMP = mp;
             WeaponAttackSpeed = attackSpeed;
             WeaponKnockback = knockback;
+            LifeStealPercent = lifeStealPercent;
+            CritChanceBonus = critChanceBonus;
+            CritDamageBonus = critDamageBonus;
+            ManaRegenBonus = manaRegenBonus;
+            ElementalResistPercent = elementalResistPercent;
+            BossDamagePercent = bossDamagePercent;
+            GatheringBonusPercent = gatheringBonusPercent;
         }
     }
 
@@ -46,6 +74,8 @@ namespace PixelFrontier.Inventory
 
         private readonly ItemDataSO[] _equipped = new ItemDataSO[SlotCount];
         private readonly List<ItemDataSO>[] _socketedCards = new List<ItemDataSO>[SlotCount];
+        private readonly int[] _enhancementLevels = new int[SlotCount];
+        private readonly EquipmentEnchantment[] _enchantments = new EquipmentEnchantment[SlotCount];
         private PlayerStats _boundStats;
         private PlayerCombat _boundCombat;
         private bool _enforceSecondaryWeaponLock;
@@ -236,6 +266,27 @@ namespace PixelFrontier.Inventory
             ItemDataSO newItem = invSlot.item;
             ItemDataSO previous = _equipped[(int)targetSlot];
 
+            if (previous != null)
+            {
+                EnsureCardLists();
+                var toReturn = new List<InventoryItemDelta>();
+                bool directSlotSwap = invSlot.quantity == 1;
+                if (!directSlotSwap)
+                {
+                    toReturn.Add(new InventoryItemDelta(previous, 1));
+                }
+                List<ItemDataSO> cards = _socketedCards[(int)targetSlot];
+                for (int i = 0; i < cards.Count; i++)
+                {
+                    if (cards[i] != null) toReturn.Add(new InventoryItemDelta(cards[i], 1));
+                }
+                if (toReturn.Count > 0 && !inventory.CanFitItems(toReturn))
+                {
+                    EventBus.Publish(new CoopToastMessageEvent("Mochila llena: libera espacio para guardar el equipo y sus cartas."));
+                    return false;
+                }
+            }
+
             if (!inventory.RemoveFromSlot(container, slotIndex, 1))
             {
                 return false;
@@ -281,8 +332,20 @@ namespace PixelFrontier.Inventory
             InventorySlot dest = inventory.GetSlot(targetContainer, targetIndex);
             if (dest.IsEmpty)
             {
+                EnsureCardLists();
+                var cardDeltas = new List<InventoryItemDelta>(_socketedCards[idx].Count);
+                for (int i = 0; i < _socketedCards[idx].Count; i++)
+                {
+                    if (_socketedCards[idx][i] != null) cardDeltas.Add(new InventoryItemDelta(_socketedCards[idx][i], 1));
+                }
+                if (cardDeltas.Count > 0 && !inventory.CanFitItems(cardDeltas))
+                {
+                    EventBus.Publish(new CoopToastMessageEvent("Mochila llena: libera espacio para guardar las cartas engarzadas."));
+                    return false;
+                }
+
                 ItemDataSO item = _equipped[idx];
-                _equipped[idx] = null;
+                ClearOccupiedSlot(idx);
                 inventory.SetSlotDirect(targetContainer, targetIndex, item, 1);
                 ReturnCardsToInventory(inventory, slot);
                 SyncToSaveData();
@@ -371,19 +434,73 @@ namespace PixelFrontier.Inventory
                 return false;
             }
 
+            EnsureCardLists();
             ItemDataSO item = _equipped[idx];
-            int leftover = inventory.AddItem(item, 1);
-            if (leftover > 0)
+            var toReturn = new List<InventoryItemDelta>(1 + _socketedCards[idx].Count)
             {
+                new InventoryItemDelta(item, 1)
+            };
+            for (int i = 0; i < _socketedCards[idx].Count; i++)
+            {
+                if (_socketedCards[idx][i] != null)
+                {
+                    toReturn.Add(new InventoryItemDelta(_socketedCards[idx][i], 1));
+                }
+            }
+
+            if (!inventory.CanFitItems(toReturn))
+            {
+                EventBus.Publish(new CoopToastMessageEvent("Mochila llena: libera espacio para desequipar el objeto y sus cartas."));
                 return false;
             }
 
-            _equipped[idx] = null;
+            inventory.AddItem(item, 1);
+            ClearOccupiedSlot(idx);
             ReturnCardsToInventory(inventory, slot);
             SyncToSaveData();
             ApplyToBoundPlayer();
             EventBus.Publish(new EquipmentChangedEvent());
             return true;
+        }
+
+        // Direct swaps retain slot mastery. Vacating the slot ends it, including before the next save.
+        private void ClearOccupiedSlot(int idx)
+        {
+            _equipped[idx] = null;
+            _enhancementLevels[idx] = 0;
+            _enchantments[idx] = default;
+        }
+
+        public int GetEnhancementLevel(EquipmentSlot slot)
+        {
+            int idx = (int)slot;
+            return idx >= 0 && idx < SlotCount ? _enhancementLevels[idx] : 0;
+        }
+
+        public void SetEnhancementLevel(EquipmentSlot slot, int level)
+        {
+            int idx = (int)slot;
+            if (idx < 0 || idx >= SlotCount || _equipped[idx] == null) return;
+            _enhancementLevels[idx] = Mathf.Clamp(level, 0, BlacksmithSystem.MaxEnhancementLevel);
+            SyncToSaveData();
+            ApplyToBoundPlayer();
+            EventBus.Publish(new EquipmentChangedEvent());
+        }
+
+        public EquipmentEnchantment GetEnchantment(EquipmentSlot slot)
+        {
+            int idx = (int)slot;
+            return idx >= 0 && idx < SlotCount ? _enchantments[idx] : default;
+        }
+
+        public void SetEnchantment(EquipmentSlot slot, EquipmentEnchantment enchantment)
+        {
+            int idx = (int)slot;
+            if (idx < 0 || idx >= SlotCount || _equipped[idx] == null) return;
+            _enchantments[idx] = enchantment;
+            SyncToSaveData();
+            ApplyToBoundPlayer();
+            EventBus.Publish(new EquipmentChangedEvent());
         }
 
         public void ClearAllEquipment()
@@ -393,6 +510,8 @@ namespace PixelFrontier.Inventory
             {
                 _equipped[i] = null;
                 _socketedCards[i].Clear();
+                _enhancementLevels[i] = 0;
+                _enchantments[i] = default;
             }
             ApplyToBoundPlayer();
             EventBus.Publish(new EquipmentChangedEvent());
@@ -406,25 +525,48 @@ namespace PixelFrontier.Inventory
             int mp = 0;
             float weaponAttackSpeed = 0f;
             float weaponKnockback = 0f;
+            float lifeSteal = 0f;
+            float critChance = 0f;
+            float critDamage = 0f;
+            float manaRegen = 0f;
+            float elemResist = 0f;
+            float bossDmg = 0f;
+            float gatheringBonus = 0f;
 
             for (int i = 0; i < SlotCount; i++)
             {
                 ItemDataSO item = _equipped[i];
                 if (item == null) continue;
 
-                hp += item.bonusHP;
-                def += item.bonusDEF;
-                atk += item.bonusATK;
-                mp += item.bonusMP;
+                float enhMult = BlacksmithSystem.GetEnhancementStatMultiplier(_enhancementLevels[i]);
+                hp += Mathf.RoundToInt(item.bonusHP * enhMult);
+                def += Mathf.RoundToInt(item.bonusDEF * enhMult);
+                atk += Mathf.RoundToInt(item.bonusATK * enhMult);
+                mp += Mathf.RoundToInt(item.bonusMP * enhMult);
 
                 if (i == (int)EquipmentSlot.Weapon)
                 {
                     weaponAttackSpeed = item.attackSpeed;
                     weaponKnockback = item.knockback;
                 }
+
+                EquipmentEnchantment ench = _enchantments[i];
+                switch (ench.Type)
+                {
+                    case EnchantmentType.LifeSteal: lifeSteal += ench.Value; break;
+                    case EnchantmentType.CritChance: critChance += ench.Value; break;
+                    case EnchantmentType.CritDamage: critDamage += ench.Value; break;
+                    case EnchantmentType.AttackSpeed: weaponAttackSpeed += ench.Value; break;
+                    case EnchantmentType.ManaRegen: manaRegen += ench.Value; break;
+                    case EnchantmentType.ElementalResist: elemResist += ench.Value; break;
+                    case EnchantmentType.BossDamage: bossDmg += ench.Value; break;
+                    case EnchantmentType.GatheringBonus: gatheringBonus += ench.Value; break;
+                }
             }
 
-            return new EquipmentBonusStats(hp, def, atk, mp, weaponAttackSpeed, weaponKnockback);
+            return new EquipmentBonusStats(
+                hp, def, atk, mp, weaponAttackSpeed, weaponKnockback,
+                lifeSteal, critChance, critDamage, manaRegen, elemResist, bossDmg, gatheringBonus);
         }
 
         public StatusEffectMask GetTotalImmunityMask()
@@ -472,6 +614,14 @@ namespace PixelFrontier.Inventory
             if (_boundStats != null)
             {
                 _boundStats.ApplyEquipmentBonuses(bonuses.BonusHP, bonuses.BonusDEF, bonuses.BonusATK, bonuses.BonusMP);
+                _boundStats.ApplyEnchantmentBonuses(
+                    bonuses.LifeStealPercent,
+                    bonuses.CritChanceBonus,
+                    bonuses.CritDamageBonus,
+                    bonuses.ManaRegenBonus,
+                    bonuses.ElementalResistPercent,
+                    bonuses.BossDamagePercent,
+                    bonuses.GatheringBonusPercent);
                 _boundStats.ApplyCardBonuses(cardAtk, cardDef);
                 if (_boundStats.TryGetComponent(out StatusEffectHandler handler))
                 {
@@ -490,15 +640,36 @@ namespace PixelFrontier.Inventory
             EnsureCardLists();
             save.equippedItems.Clear();
             save.socketedCards.Clear();
+            save.equipmentEnhancements ??= new List<EquipmentEnhancementSaveData>();
+            save.equipmentEnchantments ??= new List<EquipmentEnchantmentSaveData>();
+            save.equipmentEnhancements.Clear();
+            save.equipmentEnchantments.Clear();
 
             for (int i = 0; i < SlotCount; i++)
             {
-                if (_equipped[i] != null)
+                if (_equipped[i] == null) continue;
+                save.equippedItems.Add(new EquippedSlotSaveData
                 {
-                    save.equippedItems.Add(new EquippedSlotSaveData
+                    slotIndex = i,
+                    itemId = _equipped[i].itemId
+                });
+
+                if (_enhancementLevels[i] > 0)
+                {
+                    save.equipmentEnhancements.Add(new EquipmentEnhancementSaveData
                     {
                         slotIndex = i,
-                        itemId = _equipped[i].itemId
+                        enhancementLevel = _enhancementLevels[i]
+                    });
+                }
+
+                if (_enchantments[i].Type != EnchantmentType.None && _enchantments[i].Value > 0f)
+                {
+                    save.equipmentEnchantments.Add(new EquipmentEnchantmentSaveData
+                    {
+                        slotIndex = i,
+                        enchantType = (int)_enchantments[i].Type,
+                        value = _enchantments[i].Value
                     });
                 }
 
@@ -525,6 +696,8 @@ namespace PixelFrontier.Inventory
             {
                 _equipped[i] = null;
                 _socketedCards[i].Clear();
+                _enhancementLevels[i] = 0;
+                _enchantments[i] = default;
             }
 
             if (save != null)
@@ -562,6 +735,29 @@ namespace PixelFrontier.Inventory
                                     _socketedCards[entry.equipSlotIndex].Add(card);
                                 }
                             }
+                        }
+                    }
+                }
+                if (save.equipmentEnhancements != null)
+                {
+                    for (int i = 0; i < save.equipmentEnhancements.Count; i++)
+                    {
+                        EquipmentEnhancementSaveData enh = save.equipmentEnhancements[i];
+                        if (enh.slotIndex >= 0 && enh.slotIndex < SlotCount && _equipped[enh.slotIndex] != null)
+                        {
+                            _enhancementLevels[enh.slotIndex] = Mathf.Clamp(enh.enhancementLevel, 0, BlacksmithSystem.MaxEnhancementLevel);
+                        }
+                    }
+                }
+
+                if (save.equipmentEnchantments != null)
+                {
+                    for (int i = 0; i < save.equipmentEnchantments.Count; i++)
+                    {
+                        EquipmentEnchantmentSaveData ench = save.equipmentEnchantments[i];
+                        if (ench.slotIndex >= 0 && ench.slotIndex < SlotCount && _equipped[ench.slotIndex] != null && ench.value > 0f)
+                        {
+                            _enchantments[ench.slotIndex] = new EquipmentEnchantment((EnchantmentType)ench.enchantType, ench.value);
                         }
                     }
                 }

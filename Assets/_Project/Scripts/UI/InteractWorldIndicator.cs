@@ -29,7 +29,7 @@ namespace PixelFrontier.UI
 
         private void LateUpdate()
         {
-            if (interactor == null || interactor.CurrentTarget == null || interactor.CurrentTarget.Transform == null)
+            if (UIPlatformHints.IsTouchDevice || interactor == null || interactor.CurrentTarget == null || interactor.CurrentTarget.Transform == null)
             {
                 if (visualRoot != null && visualRoot.activeSelf && visualRoot != gameObject)
                 {

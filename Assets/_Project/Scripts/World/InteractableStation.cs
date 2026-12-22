@@ -19,7 +19,12 @@ namespace PixelFrontier.World
         PortalAltar,
         PetHatchery,
         ChestVault,
-        Merchant
+        Merchant,
+        MedicinalGarden = 9,
+        FishingPier = 10,
+        CodexLectern = 11,
+        TownHallBoard = 12,
+        PetCollectionBoard = 13
     }
 
     public sealed class InteractableStation : MonoBehaviour, IInteractable
@@ -132,8 +137,7 @@ namespace PixelFrontier.World
                     }
                     if (panelToOpen != null)
                     {
-                        panelToOpen.SetActive(true);
-                        EventBus.Publish(new PixelFrontier.Combat.UiModalOpenedEvent());
+                        PixelFrontier.UI.UIModalManager.OpenPanel(panelToOpen);
                     }
                     break;
 
@@ -142,18 +146,21 @@ namespace PixelFrontier.World
                 case StationKind.PetHatchery:
                 case StationKind.ChestVault:
                 case StationKind.Merchant:
+                case StationKind.MedicinalGarden:
+                case StationKind.FishingPier:
+                case StationKind.CodexLectern:
+                case StationKind.TownHallBoard:
+                case StationKind.PetCollectionBoard:
                     if (panelToOpen != null)
                     {
-                        panelToOpen.SetActive(true);
-                        EventBus.Publish(new PixelFrontier.Combat.UiModalOpenedEvent());
+                        PixelFrontier.UI.UIModalManager.OpenPanel(panelToOpen);
                     }
                     break;
 
                 case StationKind.SmeltingFurnace:
                     if (!IsSmelterLocked() && panelToOpen != null)
                     {
-                        panelToOpen.SetActive(true);
-                        EventBus.Publish(new PixelFrontier.Combat.UiModalOpenedEvent());
+                        PixelFrontier.UI.UIModalManager.OpenPanel(panelToOpen);
                     }
                     break;
 
@@ -215,6 +222,18 @@ namespace PixelFrontier.World
                 if (QuestManager.Instance != null && GameManager.Instance.CurrentSaveData != null)
                 {
                     QuestManager.Instance.SaveToPlayerData(GameManager.Instance.CurrentSaveData);
+                }
+                if (FarmingSystem.Instance != null && GameManager.Instance.CurrentSaveData != null)
+                {
+                    FarmingSystem.Instance.SaveToPlayerData(GameManager.Instance.CurrentSaveData);
+                }
+                if (TownProgressionSystem.Instance != null && GameManager.Instance.CurrentSaveData != null)
+                {
+                    TownProgressionSystem.Instance.SaveToPlayerData(GameManager.Instance.CurrentSaveData);
+                }
+                if (ExtendedQuestTracker.Instance != null && GameManager.Instance.CurrentSaveData != null)
+                {
+                    ExtendedQuestTracker.Instance.SaveToPlayerData(GameManager.Instance.CurrentSaveData);
                 }
                 if (GameManager.Instance.CurrentSaveData != null)
                 {

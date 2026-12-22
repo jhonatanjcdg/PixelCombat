@@ -6,6 +6,14 @@ using UnityEngine;
 
 namespace PixelFrontier.Combat
 {
+    public enum EnemyBehaviorArchetype
+    {
+        Balanced = 0,
+        Rusher = 1,
+        RangedKiter = 2,
+        Tank = 3
+    }
+
     public sealed class EnemyAI : CombatEntityBase
     {
         [Header("Movement & AI")]
@@ -45,8 +53,17 @@ namespace PixelFrontier.Combat
         [SerializeField] private GameObject eggPickupPrefab;
         [SerializeField] [Range(0f, 1f)] private float eggDropChance = 0.12f;
 
+        [Header("Performance (Phase 2: Proximity Activation)")]
+        [SerializeField] private float activeSimulationRadius = 28f;
+
+        [Header("AI Archetype & Group Coordination (Phase 3)")]
+        [SerializeField] private EnemyBehaviorArchetype behaviorArchetype = EnemyBehaviorArchetype.Balanced;
+        [SerializeField] private bool alertNearbyAlliesOnHit = true;
+        [SerializeField] private float allyAlertRadius = 6.0f;
+
         private Transform _playerTransform;
         private IDamageable _playerDamageable;
+        private Transform _alertedTarget;
         private Vector3 _spawnPosition;
         private int _patrolDirection = 1;
         private float _attackTimer;
@@ -60,13 +77,31 @@ namespace PixelFrontier.Combat
         private bool _pendingRangedShot;
         private float _resolveRetryTimer;
         private bool _globalArenaChase;
+        private bool _isDormant;
+        private float _dormantCheckTimer;
 
         public bool GlobalArenaChase => _globalArenaChase;
+        internal bool IsWindingUp => _isTelegraphing;
+        internal bool IsLunging => _lungeActiveTimer > 0f;
+        public bool IsDormant => _isDormant;
+        public float ActiveSimulationRadius => activeSimulationRadius;
         public override Vector3 HitPopupPosition => transform.position + new Vector3(0f, 1.0f, 0f);
 
         private float EffectiveChaseSpeed => chaseSpeed * (1f + Mathf.Max(0, difficultyTier - 1) * 0.08f) * (_freezeTimer > 0f ? 0.45f : 1f);
         private float EffectiveAttackCooldown => Mathf.Max(0.45f, attackCooldown * (1f - Mathf.Max(0, difficultyTier - 1) * 0.06f));
         private float EffectiveDetectRange => _globalArenaChase ? float.PositiveInfinity : detectRange + Mathf.Max(0, difficultyTier - 1) * 0.65f;
+
+        protected override void ApplyEnemyData(EnemyDataSO data)
+        {
+            chaseSpeed = data.moveSpeed;
+            minDrops = data.minDrops;
+            maxDrops = data.maxDrops;
+            inflictsStatus = data.inflictsStatus;
+            statusEffectToInflict = data.statusEffect;
+            statusApplyChance = DungeonBalance?.statusApplyChance ?? data.statusApplyChance;
+            eggPickupPrefab = data.eggPickupPrefab;
+            eggDropChance = data.eggDropChance;
+        }
 
         public void SetGlobalArenaChase(bool enabled)
         {
@@ -87,6 +122,17 @@ namespace PixelFrontier.Combat
             return absDx <= EffectiveDetectRange && absDy <= 3.2f;
         }
 
+        public bool EvaluateProximityDormancy(float distanceToNearestPlayer)
+        {
+            if (_globalArenaChase || !IsAlive)
+            {
+                _isDormant = false;
+                return false;
+            }
+            _isDormant = distanceToNearestPlayer > activeSimulationRadius;
+            return _isDormant;
+        }
+
         private void Awake()
         {
             InitializeCombatBase();
@@ -98,12 +144,14 @@ namespace PixelFrontier.Combat
             _isDeadProcessed = false;
             _isTelegraphing = false;
             _coopEntityKey = CoopCombatRegistry.RegisterEnemy(this);
+            EntityRegistry.RegisterEnemy(this);
             EventBus.Subscribe<CoopDifficultyScaleChangedEvent>(HandleCoopDifficultyChanged);
         }
 
         private void OnDisable()
         {
             EventBus.Unsubscribe<CoopDifficultyScaleChangedEvent>(HandleCoopDifficultyChanged);
+            EntityRegistry.UnregisterEnemy(this);
             CoopCombatRegistry.UnregisterEnemy(_coopEntityKey);
             _coopEntityKey = 0;
         }
@@ -130,6 +178,7 @@ namespace PixelFrontier.Combat
                 {
                     _isTelegraphing = false;
                     if (spriteRenderer != null) spriteRenderer.color = ResolveElementalTint();
+                    _visualAnimator?.Strike();
                     ExecuteTelegraphedStrike();
                 }
             }
@@ -160,6 +209,17 @@ namespace PixelFrontier.Combat
                 return;
             }
 
+            if (_isDormant && !_globalArenaChase)
+            {
+                _dormantCheckTimer -= Time.fixedDeltaTime;
+                if (_dormantCheckTimer > 0f)
+                {
+                    _rb.linearVelocity = new Vector2(0f, _rb.linearVelocity.y);
+                    return;
+                }
+                _dormantCheckTimer = 0.35f;
+            }
+
             if (_playerTransform == null)
             {
                 _resolveRetryTimer -= Time.fixedDeltaTime;
@@ -176,6 +236,16 @@ namespace PixelFrontier.Combat
                 _playerDamageable,
                 out Transform activeTargetTransform,
                 out IDamageable activeTargetDamageable);
+
+            if (playerValid && !_globalArenaChase)
+            {
+                float dist = Vector2.Distance(transform.position, activeTargetTransform.position);
+                if (EvaluateProximityDormancy(dist))
+                {
+                    _rb.linearVelocity = new Vector2(0f, _rb.linearVelocity.y);
+                    return;
+                }
+            }
 
             if (playerValid)
             {
@@ -203,6 +273,14 @@ namespace PixelFrontier.Combat
                     return;
                 }
 
+                if ((behaviorArchetype == EnemyBehaviorArchetype.RangedKiter || isRangedEnemy) && absDx < 2.2f && _attackTimer > 0f)
+                {
+                    float retreatDir = Mathf.Abs(dx) > 0.01f ? -Mathf.Sign(dx) : -_patrolDirection;
+                    _rb.linearVelocity = new Vector2(retreatDir * EffectiveChaseSpeed * 0.85f, _rb.linearVelocity.y);
+                    UpdateFacing(dx);
+                    return;
+                }
+
                 if (_lungeActiveTimer > 0f)
                 {
                     _rb.linearVelocity = new Vector2(_lungeDirection * EffectiveChaseSpeed * lungeSpeedMultiplier, _rb.linearVelocity.y);
@@ -210,7 +288,7 @@ namespace PixelFrontier.Combat
                     return;
                 }
 
-                if (CanDetectTargetAtDistance(absDx, dy))
+                if (CanDetectTargetAtDistance(absDx, dy) || (_alertedTarget != null && _alertedTarget == activeTargetTransform && absDx <= detectRange * 2.0f))
                 {
                     float chaseDir = absDx > 0.05f ? Mathf.Sign(dx) : _patrolDirection;
                     if (canLungeOnAggro && _lungeCooldownTimer <= 0f && absDx > attackRange * 1.45f && absDx <= 5.5f)
@@ -284,7 +362,6 @@ namespace PixelFrontier.Combat
                     ? new Color(0.82f, 0.48f, 1.0f, 1f)
                     : new Color(1.0f, 0.72f, 0.32f, 1f);
             }
-            _visualAnimator?.TriggerHitPunch();
         }
 
         private void ExecuteTelegraphedStrike()
@@ -312,7 +389,7 @@ namespace PixelFrontier.Combat
                     Vector2 toTarget = ((Vector2)targetTransform.position + new Vector2(0f, 0.45f)) - (Vector2)origin;
                     if (toTarget.sqrMagnitude < 0.01f) toTarget = new Vector2(Mathf.Sign(dx), 0f);
                     Vector2 vel = toTarget.normalized * projectileSpeed;
-                    GameObject projGo = Instantiate(projectilePrefab, origin, Quaternion.identity);
+                    GameObject projGo = EnemyProjectile.SpawnPooled(projectilePrefab, origin, Quaternion.identity);
                     if (projGo != null && projGo.TryGetComponent(out EnemyProjectile proj))
                     {
                         proj.Initialize(vel, EffectiveAttackDamage, knockbackForce * 0.65f, gameObject, 3.0f);
@@ -325,9 +402,10 @@ namespace PixelFrontier.Combat
             {
                 float hitDir = Mathf.Abs(dx) > 0.01f ? Mathf.Sign(dx) : _patrolDirection;
                 var info = new DamageInfo(EffectiveAttackDamage, 1f, hitDir, knockbackForce, gameObject);
-                targetDamageable.TakeDamage(in info);
-
-                if (inflictsStatus && targetTransform != null && UnityEngine.Random.value <= statusApplyChance)
+                var hit = targetDamageable.TakeDamage(in info);
+                if (inflictsStatus && targetTransform != null &&
+                    (DungeonBalance == null || (hit.FinalDamage > 0 && !hit.TargetKilled)) &&
+                    UnityEngine.Random.value <= statusApplyChance)
                 {
                     if (targetTransform.TryGetComponent(out StatusEffectHandler handler))
                     {
@@ -337,20 +415,58 @@ namespace PixelFrontier.Combat
             }
         }
 
+        public EnemyBehaviorArchetype BehaviorArchetype => behaviorArchetype;
+        public bool HasAlertedTarget => _alertedTarget != null;
+
+        public void AlertFromAlly(Transform target)
+        {
+            if (!IsAlive || target == null) return;
+            IDamageable candidate = target.GetComponentInParent<IDamageable>();
+            if (candidate == null || !candidate.IsAlive || candidate.TargetType != DamageTargetType.Player) return;
+            _alertedTarget = target;
+            _playerTransform = target;
+            _playerDamageable = candidate;
+        }
+
+        private void AlertNearbyAllies(Transform target)
+        {
+            if (!alertNearbyAlliesOnHit || target == null) return;
+            var all = EntityRegistry.Enemies;
+            float sqrRadius = allyAlertRadius * allyAlertRadius;
+            for (int i = 0; i < all.Count; i++)
+            {
+                EnemyAI ally = all[i];
+                if (ally == null || ally == this || !ally.IsAlive) continue;
+                if ((ally.transform.position - transform.position).sqrMagnitude <= sqrRadius)
+                {
+                    ally.AlertFromAlly(target);
+                }
+            }
+        }
+
         protected override void OnAfterAuthoritativeDamage(in DamageInfo damageInfo)
         {
             _isTelegraphing = false;
             _hurtTimer = hurtStunDuration;
-            _rb.linearVelocity = DamageCalculator.CalculateKnockback(
-                damageInfo.HitDirection,
-                damageInfo.KnockbackForce,
-                knockbackResist);
+            if (_rb == null) _rb = GetComponent<Rigidbody2D>();
+            if (_rb != null)
+            {
+                _rb.linearVelocity = DamageCalculator.CalculateKnockback(
+                    damageInfo.HitDirection,
+                    damageInfo.KnockbackForce,
+                    knockbackResist);
+            }
+            if (damageInfo.Attacker != null)
+            {
+                AlertFromAlly(damageInfo.Attacker.transform);
+                AlertNearbyAllies(damageInfo.Attacker.transform);
+            }
         }
 
         protected override void OnPlayHitFeedback()
         {
             PlayWhiteHitFlash(!_isTelegraphing);
-            PixelBurstSpawner.Instance?.SpawnEnemyHit(HitPopupPosition, enemyId);
+            PixelBurstSpawner.Instance?.SpawnEnemyHit(HitPopupPosition, EnemyId);
         }
 
         protected override void OnEntityDie()
@@ -358,9 +474,21 @@ namespace PixelFrontier.Combat
             if (_isDeadProcessed) return;
             _isDeadProcessed = true;
 
-            PixelBurstSpawner.Instance?.SpawnEnemyDefeat(transform.position, enemyId);
+            PixelBurstSpawner.Instance?.SpawnEnemyDefeat(transform.position, EnemyId);
             SpawnDrops();
-            EventBus.Publish(new EnemyKilledEvent(enemyId, false));
+            WorldConfigSO activeWorld = WorldSelectionState.ForScene(gameObject.scene.name);
+            int coins = activeWorld?.GetExplorationBalance(enemyData)?.goldDrop ?? 0;
+            if (coins > 0 && GameManager.Instance?.CurrentSaveData is PlayerSaveData save)
+            {
+                WorldSelectionState.SessionGoldEarned += coins;
+                save.gold += coins;
+                EventBus.Publish(new EconomyChangedEvent(save.gold, save.survivalTokens, save.gems));
+            }
+            EventBus.Publish(new EnemyKilledEvent(
+                EnemyId,
+                false,
+                activeWorld != null ? activeWorld.worldId : null,
+                activeWorld != null ? activeWorld.mode : (GameModeType?)null));
 
             if (OnHostAuthoritativeHitApplied != null)
             {
@@ -403,11 +531,19 @@ namespace PixelFrontier.Combat
 
         private void ResolvePlayerReference()
         {
-            GameObject playerGo = GameObject.FindWithTag("Player");
-            if (playerGo != null)
+            PlayerStats ps = EntityRegistry.GetPlayerStats();
+            if (ps != null)
             {
-                _playerTransform = playerGo.transform;
-                _playerDamageable = playerGo.GetComponent<IDamageable>();
+                _playerTransform = ps.transform;
+                _playerDamageable = ps;
+                return;
+            }
+
+            Transform playerT = EntityRegistry.GetPlayerTransform();
+            if (playerT != null)
+            {
+                _playerTransform = playerT;
+                _playerDamageable = playerT.GetComponent<IDamageable>();
             }
         }
     }

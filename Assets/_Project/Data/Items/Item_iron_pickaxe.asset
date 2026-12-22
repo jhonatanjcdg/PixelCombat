@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Inventory.ItemDataSO
   itemId: iron_pickaxe
   displayName: Pico de Hierro
-  description: Pico Nivel 3. Pica Mineral de Oro y acelera menas inferiores.
+  description: Pico nivel 3. Extrae plata, cristal de hielo y oro.
   icon: {fileID: 21300000, guid: 4642a91726fa19f4c83e7f3c73d7f692, type: 3}
   category: 6
   rarity: 2

@@ -76,14 +76,13 @@ namespace PixelFrontier.UI
 
         public void Open()
         {
-            gameObject.SetActive(true);
-            transform.SetAsLastSibling();
-            Refresh();
+            UIModalManager.OpenPanel(gameObject);
         }
 
         public void Close()
         {
-            gameObject.SetActive(false);
+            if (UIModalManager.Instance != null) UIModalManager.Instance.CloseModal(gameObject);
+            else gameObject.SetActive(false);
         }
 
         public void Toggle()
@@ -155,8 +154,8 @@ namespace PixelFrontier.UI
                 bool evolved = data.IsEvolved(st.Level);
                 Sprite sp = data.GetSpriteForLevel(st.Level);
                 string petName = data.GetNameForLevel(st.Level);
-                int atk = data.GetAttackForLevel(st.Level);
-                string passive = data.GetPassiveSummaryForLevel(st.Level);
+                int atk = data.GetAttackForLevel(st.Level, st.Affinity);
+                string passive = data.GetPassiveSummaryForLevel(st.Level, st.Affinity);
 
                 _rowPetIds.Add(st.PetId);
                 if (rowRoots[visible] != null) rowRoots[visible].SetActive(true);

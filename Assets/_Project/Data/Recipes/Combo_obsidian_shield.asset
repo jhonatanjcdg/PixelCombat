@@ -14,11 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Crafting.CombinationRecipeSO
   recipeId: obsidian_shield
   ingredients:
-  - {fileID: 11400000, guid: 26d863d9368f12042b70c42efc3f0830, type: 2}
-  - {fileID: 11400000, guid: 99a27ec373135cd459d74bae27747d2d, type: 2}
-  - {fileID: 11400000, guid: 243bf6ef467b8bb4990953b47ecab9b0, type: 2}
+  - {fileID: 11400000, guid: bb568f1d656a479780b0185eb6a6a4aa, type: 2}
+  - {fileID: 11400000, guid: 4fd0c6072897472cb2a75206d1f4a297, type: 2}
+  - {fileID: 11400000, guid: 4fd0c6072897472cb2a75206d1f4a297, type: 2}
   isOrderSensitive: 0
   resultItem: {fileID: 11400000, guid: c7aa8f91a96d08f4786c5826ae7302e3, type: 2}
   resultQuantity: 1
-  baseSuccessRate: 68
+  baseSuccessRate: 100
   requiredBookId: 

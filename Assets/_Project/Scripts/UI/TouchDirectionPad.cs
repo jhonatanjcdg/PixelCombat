@@ -19,6 +19,13 @@ namespace PixelFrontier.UI
         [SerializeField] private Image rightArrowImage;
         [SerializeField] private RectTransform joystickKnob;
 
+        [Header("Pixel Art Sprites")]
+        [SerializeField] private Sprite leftNormalSprite;
+        [SerializeField] private Sprite leftPressedSprite;
+        [SerializeField] private Sprite rightNormalSprite;
+        [SerializeField] private Sprite rightPressedSprite;
+        [SerializeField] private Sprite knobSprite;
+
         [Header("Colors & Ergonomics")]
         [SerializeField] private Color idleColor = new(0.14f, 0.17f, 0.23f, 0.80f);
         [SerializeField] private Color activeColor = new(0.28f, 0.56f, 0.92f, 0.96f);
@@ -40,10 +47,49 @@ namespace PixelFrontier.UI
             {
                 padArea = transform as RectTransform;
             }
-            ModalVisualTheme.ApplyHudFrame(leftArrowImage, ModalVisualTheme.Trim.Azure, action: true);
-            ModalVisualTheme.ApplyHudFrame(rightArrowImage, ModalVisualTheme.Trim.Azure, action: true);
-            idleColor = new Color(0.86f, 0.91f, 1f, idleColor.a);
-            activeColor = new Color(0.77f, 0.91f, 1f, activeColor.a);
+            // The HUD artwork stores the right-pointing chevrons in the Left pair.
+            // Swap artwork only. These buttons are anchored at their lower-left corner.
+            if (leftNormalSprite != null && rightNormalSprite != null)
+            {
+                (leftNormalSprite, rightNormalSprite) = (rightNormalSprite, leftNormalSprite);
+                (leftPressedSprite, rightPressedSprite) = (rightPressedSprite, leftPressedSprite);
+            }
+
+            if (leftNormalSprite == null)
+            {
+                ModalVisualTheme.ApplyHudFrame(leftArrowImage, ModalVisualTheme.Trim.Azure, action: true);
+            }
+            else if (leftArrowImage != null)
+            {
+                leftArrowImage.sprite = leftNormalSprite;
+                leftArrowImage.type = Image.Type.Simple;
+                leftArrowImage.preserveAspect = false;
+                var lbl = leftArrowImage.transform.Find("Label");
+                if (lbl != null) lbl.gameObject.SetActive(false);
+            }
+
+            if (rightNormalSprite == null)
+            {
+                ModalVisualTheme.ApplyHudFrame(rightArrowImage, ModalVisualTheme.Trim.Azure, action: true);
+            }
+            else if (rightArrowImage != null)
+            {
+                rightArrowImage.sprite = rightNormalSprite;
+                rightArrowImage.type = Image.Type.Simple;
+                rightArrowImage.preserveAspect = false;
+                var lbl = rightArrowImage.transform.Find("Label");
+                if (lbl != null) lbl.gameObject.SetActive(false);
+            }
+
+            if (knobSprite != null && joystickKnob != null && joystickKnob.TryGetComponent<Image>(out var knobImg))
+            {
+                knobImg.sprite = knobSprite;
+                knobImg.type = Image.Type.Simple;
+                knobImg.color = Color.white;
+            }
+
+            idleColor = leftNormalSprite != null ? new Color(0.92f, 0.93f, 0.97f, 0.94f) : new Color(0.86f, 0.91f, 1f, idleColor.a);
+            activeColor = leftNormalSprite != null ? Color.white : new Color(0.77f, 0.91f, 1f, activeColor.a);
             ApplyVisualState(0f);
         }
 
@@ -205,15 +251,25 @@ namespace PixelFrontier.UI
         {
             if (leftArrowImage != null)
             {
-                leftArrowImage.color = axis < -0.05f ? activeColor : idleColor;
-                float scale = axis < -0.05f ? 0.94f : 1f;
+                bool active = axis < -0.05f;
+                if (leftNormalSprite != null)
+                {
+                    leftArrowImage.sprite = active && leftPressedSprite != null ? leftPressedSprite : leftNormalSprite;
+                }
+                leftArrowImage.color = active ? activeColor : idleColor;
+                float scale = active ? 0.95f : 1f;
                 leftArrowImage.rectTransform.localScale = new Vector3(scale, scale, 1f);
             }
 
             if (rightArrowImage != null)
             {
-                rightArrowImage.color = axis > 0.05f ? activeColor : idleColor;
-                float scale = axis > 0.05f ? 0.94f : 1f;
+                bool active = axis > 0.05f;
+                if (rightNormalSprite != null)
+                {
+                    rightArrowImage.sprite = active && rightPressedSprite != null ? rightPressedSprite : rightNormalSprite;
+                }
+                rightArrowImage.color = active ? activeColor : idleColor;
+                float scale = active ? 0.95f : 1f;
                 rightArrowImage.rectTransform.localScale = new Vector3(scale, scale, 1f);
             }
 

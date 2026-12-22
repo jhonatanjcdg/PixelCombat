@@ -84,10 +84,21 @@ namespace PixelFrontier.UI
         private readonly Image[] _categoryTabBgs = new Image[5];
         private readonly Image[] _categoryTabIcons = new Image[5];
 
-        private readonly Button[] _recipeSlots = new Button[20];
-        private readonly Image[] _recipeSlotBgs = new Image[20];
-        private readonly Image[] _recipeSlotIcons = new Image[20];
-        private readonly CombinationRecipeSO[] _slotRecipes = new CombinationRecipeSO[20];
+        private readonly List<Button> _recipeSlots = new();
+        private readonly List<Image> _recipeSlotBgs = new();
+        private readonly List<Image> _recipeSlotIcons = new();
+        private readonly List<CombinationRecipeSO> _slotRecipes = new();
+        private readonly Dictionary<CombinationRecipeSO, List<(ItemDataSO item, int need)>> _groupedIngredientsCache = new();
+        private readonly Dictionary<CombinationRecipeSO, bool> _craftableCache = new();
+
+        private string _searchQuery = string.Empty;
+        private bool _readyOnlyFilter;
+        private TMP_InputField _runtimeSearchInput;
+        private Button _runtimeFilterButton;
+        private TextMeshProUGUI _runtimeFilterLabel;
+        private TextMeshProUGUI _recipeCountText;
+        private ScrollRect _recipeScrollRect;
+        private RectTransform _recipeGridContent;
 
         private Image _selectedResultIcon;
         private TextMeshProUGUI _selectedNameText;
@@ -167,7 +178,8 @@ namespace PixelFrontier.UI
             {
                 var legacy = transform.GetChild(i).gameObject;
                 legacy.SetActive(false);
-                Destroy(legacy);
+                if (Application.isPlaying) Destroy(legacy);
+                else DestroyImmediate(legacy);
             }
 
             var rootRt = GetComponent<RectTransform>();
@@ -386,48 +398,109 @@ namespace PixelFrontier.UI
                 _categoryTabIcons[i] = icImg;
             }
 
-            // Middle: 5x4 Craftable Items Visual Icon Grid
-            var gridGo = CreateEmpty("CraftGrid5x4", rightBlock.transform);
-            var gRt = gridGo.GetComponent<RectTransform>();
-            gRt.anchorMin = new Vector2(0f, 0f);
-            gRt.anchorMax = new Vector2(1f, 1f);
-            gRt.offsetMin = new Vector2(12f, 94f);
-            gRt.offsetMax = new Vector2(-12f, -64f);
+            // Compact filter & search bar (search, ready-only toggle, and dynamic recipe count X/Y)
+            var filterBar = CreateEmpty("FilterBar", rightBlock.transform);
+            var fbRt = filterBar.GetComponent<RectTransform>();
+            fbRt.anchorMin = new Vector2(0f, 1f);
+            fbRt.anchorMax = new Vector2(1f, 1f);
+            fbRt.pivot = new Vector2(0.5f, 1f);
+            fbRt.anchoredPosition = new Vector2(0f, -62f);
+            fbRt.sizeDelta = new Vector2(-24f, 28f);
+
+            var searchGo = CreatePanel("SearchBox", filterBar.transform, new Color(0.11f, 0.14f, 0.21f, 0.95f), cardFrameSprite);
+            var sRt = searchGo.GetComponent<RectTransform>();
+            sRt.anchorMin = new Vector2(0f, 0f);
+            sRt.anchorMax = new Vector2(0.56f, 1f);
+            sRt.offsetMin = Vector2.zero;
+            sRt.offsetMax = new Vector2(-4f, 0f);
+
+            var placeholderTmp = CreateText("Placeholder", searchGo.transform, "Buscar receta o material...", 12f, FontStyles.Italic, new Color(0.70f, 0.78f, 0.88f, 0.75f), TextAlignmentOptions.MidlineLeft);
+            StretchFull(placeholderTmp.rectTransform, 8f, 2f);
+            var inputTextTmp = CreateText("Text", searchGo.transform, string.Empty, 12f, FontStyles.Normal, Color.white, TextAlignmentOptions.MidlineLeft);
+            StretchFull(inputTextTmp.rectTransform, 8f, 2f);
+            _runtimeSearchInput = searchGo.AddComponent<TMP_InputField>();
+            _runtimeSearchInput.textViewport = sRt;
+            _runtimeSearchInput.textComponent = inputTextTmp;
+            _runtimeSearchInput.placeholder = placeholderTmp;
+            _runtimeSearchInput.onValueChanged.AddListener(q =>
+            {
+                _searchQuery = q != null ? q.Trim() : string.Empty;
+                RefreshCategoryView();
+                RefreshSelectedRecipeBar();
+            });
+
+            _runtimeFilterButton = UIStyleToolkit.CreateStyledButton(
+                "ReadyFilterBtn", filterBar.transform, mutedButtonSprite != null ? mutedButtonSprite : cardFrameSprite,
+                UIStyleToolkit.TabWoodInactiveTint, "Todas", sharedFont, 12f, out _runtimeFilterLabel);
+            var rfRt = (RectTransform)_runtimeFilterButton.transform;
+            rfRt.anchorMin = new Vector2(0.56f, 0f);
+            rfRt.anchorMax = new Vector2(0.80f, 1f);
+            rfRt.offsetMin = new Vector2(2f, 0f);
+            rfRt.offsetMax = new Vector2(-2f, 0f);
+            _runtimeFilterButton.onClick.AddListener(() =>
+            {
+                _readyOnlyFilter = !_readyOnlyFilter;
+                if (_runtimeFilterLabel != null)
+                {
+                    _runtimeFilterLabel.text = _readyOnlyFilter ? "Listas" : "Todas";
+                }
+                RefreshCategoryView();
+                RefreshSelectedRecipeBar();
+            });
+
+            _recipeCountText = CreateText("RecipeCount", filterBar.transform, "0/0", 12f, FontStyles.Bold, UIStyleToolkit.GoldHeaderText, TextAlignmentOptions.MidlineRight);
+            var rcRt = _recipeCountText.rectTransform;
+            rcRt.anchorMin = new Vector2(0.80f, 0f);
+            rcRt.anchorMax = new Vector2(1f, 1f);
+            rcRt.offsetMin = Vector2.zero;
+            rcRt.offsetMax = new Vector2(-2f, 0f);
+
+            // Middle: Scrollable 5-column Craftable Items Visual Icon Grid (supports all 25+ recipes per category)
+            var scrollGo = new GameObject("CraftScroll", typeof(RectTransform), typeof(Image), typeof(ScrollRect));
+            scrollGo.transform.SetParent(rightBlock.transform, false);
+            var scrollBg = scrollGo.GetComponent<Image>();
+            scrollBg.color = new Color(0f, 0f, 0f, 0.08f);
+            var scRt = scrollGo.GetComponent<RectTransform>();
+            scRt.anchorMin = new Vector2(0f, 0f);
+            scRt.anchorMax = new Vector2(1f, 1f);
+            scRt.offsetMin = new Vector2(12f, 116f);
+            scRt.offsetMax = new Vector2(-12f, -94f);
+
+            var viewportGo = new GameObject("Viewport", typeof(RectTransform), typeof(RectMask2D));
+            viewportGo.transform.SetParent(scrollGo.transform, false);
+            var vpRt = viewportGo.GetComponent<RectTransform>();
+            StretchFull(vpRt, 0f, 0f);
+
+            var gridGo = CreateEmpty("CraftGridContent", viewportGo.transform);
+            _recipeGridContent = gridGo.GetComponent<RectTransform>();
+            _recipeGridContent.anchorMin = new Vector2(0f, 1f);
+            _recipeGridContent.anchorMax = new Vector2(1f, 1f);
+            _recipeGridContent.pivot = new Vector2(0.5f, 1f);
+            _recipeGridContent.anchoredPosition = Vector2.zero;
+            _recipeGridContent.sizeDelta = new Vector2(0f, 200f);
 
             var grid = gridGo.AddComponent<GridLayoutGroup>();
             _craftGrid = grid;
             grid.spacing = new Vector2(6f, 6f);
-            grid.cellSize = new Vector2((gRt.rect.width - grid.spacing.x * 4f) / 5f,
-                (gRt.rect.height - grid.spacing.y * 3f) / 4f);
+            float colWidth = Mathf.Max(52f, (scRt.rect.width - grid.spacing.x * 4f) / 5f);
+            grid.cellSize = new Vector2(colWidth, 64f);
             grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
             grid.constraintCount = 5;
             grid.childAlignment = TextAnchor.UpperLeft;
 
-            for (int i = 0; i < 20; i++)
-            {
-                int idx = i;
-                var slotGo = UIStyleToolkit.CreateSquareSlot(
-                    $"CraftItem_{i}", gridGo.transform, 68f, cardFrameSprite, sharedFont,
-                    out Button btn, out Image iconImg, out TextMeshProUGUI cntTmp, UIStyleToolkit.ParchmentSlotBg);
-                if (cntTmp != null) cntTmp.gameObject.SetActive(false);
+            var fitter = gridGo.AddComponent<ContentSizeFitter>();
+            fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-                _recipeSlots[i] = btn;
-                _recipeSlotBgs[i] = slotGo.GetComponent<Image>();
-                _recipeSlotIcons[i] = iconImg;
-                btn.onClick.AddListener(() => HandleRecipeSlotClicked(idx));
-                var trigger = slotGo.AddComponent<EventTrigger>();
-                BindDragEvent(trigger, EventTriggerType.BeginDrag, data =>
-                {
-                    if (_slotRecipes[idx] is CombinationRecipeSO recipe && data is PointerEventData pointer)
-                        InventoryDragController.Instance?.BeginDrag(DragSlotKind.CraftRecipe, idx, recipe.resultItem, 1, pointer);
-                });
-                BindDragEvent(trigger, EventTriggerType.Drag, data =>
-                {
-                    if (data is PointerEventData pointer) InventoryDragController.Instance?.UpdatePosition(pointer);
-                });
-                BindDragEvent(trigger, EventTriggerType.EndDrag, _ => InventoryDragController.Instance?.EndDrag());
-                BindDragEvent(trigger, EventTriggerType.Drop, _ => MatchDraggedIngredient(_slotRecipes[idx]));
-            }
+            _recipeScrollRect = scrollGo.GetComponent<ScrollRect>();
+            _recipeScrollRect.viewport = vpRt;
+            _recipeScrollRect.content = _recipeGridContent;
+            _recipeScrollRect.horizontal = false;
+            _recipeScrollRect.vertical = true;
+            _recipeScrollRect.scrollSensitivity = 28f;
+            _recipeScrollRect.movementType = ScrollRect.MovementType.Clamped;
+
+            EnsureRecipeSlotCount(25);
 
             // Bottom Strip: HorizontalLayoutGroup with Left (Name + 3 Ingredient Chips) & Right (Green CREAR Button)
             var bottomBar = CreatePanel("CraftDetailBar", rightBlock.transform, UIStyleToolkit.WoodInnerBg, cardFrameSprite);
@@ -436,7 +509,7 @@ namespace PixelFrontier.UI
             bbRt.anchorMax = new Vector2(1f, 0f);
             bbRt.pivot = new Vector2(0.5f, 0f);
             bbRt.anchoredPosition = new Vector2(0f, 8f);
-            bbRt.sizeDelta = new Vector2(-24f, 78f);
+            bbRt.sizeDelta = new Vector2(-24f, 100f);
 
             var bbHlg = bottomBar.AddComponent<HorizontalLayoutGroup>();
             bbHlg.padding = new RectOffset(8, 8, 6, 6);
@@ -450,9 +523,9 @@ namespace PixelFrontier.UI
             // Left info container (Name on top, Ingredients row below)
             var leftInfo = CreateEmpty("CraftInfoCol", bottomBar.transform);
             var liLe = leftInfo.AddComponent<LayoutElement>();
+            liLe.minWidth = liLe.preferredWidth = 0f;
             liLe.flexibleWidth = 1f;
-            liLe.preferredHeight = 66f;
-            liLe.minHeight = 66f;
+            liLe.preferredHeight = liLe.minHeight = 88f;
             var liVlg = leftInfo.AddComponent<VerticalLayoutGroup>();
             liVlg.spacing = 2f;
             liVlg.childAlignment = TextAnchor.UpperLeft;
@@ -466,7 +539,7 @@ namespace PixelFrontier.UI
             _recipePreview = (RectTransform)preview.transform;
             _recipePreview.anchorMin = Vector2.zero;
             _recipePreview.anchorMax = Vector2.one;
-            _recipePreview.offsetMin = new Vector2(12f, 94f);
+            _recipePreview.offsetMin = new Vector2(12f, 116f);
             var previewIcon = new GameObject("ResultIcon", typeof(RectTransform), typeof(Image));
             previewIcon.transform.SetParent(preview.transform, false);
             StretchFull((RectTransform)previewIcon.transform, 20f, 20f);
@@ -476,11 +549,13 @@ namespace PixelFrontier.UI
             preview.SetActive(false);
 
             _selectedNameText = CreateText("SelectedName", leftInfo.transform, "Selecciona un objeto", 14f, FontStyles.Bold, UIStyleToolkit.GoldHeaderText, TextAlignmentOptions.MidlineLeft);
-            _selectedNameText.textWrappingMode = TextWrappingModes.NoWrap;
-            _selectedNameText.overflowMode = TextOverflowModes.Truncate;
+            _selectedNameText.textWrappingMode = TextWrappingModes.Normal;
+            _selectedNameText.enableAutoSizing = true;
+            _selectedNameText.fontSizeMin = 10f;
+            _selectedNameText.fontSizeMax = 16f;
             var snLe = _selectedNameText.gameObject.AddComponent<LayoutElement>();
-            snLe.preferredHeight = 22f;
-            snLe.minHeight = 22f;
+            snLe.minWidth = snLe.preferredWidth = 0f;
+            snLe.preferredHeight = snLe.minHeight = 44f;
 
             // Ingredients horizontal row (3 compact chips max, never overlapping CREAR)
             var ingRow = CreateEmpty("IngredientsRow", leftInfo.transform);
@@ -514,7 +589,7 @@ namespace PixelFrontier.UI
                 if (drag == null || !drag.IsDragging || drag.SourceKind != DragSlotKind.CraftRecipe) return;
                 drag.MarkDropHandled();
                 int index = drag.SourceIndex;
-                if (index < 0 || index >= _slotRecipes.Length || _slotRecipes[index] == null
+                if (index < 0 || index >= _slotRecipes.Count || _slotRecipes[index] == null
                     || _slotRecipes[index].resultItem != drag.DraggedItem) return;
                 _selectedRecipe = _slotRecipes[index];
                 if (CanCraftRecipe(InventoryManager.Instance, _selectedRecipe)) HandleDirectCraftClicked();
@@ -548,7 +623,7 @@ namespace PixelFrontier.UI
             _selectedRecipe = recipe;
             RefreshCategoryView();
             RefreshSelectedRecipeBar();
-            if (_statusBannerText != null) _statusBannerText.text = "Material reconocido. Pulsa CREAR para confirmar.";
+            if (_statusBannerText != null) _statusBannerText.text = UIPlatformHints.FormatInteractPrompt("Material reconocido. Pulsa CREAR para confirmar.");
         }
 
         private Sprite ResolveCategoryTabIcon(CreationCategory cat)
@@ -618,6 +693,30 @@ namespace PixelFrontier.UI
             return true;
         }
 
+        public int VisibleRecipeCount => _categoryRecipes.Count;
+        public int ActiveSlotCount => _slotRecipes.Count;
+
+        public void InitializeForTests(RecipeDatabaseSO db)
+        {
+            recipeDatabase = db;
+            _system = new CombinationSystem(db);
+            BuildCreationTableLayout();
+            RefreshAll();
+        }
+
+        public void SelectCategoryForTests(int categoryIndex)
+        {
+            SelectCategory((CreationCategory)Mathf.Clamp(categoryIndex, 0, 4));
+        }
+
+        public void SetSearchAndFilterForTests(string query, bool readyOnly)
+        {
+            _searchQuery = query != null ? query.Trim() : string.Empty;
+            _readyOnlyFilter = readyOnly;
+            RefreshCategoryView();
+            RefreshSelectedRecipeBar();
+        }
+
         private void RefreshEquipmentColumn()
         {
             EquipmentManager eq = EquipmentManager.Instance;
@@ -666,6 +765,41 @@ namespace PixelFrontier.UI
             }
         }
 
+        private void EnsureRecipeSlotCount(int targetCount)
+        {
+            if (_recipeGridContent == null) return;
+            while (_recipeSlots.Count < targetCount)
+            {
+                int idx = _recipeSlots.Count;
+                var slotGo = UIStyleToolkit.CreateSquareSlot(
+                    $"CraftItem_{idx}", _recipeGridContent, 64f, cardFrameSprite, sharedFont,
+                    out Button btn, out Image iconImg, out TextMeshProUGUI cntTmp, UIStyleToolkit.ParchmentSlotBg);
+                if (cntTmp != null) cntTmp.gameObject.SetActive(false);
+
+                _recipeSlots.Add(btn);
+                _recipeSlotBgs.Add(slotGo.GetComponent<Image>());
+                _recipeSlotIcons.Add(iconImg);
+                _slotRecipes.Add(null);
+
+                btn.onClick.AddListener(() => HandleRecipeSlotClicked(idx));
+                var trigger = slotGo.AddComponent<EventTrigger>();
+                BindDragEvent(trigger, EventTriggerType.BeginDrag, data =>
+                {
+                    if (idx < _slotRecipes.Count && _slotRecipes[idx] is CombinationRecipeSO recipe && data is PointerEventData pointer)
+                        InventoryDragController.Instance?.BeginDrag(DragSlotKind.CraftRecipe, idx, recipe.resultItem, 1, pointer);
+                });
+                BindDragEvent(trigger, EventTriggerType.Drag, data =>
+                {
+                    if (data is PointerEventData pointer) InventoryDragController.Instance?.UpdatePosition(pointer);
+                });
+                BindDragEvent(trigger, EventTriggerType.EndDrag, _ => InventoryDragController.Instance?.EndDrag());
+                BindDragEvent(trigger, EventTriggerType.Drop, _ =>
+                {
+                    if (idx < _slotRecipes.Count) MatchDraggedIngredient(_slotRecipes[idx]);
+                });
+            }
+        }
+
         private void RefreshCategoryView()
         {
             for (int i = 0; i < 5; i++)
@@ -679,41 +813,59 @@ namespace PixelFrontier.UI
             }
 
             _categoryRecipes.Clear();
+            _craftableCache.Clear();
             InventoryManager inv = InventoryManager.Instance;
+            string activeBook = inv != null ? inv.ActiveCombinationBookId : string.Empty;
+            int totalInCategory = 0;
+            bool hasQuery = !string.IsNullOrEmpty(_searchQuery);
+
             if (recipeDatabase != null && recipeDatabase.combinationRecipes != null)
             {
                 for (int i = 0; i < recipeDatabase.combinationRecipes.Count; i++)
                 {
                     var rec = recipeDatabase.combinationRecipes[i];
                     if (rec == null || rec.resultItem == null) continue;
-                    if (MatchesCategory(rec.resultItem.category, _activeCategory))
-                    {
-                        _categoryRecipes.Add(rec);
-                    }
+                    if (!MatchesCategory(rec.resultItem.category, _activeCategory)) continue;
+                    totalInCategory++;
+
+                    bool ready = CanCraftRecipe(inv, rec, activeBook);
+                    _craftableCache[rec] = ready;
+
+                    if (_readyOnlyFilter && !ready) continue;
+                    if (hasQuery && !MatchesRecipeSearch(rec, _searchQuery)) continue;
+
+                    _categoryRecipes.Add(rec);
                 }
             }
 
-            // Sort craftable items first, then alphabetically
+            // Sort craftable items first, then alphabetically (using cached craftability)
             _categoryRecipes.Sort((a, b) =>
             {
-                bool aReady = CanCraftRecipe(inv, a);
-                bool bReady = CanCraftRecipe(inv, b);
+                bool aReady = _craftableCache.TryGetValue(a, out bool ar) && ar;
+                bool bReady = _craftableCache.TryGetValue(b, out bool br) && br;
                 if (aReady != bReady) return aReady ? -1 : 1;
                 return CompareByResultName(a, b);
             });
 
-            if (_selectedRecipe == null && _categoryRecipes.Count > 0)
+            if (_recipeCountText != null)
+            {
+                _recipeCountText.text = $"{_categoryRecipes.Count}/{totalInCategory}";
+            }
+
+            if ((_selectedRecipe == null || !_categoryRecipes.Contains(_selectedRecipe)) && _categoryRecipes.Count > 0)
             {
                 _selectedRecipe = _categoryRecipes[0];
             }
 
-            for (int i = 0; i < _recipeSlots.Length; i++)
+            EnsureRecipeSlotCount(_categoryRecipes.Count);
+
+            for (int i = 0; i < _recipeSlots.Count; i++)
             {
                 if (i < _categoryRecipes.Count)
                 {
                     CombinationRecipeSO rec = _categoryRecipes[i];
                     _slotRecipes[i] = rec;
-                    bool canCraft = CanCraftRecipe(inv, rec);
+                    bool canCraft = _craftableCache.TryGetValue(rec, out bool r) && r;
                     bool isSelected = _selectedRecipe == rec;
 
                     _recipeSlots[i].interactable = true;
@@ -741,12 +893,33 @@ namespace PixelFrontier.UI
                 }
             }
 
-            if (_recipePreview != null && _craftGrid != null)
+            if (_recipePreview != null)
             {
-                int rowsUsed = (Mathf.Min(_categoryRecipes.Count, _recipeSlots.Length) + 4) / 5;
-                _recipePreview.offsetMax = new Vector2(-12f, -64f - rowsUsed * (_craftGrid.cellSize.y + _craftGrid.spacing.y));
-                _recipePreview.gameObject.SetActive(rowsUsed is 1 or 2);
+                _recipePreview.gameObject.SetActive(false);
             }
+        }
+
+        private static bool MatchesRecipeSearch(CombinationRecipeSO rec, string query)
+        {
+            if (rec == null || string.IsNullOrEmpty(query)) return true;
+            if (rec.resultItem != null && !string.IsNullOrEmpty(rec.resultItem.displayName) &&
+                rec.resultItem.displayName.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return true;
+            }
+            if (rec.ingredients != null)
+            {
+                for (int i = 0; i < rec.ingredients.Length; i++)
+                {
+                    ItemDataSO ing = rec.ingredients[i];
+                    if (ing != null && !string.IsNullOrEmpty(ing.displayName) &&
+                        ing.displayName.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
         }
 
         private void RefreshSelectedRecipeBar()
@@ -755,7 +928,8 @@ namespace PixelFrontier.UI
             {
                 if (_ingredientChips[i] == null) continue;
                 _ingredientChips[i].SetActive(false);
-                Destroy(_ingredientChips[i]);
+                if (Application.isPlaying) Destroy(_ingredientChips[i]);
+                else DestroyImmediate(_ingredientChips[i]);
             }
             _ingredientChips.Clear();
 
@@ -769,7 +943,8 @@ namespace PixelFrontier.UI
             }
 
             InventoryManager inv = InventoryManager.Instance;
-            bool canCraft = CanCraftRecipe(inv, _selectedRecipe);
+            string activeBook = inv != null ? inv.ActiveCombinationBookId : string.Empty;
+            bool canCraft = CombinationSystem.CanCraftRecipe(inv, _selectedRecipe, activeBook, out string blockReason);
 
             if (_selectedResultIcon != null)
             {
@@ -779,10 +954,12 @@ namespace PixelFrontier.UI
 
             if (_selectedNameText != null)
             {
-                _selectedNameText.text = _selectedRecipe.resultItem.displayName;
+                _selectedNameText.text = !canCraft && !string.IsNullOrEmpty(blockReason) && blockReason.Contains("Libro")
+                    ? $"{_selectedRecipe.resultItem.displayName} ({blockReason})"
+                    : _selectedRecipe.resultItem.displayName;
             }
 
-            var grouped = GroupIngredients(_selectedRecipe);
+            var grouped = GetGroupedIngredients(_selectedRecipe);
             for (int i = 0; i < grouped.Count; i++)
             {
                 var (ing, need) = grouped[i];
@@ -844,7 +1021,7 @@ namespace PixelFrontier.UI
         private void HandleRecipeSlotClicked(int idx)
         {
             if (InventoryDragController.ShouldSuppressClick) return;
-            if (idx < 0 || idx >= _slotRecipes.Length) return;
+            if (idx < 0 || idx >= _slotRecipes.Count) return;
             if (_slotRecipes[idx] == null) return;
             _selectedRecipe = _slotRecipes[idx];
             RefreshCategoryView();
@@ -894,7 +1071,6 @@ namespace PixelFrontier.UI
             if (inv == null || !inv.TryTrashOrQuickSellSlot(InventoryContainerType.Backpack, slotIdx, save,
                     out int goldEarned, out ItemDataSO soldItem, out int qty)) return;
 
-            if (save != null) EventBus.Publish(new EconomyChangedEvent(save.gold, save.survivalTokens, save.gems));
             _trashMode = false;
             if (_statusBannerText != null)
                 _statusBannerText.text = goldEarned > 0
@@ -928,15 +1104,26 @@ namespace PixelFrontier.UI
             RefreshBackpackGrid();
         }
 
+        private List<(ItemDataSO item, int need)> GetGroupedIngredients(CombinationRecipeSO recipe)
+        {
+            if (recipe == null) return new List<(ItemDataSO item, int need)>();
+            if (!_groupedIngredientsCache.TryGetValue(recipe, out var list))
+            {
+                list = GroupIngredients(recipe);
+                _groupedIngredientsCache[recipe] = list;
+            }
+            return list;
+        }
+
         private static bool CanCraftRecipe(InventoryManager inv, CombinationRecipeSO recipe)
         {
-            if (inv == null || recipe == null || recipe.ingredients == null || recipe.ingredients.Length == 0) return false;
-            var grouped = GroupIngredients(recipe);
-            for (int i = 0; i < grouped.Count; i++)
-            {
-                if (inv.GetItemCount(grouped[i].item) < grouped[i].need) return false;
-            }
-            return true;
+            string activeBook = inv != null ? inv.ActiveCombinationBookId : string.Empty;
+            return CombinationSystem.CanCraftRecipe(inv, recipe, activeBook, out _);
+        }
+
+        private static bool CanCraftRecipe(InventoryManager inv, CombinationRecipeSO recipe, string activeBookId)
+        {
+            return CombinationSystem.CanCraftRecipe(inv, recipe, activeBookId, out _);
         }
 
         private static List<(ItemDataSO item, int need)> GroupIngredients(CombinationRecipeSO recipe)
@@ -965,7 +1152,7 @@ namespace PixelFrontier.UI
             for (int i = 0; i < db.combinationRecipes.Count; i++)
             {
                 CombinationRecipeSO recipe = db.combinationRecipes[i];
-                if (CanCraftRecipe(inv, recipe)) ready.Add(recipe);
+                if (CanCraftRecipe(inv, recipe, activeBookId)) ready.Add(recipe);
             }
             ready.Sort(CompareByResultName);
             return ready;
@@ -987,7 +1174,7 @@ namespace PixelFrontier.UI
             {
                 CombinationRecipeSO rec = db.combinationRecipes[i];
                 if (rec == null || rec.resultItem == null) continue;
-                bool isReady = CanCraftRecipe(inv, rec);
+                bool isReady = CanCraftRecipe(inv, rec, activeBookId);
                 if (isReady) readySet.Add(rec);
                 if (readyOnly && !isReady) continue;
                 if (!string.IsNullOrEmpty(searchQuery) &&

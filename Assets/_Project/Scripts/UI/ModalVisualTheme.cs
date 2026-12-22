@@ -24,6 +24,14 @@ namespace PixelFrontier.UI
 
         public static void Apply(Transform root)
         {
+            if (root == null) return;
+            UIStyleKitSO kit = UIStyleToolkit.GetKit();
+            if (kit != null && kit.IsComplete)
+            {
+                ApplyProductionKit(root);
+                return;
+            }
+
             Trim trim = GetTrim(root.name);
             if (root.TryGetComponent<Image>(out var background))
                 SetFrame(background, trim, Surface.Window);
@@ -105,6 +113,133 @@ namespace PixelFrontier.UI
                     title.color = Color.Lerp(Accents[(int)trim], Color.white, 0.35f);
             }
         }
+
+        private static void ApplyProductionKit(Transform root)
+        {
+            if (root.TryGetComponent<Image>(out var background))
+            {
+                UIStyleToolkit.ApplyPanelSurface(background, UIStyleToolkit.PanelSurface.WindowMain);
+            }
+
+            foreach (var image in root.GetComponentsInChildren<Image>(true))
+            {
+                if (image == null || image.transform == root || image.type == Image.Type.Filled) continue;
+                string n = image.name;
+
+                if (n is "_SolidInnerPlate" or "InnerWoodPlate" or "InnerFill")
+                {
+                    image.enabled = false;
+                    continue;
+                }
+                if (n == "Inner" && image.transform.parent != null &&
+                    (image.transform.parent.name is "MenuCard" or "EquipmentColumn" or "DetailBar"
+                     || image.transform.parent.name.StartsWith("CharSlotCard_", StringComparison.Ordinal)
+                     || image.transform.parent.name.StartsWith("OfferCard_", StringComparison.Ordinal)
+                     || image.transform.parent.name.StartsWith("ChestCard_", StringComparison.Ordinal)))
+                {
+                    image.enabled = false;
+                    continue;
+                }
+                if (n == "ParchmentBg")
+                {
+                    UIStyleToolkit.ApplyPanelSurface(image, UIStyleToolkit.PanelSurface.CardParchment);
+                    continue;
+                }
+                if (image.GetComponent<TMP_InputField>() != null)
+                {
+                    UIStyleToolkit.ApplyPanelSurface(image, UIStyleToolkit.PanelSurface.InputField);
+                    continue;
+                }
+                if (image.GetComponent<Selectable>() != null || IsSlotName(n)) continue;
+                if (n.Contains("Icon") || n.Contains("Portrait") && n != "PortraitFrame"
+                    || n.Contains("Star") || n.Contains("Dot") || n.Contains("Flame")
+                    || n.Contains("Fill") || n.Contains("Handle") || n.Contains("Sheen")
+                    || n.Contains("Arrow") || n.Contains("Badge") || n.Contains("Silhouette"))
+                {
+                    continue;
+                }
+
+                if (IsSubpanelSurfaceName(n))
+                {
+                    UIStyleToolkit.ApplyPanelSurface(image, UIStyleToolkit.PanelSurface.CardWood);
+                }
+            }
+
+            foreach (var button in root.GetComponentsInChildren<Button>(true))
+            {
+                if (button == null || button.name == "ModalBackdrop" || button.name.StartsWith("TabMode_", StringComparison.Ordinal) || IsSlotName(button.name)) continue;
+                if (button.targetGraphic is not Image graphic || graphic.gameObject != button.gameObject
+                    || graphic.type == Image.Type.Filled) continue;
+
+                if (IsCardButtonName(button.name))
+                {
+                    UIStyleToolkit.ApplyPanelSurface(graphic, UIStyleToolkit.PanelSurface.CardWood);
+                    continue;
+                }
+
+                TMP_Text caption = button.transform.Find("Label")?.GetComponent<TMP_Text>()
+                    ?? button.GetComponentInChildren<TMP_Text>(true);
+                if (caption == null && !button.name.Contains("Close", StringComparison.OrdinalIgnoreCase)) continue;
+
+                bool isTabOrToggle = button.name.StartsWith("Tab", StringComparison.Ordinal)
+                    || button.name.StartsWith("CatTab_", StringComparison.Ordinal)
+                    || button.name is "VanguardBtn" or "MysticBtn";
+
+                var role = UIStyleToolkit.ClassifyButtonRole(button.name, caption != null ? caption.text : string.Empty);
+                UIStyleToolkit.ApplyKitButton(button, role, keepColorTint: isTabOrToggle);
+            }
+
+            foreach (Transform child in root)
+            {
+                if (child.name.EndsWith("Title", StringComparison.OrdinalIgnoreCase)
+                    && child.TryGetComponent<TextMeshProUGUI>(out var title))
+                {
+                    title.color = UIStyleToolkit.GoldHeaderText;
+                    title.fontStyle |= FontStyles.Bold;
+                    var shadow = title.GetComponent<Shadow>() ?? title.gameObject.AddComponent<Shadow>();
+                    shadow.effectColor = new Color32(20, 12, 18, 240);
+                    shadow.effectDistance = new Vector2(1.5f, -1.5f);
+                }
+            }
+        }
+
+        private static bool IsSlotName(string n) =>
+            n.StartsWith("EquipSlot_", StringComparison.Ordinal)
+            || n.StartsWith("BagSlot_", StringComparison.Ordinal)
+            || n.StartsWith("BpSlot_", StringComparison.Ordinal)
+            || n.StartsWith("StorageSlot_", StringComparison.Ordinal)
+            || n.StartsWith("Slot_", StringComparison.Ordinal)
+            || n.StartsWith("Mat_", StringComparison.Ordinal)
+            || n.StartsWith("Pick_", StringComparison.Ordinal)
+            || n.StartsWith("HotbarSlot_", StringComparison.Ordinal)
+            || n.StartsWith("HB_", StringComparison.Ordinal)
+            || n is "ScrollSlot" or "ResultSlot" or "TrashSellZone";
+
+        private static bool IsCardButtonName(string n) =>
+            n.StartsWith("ChestCard_", StringComparison.Ordinal)
+            || n.StartsWith("OfferCard_", StringComparison.Ordinal)
+            || n.StartsWith("EggCard_", StringComparison.Ordinal)
+            || n.StartsWith("PetCard_", StringComparison.Ordinal)
+            || n.StartsWith("WorldBtn_", StringComparison.Ordinal)
+            || n.StartsWith("PublicRoomRow_", StringComparison.Ordinal)
+            || n == "ActivePetBox";
+
+        private static bool IsSubpanelSurfaceName(string n) =>
+            n is "BagWoodFrame" or "StorageWoodFrame" or "EquipmentColumn" or "DetailBar"
+                or "LeftBlock" or "RightCreationBlock" or "CraftDetailBar" or "RecipePreview"
+                or "LeftColumn" or "RightColumn" or "StatsBox" or "ActivePetBox" or "ActivePetDetailBox"
+                or "RewardTray" or "RewardIconFrame" or "IdentityCard" or "AddFriendCard"
+                or "CopperCard" or "IronCard" or "UpgradeCard" or "StationBox"
+                or "StepByStepBox" or "WhereToFindBox" or "StatusBannerBg" or "StatusBar"
+                or "SharedTownBannerBg" or "CreateHeroBar" or "RoomCodeBox" or "LocalBox" or "CloudBox"
+                or "PortraitFrame" or "UnlockTabBar" or "SearchBarRow"
+            || n.StartsWith("CharSlotCard_", StringComparison.Ordinal)
+            || n.StartsWith("PlayerSlot_", StringComparison.Ordinal)
+            || n.EndsWith("Card", StringComparison.Ordinal)
+            || n.EndsWith("Box", StringComparison.Ordinal)
+            || n.EndsWith("Scroll", StringComparison.Ordinal)
+            || n.EndsWith("Chip", StringComparison.Ordinal)
+            || n.EndsWith("Column", StringComparison.Ordinal);
 
         public static void ApplyOverlay(Transform root, Transform card)
         {

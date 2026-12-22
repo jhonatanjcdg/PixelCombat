@@ -45,62 +45,103 @@ namespace PixelFrontier.Core.CloudSave
     /// </summary>
     public static class CloudSaveConflictResolver
     {
+        public static int ComputeSlotScore(CharacterSlotData slot)
+        {
+            if (slot == null || !slot.isCreated) return 0;
+
+            int score = 25;
+            score += Mathf.Max(0, slot.level - 1) * 100;
+            score += Mathf.Max(0, slot.experience) / 10;
+
+            int totalItems = SumSlotQuantities(slot.inventory) + SumSlotQuantities(slot.hotbar);
+            score += totalItems * 4;
+
+            if (slot.equippedItems != null)
+            {
+                for (int i = 0; i < slot.equippedItems.Count; i++)
+                {
+                    if (!string.IsNullOrEmpty(slot.equippedItems[i].itemId)) score += 35;
+                }
+            }
+            if (slot.socketedCards != null)
+            {
+                for (int i = 0; i < slot.socketedCards.Count; i++)
+                {
+                    if (slot.socketedCards[i].cardItemIds != null)
+                    {
+                        score += slot.socketedCards[i].cardItemIds.Count * 20;
+                    }
+                }
+            }
+
+            return score;
+        }
+
+        private static int SumSlotQuantities(System.Collections.Generic.List<InventorySlotSaveData> list)
+        {
+            if (list == null) return 0;
+            int total = 0;
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (!string.IsNullOrEmpty(list[i].itemId) && list[i].quantity > 0)
+                {
+                    total += list[i].quantity;
+                }
+            }
+            return total;
+        }
+
         public static int ComputeProgressScore(PlayerSaveData data)
         {
             if (data == null) return 0;
 
             int score = 0;
-            score += Mathf.Max(0, data.level - 1) * 100;
-            score += Mathf.Max(0, data.experience) / 10;
-
-            int totalItems = 0;
-            if (data.inventory != null)
+            bool hasCreatedSlots = false;
+            if (data.characterSlots != null)
             {
-                for (int i = 0; i < data.inventory.Count; i++)
+                for (int i = 0; i < data.characterSlots.Count; i++)
                 {
-                    if (!string.IsNullOrEmpty(data.inventory[i].itemId) && data.inventory[i].quantity > 0)
+                    if (data.characterSlots[i] != null && data.characterSlots[i].isCreated)
                     {
-                        totalItems += data.inventory[i].quantity;
-                    }
-                }
-            }
-            if (data.hotbar != null)
-            {
-                for (int i = 0; i < data.hotbar.Count; i++)
-                {
-                    if (!string.IsNullOrEmpty(data.hotbar[i].itemId) && data.hotbar[i].quantity > 0)
-                    {
-                        totalItems += data.hotbar[i].quantity;
-                    }
-                }
-            }
-            if (data.storageVault != null)
-            {
-                for (int i = 0; i < data.storageVault.Count; i++)
-                {
-                    if (!string.IsNullOrEmpty(data.storageVault[i].itemId) && data.storageVault[i].quantity > 0)
-                    {
-                        totalItems += data.storageVault[i].quantity;
-                    }
-                }
-            }
-            if (data.equippedItems != null)
-            {
-                for (int i = 0; i < data.equippedItems.Count; i++)
-                {
-                    if (!string.IsNullOrEmpty(data.equippedItems[i].itemId))
-                    {
-                        score += 35;
+                        hasCreatedSlots = true;
+                        score += ComputeSlotScore(data.characterSlots[i]);
                     }
                 }
             }
 
-            score += totalItems * 4;
+            if (!hasCreatedSlots)
+            {
+                score += Mathf.Max(0, data.level - 1) * 100;
+                score += Mathf.Max(0, data.experience) / 10;
+                int rootItems = SumSlotQuantities(data.inventory) + SumSlotQuantities(data.hotbar);
+                score += rootItems * 4;
+
+                if (data.equippedItems != null)
+                {
+                    for (int i = 0; i < data.equippedItems.Count; i++)
+                    {
+                        if (!string.IsNullOrEmpty(data.equippedItems[i].itemId)) score += 35;
+                    }
+                }
+                if (data.socketedCards != null)
+                {
+                    for (int i = 0; i < data.socketedCards.Count; i++)
+                    {
+                        if (data.socketedCards[i].cardItemIds != null)
+                        {
+                            score += data.socketedCards[i].cardItemIds.Count * 20;
+                        }
+                    }
+                }
+            }
+
+            score += SumSlotQuantities(data.storageVault) * 4;
             score += (data.completedQuestIds != null ? data.completedQuestIds.Count : 0) * 150;
             score += (data.discoveredRecipeIds != null ? data.discoveredRecipeIds.Count : 0) * 35;
             score += (data.ownedPets != null ? data.ownedPets.Count : 0) * 80;
             score += Mathf.Max(0, data.highestBiomeUnlocked - 1) * 120;
             score += Mathf.Max(0, data.highestSurvivalDay) * 45;
+            score += Mathf.Max(0, data.smelterLevel - 1) * 50;
             score += Mathf.Max(0, data.gold) / 25;
             score += Mathf.Max(0, data.survivalTokens) * 10;
             score += Mathf.Max(0, data.gems) * 15;
@@ -108,6 +149,27 @@ namespace PixelFrontier.Core.CloudSave
             if (data.secretWallBroken) score += 100;
 
             return score;
+        }
+
+        private static bool HasDivergentCharacterProgress(PlayerSaveData local, PlayerSaveData cloud)
+        {
+            bool localHasMore = false;
+            bool cloudHasMore = false;
+
+            int maxSlots = PlayerSaveData.MaxCharacterSlots;
+            for (int i = 0; i < maxSlots; i++)
+            {
+                CharacterSlotData ls = local.characterSlots != null && i < local.characterSlots.Count ? local.characterSlots[i] : null;
+                CharacterSlotData cs = cloud.characterSlots != null && i < cloud.characterSlots.Count ? cloud.characterSlots[i] : null;
+
+                int lScore = ComputeSlotScore(ls);
+                int cScore = ComputeSlotScore(cs);
+
+                if (lScore > cScore) localHasMore = true;
+                else if (cScore > lScore) cloudHasMore = true;
+            }
+
+            return localHasMore && cloudHasMore;
         }
 
         public static bool IsEffectivelyEmpty(PlayerSaveData data)
@@ -158,6 +220,14 @@ namespace PixelFrontier.Core.CloudSave
                     "Protección activa: se conserva el progreso local avanzado frente a una nube vacía.");
             }
 
+            // Multi-hero divergence guard: if each copy has strictly higher progress on a different hero slot,
+            // never silently overwrite an inactive hero — ask the player explicitly.
+            if (HasDivergentCharacterProgress(local, cloud))
+            {
+                return new CloudConflictReport(CloudConflictDecision.ManualConflict, localScore, cloudScore, localTs, cloudTs,
+                    "Conflicto entre héroes: ambas copias tienen avances distintos en sus ranuras de personaje. Elige cuál conservar.");
+            }
+
             // Clear winner: newer timestamp AND greater-or-equal progression score.
             if (localTs > cloudTs && localScore >= cloudScore)
             {
@@ -189,15 +259,26 @@ namespace PixelFrontier.Core.CloudSave
             if (data == null) return "Vacía";
             int score = ComputeProgressScore(data);
             int quests = data.completedQuestIds != null ? data.completedQuestIds.Count : 0;
-            int items = 0;
-            if (data.inventory != null)
+            int items = SumSlotQuantities(data.inventory) + SumSlotQuantities(data.storageVault);
+            int heroCount = 0;
+            int maxLevel = Mathf.Max(1, data.level);
+            if (data.characterSlots != null)
             {
-                for (int i = 0; i < data.inventory.Count; i++) items += Mathf.Max(0, data.inventory[i].quantity);
+                for (int i = 0; i < data.characterSlots.Count; i++)
+                {
+                    CharacterSlotData s = data.characterSlots[i];
+                    if (s != null && s.isCreated)
+                    {
+                        heroCount++;
+                        if (s.level > maxLevel) maxLevel = s.level;
+                    }
+                }
             }
+            string heroLabel = heroCount > 1 ? $"{heroCount} héroes (máx Nv.{maxLevel})" : $"Nv.{maxLevel}";
             string timeText = data.lastSavedUtcUnixMs > 0
                 ? DateTimeOffset.FromUnixTimeMilliseconds(data.lastSavedUtcUnixMs).ToLocalTime().ToString("dd/MM HH:mm")
                 : "Sin fecha";
-            return $"Nv.{data.level} · Ítems:{items} · Misiones:{quests} · Oro:{data.gold}\nPuntos:{score} · Fecha:{timeText}";
+            return $"{heroLabel} · Ítems:{items} · Misiones:{quests} · Oro:{data.gold}\nPuntos:{score} · Fecha:{timeText}";
         }
     }
 }

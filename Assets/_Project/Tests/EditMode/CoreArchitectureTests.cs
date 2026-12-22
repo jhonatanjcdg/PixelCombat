@@ -3,10 +3,67 @@ using System.IO;
 using NUnit.Framework;
 using PixelFrontier.Core;
 using UnityEngine;
-using UnityEngine.TestTools;
 
 namespace PixelFrontier.Tests.EditMode
 {
+    // Capture only the specific diagnostic under test, for the duration of one synchronous call.
+    // Any unrelated message still reaches Unity's original handler and the test runner.
+    internal sealed class ExpectedDiagnostic : ILogHandler, IDisposable
+    {
+        private readonly ILogHandler _original = Debug.unityLogger.logHandler;
+        private readonly Exception _expectedException;
+        private readonly string _backupPath;
+        private int _count;
+        private string _warning;
+
+        private ExpectedDiagnostic(Exception exception, string backupPath)
+        {
+            _expectedException = exception;
+            _backupPath = backupPath;
+            Debug.unityLogger.logHandler = this;
+        }
+
+        public void Dispose() => Debug.unityLogger.logHandler = _original;
+
+        public static void AssertLogged(Exception expected, Action action)
+        {
+            using var capture = new ExpectedDiagnostic(expected, null);
+            action();
+            Assert.AreEqual(1, capture._count, "The listener exception must be reported exactly once.");
+        }
+
+        public static SaveLoadResult LoadExpectingRecovery(SaveSystem system, string slot)
+        {
+            using var capture = new ExpectedDiagnostic(null, system.GetBackupPath(slot));
+            SaveLoadResult result = system.Load(slot);
+            Assert.AreEqual(1, capture._count, "Recovery must report exactly one warning.");
+            Assert.AreEqual($"[SaveSystem] {result.ErrorMessage} ({capture._backupPath})", capture._warning);
+            return result;
+        }
+
+        public void LogException(Exception exception, UnityEngine.Object context)
+        {
+            if (ReferenceEquals(exception, _expectedException)) _count++;
+            else _original.LogException(exception, context);
+        }
+
+        public void LogFormat(LogType type, UnityEngine.Object context, string format, params object[] args)
+        {
+            if (type == LogType.Warning && _backupPath != null)
+            {
+                string message = string.Format(format, args);
+                if (message.StartsWith("[SaveSystem] Primary save ", StringComparison.Ordinal)
+                    && message.EndsWith($"Recovered from backup. ({_backupPath})", StringComparison.Ordinal))
+                {
+                    _warning = message;
+                    _count++;
+                    return;
+                }
+            }
+            _original.LogFormat(type, context, format, args);
+        }
+    }
+
     public sealed class CoreArchitectureTests
     {
         private sealed class DummyPoolable : MonoBehaviour, IPoolable
@@ -72,13 +129,14 @@ namespace PixelFrontier.Tests.EditMode
         [Test]
         public void EventBus_ListenerException_DoesNotBlockOtherListeners()
         {
-            LogAssert.Expect(LogType.Exception, new System.Text.RegularExpressions.Regex("Simulated listener error"));
+            var expected = new InvalidOperationException("Simulated listener error");
 
             bool secondCalled = false;
-            EventBus.Subscribe<GameStateChangedEvent>(_ => throw new InvalidOperationException("Simulated listener error"));
+            EventBus.Subscribe<GameStateChangedEvent>(_ => throw expected);
             EventBus.Subscribe<GameStateChangedEvent>(_ => secondCalled = true);
 
-            EventBus.Publish(new GameStateChangedEvent(GameState.Boot, GameState.MainMenu));
+            ExpectedDiagnostic.AssertLogged(expected, () =>
+                EventBus.Publish(new GameStateChangedEvent(GameState.Boot, GameState.MainMenu)));
 
             Assert.IsTrue(secondCalled);
         }
@@ -180,7 +238,7 @@ namespace PixelFrontier.Tests.EditMode
 
             File.WriteAllText(saveSystem.GetPrimaryPath("slot_corrupt"), "{ broken json !!!");
 
-            SaveLoadResult recovered = saveSystem.Load("slot_corrupt");
+            SaveLoadResult recovered = ExpectedDiagnostic.LoadExpectingRecovery(saveSystem, "slot_corrupt");
 
             Assert.IsTrue(recovered.Success, recovered.ErrorMessage);
             Assert.IsTrue(recovered.LoadedFromBackup);
@@ -207,7 +265,7 @@ namespace PixelFrontier.Tests.EditMode
             Assert.AreNotEqual(content, tampered);
             File.WriteAllText(primaryPath, tampered);
 
-            SaveLoadResult recovered = saveSystem.Load("slot_tamper");
+            SaveLoadResult recovered = ExpectedDiagnostic.LoadExpectingRecovery(saveSystem, "slot_tamper");
 
             Assert.IsTrue(recovered.Success, recovered.ErrorMessage);
             Assert.IsTrue(recovered.LoadedFromBackup);
@@ -224,7 +282,7 @@ namespace PixelFrontier.Tests.EditMode
 
             File.Delete(saveSystem.GetPrimaryPath("slot_missing"));
 
-            SaveLoadResult recovered = saveSystem.Load("slot_missing");
+            SaveLoadResult recovered = ExpectedDiagnostic.LoadExpectingRecovery(saveSystem, "slot_missing");
 
             Assert.IsTrue(recovered.Success);
             Assert.IsTrue(recovered.LoadedFromBackup);

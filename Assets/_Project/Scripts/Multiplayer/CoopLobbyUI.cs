@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using PixelFrontier.Core;
+using PixelFrontier.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -15,6 +16,7 @@ namespace PixelFrontier.Multiplayer
     public sealed class CoopLobbyUI : MonoBehaviour
     {
         [Header("Header & Status")]
+        [SerializeField] private TextMeshProUGUI roomsHint;
         [SerializeField] private TextMeshProUGUI statusBannerText;
         [SerializeField] private TextMeshProUGUI roomCodeDisplayText;
         [SerializeField] private TextMeshProUGUI difficultyInfoText;
@@ -51,6 +53,19 @@ namespace PixelFrontier.Multiplayer
 
         private void Awake()
         {
+            var kit = UIStyleToolkit.GetKit();
+            IconUI.Action(createRoomButton, kit?.create);
+            IconUI.Action(joinByCodeButton, kit?.play);
+            IconUI.Action(refreshRoomsButton, kit?.search);
+            IconUI.Action(copyCodeButton, kit?.scroll);
+            IconUI.Action(startOrPlayButton, kit?.play);
+            IconUI.Action(leaveRoomButton, kit?.exit);
+            IconUI.Action(openFriendsButton, kit?.friends);
+            if (playerSlotAddFriendButtons != null)
+                foreach (var add in playerSlotAddFriendButtons) IconUI.Action(add, kit?.friends, 20);
+            if (publicRoomButtons != null)
+                foreach (var room in publicRoomButtons) IconUI.Action(room, kit?.coop, 30);
+            IconUI.Leading(difficultyInfoText, kit?.heart, 22);
             if (closeButton != null) closeButton.onClick.AddListener(ClosePanel);
             if (privacyToggleButton != null) privacyToggleButton.onClick.AddListener(TogglePrivacy);
             if (createRoomButton != null) createRoomButton.onClick.AddListener(HandleCreateRoomClicked);
@@ -101,6 +116,7 @@ namespace PixelFrontier.Multiplayer
                 playerNameInput.text = defaultName;
             }
 
+            UIStyleToolkit.ApplyUniformModalTheme(this);
             RefreshAllUI();
         }
 
@@ -114,6 +130,7 @@ namespace PixelFrontier.Multiplayer
         public void OpenPanel()
         {
             gameObject.SetActive(true);
+            UIStyleToolkit.ApplyUniformModalTheme(this);
             RefreshAllUI();
         }
 
@@ -134,6 +151,7 @@ namespace PixelFrontier.Multiplayer
             string pName = playerNameInput != null ? playerNameInput.text : "Aventurero";
             SaveHeroName(pName);
             await mgr.CreateRoomAsync($"Sala de {pName}", _createPrivate, pName);
+            UIStyleToolkit.ApplyUniformModalTheme(this);
             RefreshAllUI();
         }
 
@@ -144,6 +162,7 @@ namespace PixelFrontier.Multiplayer
             string pName = playerNameInput != null ? playerNameInput.text : "Aventurero";
             SaveHeroName(pName);
             await mgr.JoinRoomByCodeAsync(code, pName);
+            UIStyleToolkit.ApplyUniformModalTheme(this);
             RefreshAllUI();
         }
 
@@ -151,6 +170,7 @@ namespace PixelFrontier.Multiplayer
         {
             CoopSessionManager mgr = CoopSessionManager.EnsureInstance();
             await mgr.RefreshPublicRoomsAsync();
+            UIStyleToolkit.ApplyUniformModalTheme(this);
             RefreshAllUI();
         }
 
@@ -161,6 +181,7 @@ namespace PixelFrontier.Multiplayer
             string pName = playerNameInput != null ? playerNameInput.text : "Aventurero";
             SaveHeroName(pName);
             await mgr.JoinPublicRoomAsync(_visiblePublicLobbyIds[index], pName);
+            UIStyleToolkit.ApplyUniformModalTheme(this);
             RefreshAllUI();
         }
 
@@ -205,6 +226,7 @@ namespace PixelFrontier.Multiplayer
             {
                 await mgr.LeaveSessionAsync();
             }
+            UIStyleToolkit.ApplyUniformModalTheme(this);
             RefreshAllUI();
         }
 
@@ -218,6 +240,7 @@ namespace PixelFrontier.Multiplayer
 
         private void HandleSessionChanged(CoopSessionStateChangedEvent evt)
         {
+            UIStyleToolkit.ApplyUniformModalTheme(this);
             RefreshAllUI();
         }
 
@@ -228,6 +251,7 @@ namespace PixelFrontier.Multiplayer
 
         private void HandleFriendsChanged(FriendsChangedEvent evt)
         {
+            UIStyleToolkit.ApplyUniformModalTheme(this);
             RefreshAllUI();
         }
 
@@ -244,7 +268,8 @@ namespace PixelFrontier.Multiplayer
                 playerSlotAddFriendButtons[slotIndex].interactable = false;
             }
             FriendsOperationResult res = await FriendsManager.EnsureInstance().SendFriendRequestFromRoomAsync(slot.PlayerId, slot.PlayerTag);
-            if (statusBannerText != null) statusBannerText.text = res.Message;
+            if (statusBannerText != null) statusBannerText.text = FriendsUI.PlayerMessage(res.Message);
+            UIStyleToolkit.ApplyUniformModalTheme(this);
             RefreshAllUI();
         }
 
@@ -256,7 +281,17 @@ namespace PixelFrontier.Multiplayer
 
             if (statusBannerText != null)
             {
-                statusBannerText.text = mgr.StatusMessage;
+                statusBannerText.text = mgr.State switch
+                {
+                    CoopSessionState.OfflineUnavailable => !CoopSessionManager.HasInternetConnection
+                        ? "Sin conexión a internet. Puedes seguir jugando en solitario."
+                        : "El modo cooperativo no está disponible ahora. Puedes jugar en solitario.",
+                    CoopSessionState.Error => "No se pudo conectar con la sala. Revisa la conexión y el código.",
+                    _ when mgr.StatusMessage.Contains("Lobby + Relay") => "Conexión lista para grupos de hasta cuatro jugadores.",
+                    _ when mgr.StatusMessage.Contains("Relay") => "Creando sala cooperativa…",
+                    _ when mgr.StatusMessage.StartsWith("Error consultando") => "No se pudo actualizar la lista de salas.",
+                    _ => mgr.StatusMessage.Replace("Host", "anfitrión").Replace("Co-op", "cooperativo")
+                };
             }
 
             if (roomCodeDisplayText != null)
@@ -280,7 +315,7 @@ namespace PixelFrontier.Multiplayer
             {
                 bool inMenu = SceneManager.GetActiveScene().name == "01_MainMenu";
                 startOrPlayLabel.text = inSession
-                    ? (mgr.IsHost ? (inMenu ? "INICIAR CO-OP (PUEBLO)" : "VOLVER AL PUEBLO") : "LISTO EN SALA")
+                    ? (mgr.IsHost ? (inMenu ? "INICIAR EN EL PUEBLO" : "VOLVER AL PUEBLO") : "LISTO EN SALA")
                     : "INICIAR";
             }
 
@@ -294,6 +329,8 @@ namespace PixelFrontier.Multiplayer
         {
             if (privacyToggleLabel != null)
             {
+                var kit = UIStyleToolkit.GetKit();
+                IconUI.Leading(privacyToggleLabel, _createPrivate ? kit?.lockIcon : kit?.coop);
                 privacyToggleLabel.text = _createPrivate ? "Sala: PRIVADA (Código)" : "Sala: PÚBLICA";
             }
         }
@@ -303,7 +340,7 @@ namespace PixelFrontier.Multiplayer
             if (difficultyInfoText == null) return;
             int count = CoopDifficultyScaler.ActivePlayerCount;
             float mult = CoopDifficultyScaler.CurrentEnemyHealthMultiplier;
-            difficultyInfoText.text = $"Jugadores activos: {count}/4  |  HP Enemigos/Jefes: {mult:0.0}x";
+            difficultyInfoText.text = $"Jugadores {count}/4  ·  Vida de enemigos y jefes {mult:0.0}x";
         }
 
         private void RefreshPlayerSlots(CoopSessionManager mgr)
@@ -317,10 +354,12 @@ namespace PixelFrontier.Multiplayer
                 if (mgr.IsInSession && i < slots.Count)
                 {
                     CoopPlayerSlotInfo info = slots[i];
-                    string role = info.IsHost ? "HOST" : "ALIADO";
+                    var kit = UIStyleToolkit.GetKit();
+                    IconUI.Leading(playerSlotLabels[i], info.Archetype == "Mystic" ? kit?.mystic : kit?.vanguard, 34);
+                    string role = info.IsHost ? "Anfitrión" : "Aliado";
                     string you = info.IsLocal ? " (Tú)" : string.Empty;
                     string arch = info.Archetype == "Mystic" ? "Mística" : "Vanguardia";
-                    playerSlotLabels[i].text = $"{i + 1}. {info.DisplayName}{you} · [{role}] · {arch}";
+                    playerSlotLabels[i].text = $"{i + 1}. {info.DisplayName}{you} · {role} · {arch}";
 
                     if (playerSlotAddFriendButtons != null && i < playerSlotAddFriendButtons.Length && playerSlotAddFriendButtons[i] != null)
                     {
@@ -337,7 +376,8 @@ namespace PixelFrontier.Multiplayer
                 }
                 else
                 {
-                    playerSlotLabels[i].text = $"{i + 1}. [Ranura vacía]";
+                    IconUI.Leading(playerSlotLabels[i], UIStyleToolkit.GetKit()?.friends);
+                    playerSlotLabels[i].text = $"{i + 1}. Plaza libre";
                     if (playerSlotAddFriendButtons != null && i < playerSlotAddFriendButtons.Length && playerSlotAddFriendButtons[i] != null)
                     {
                         playerSlotAddFriendButtons[i].gameObject.SetActive(false);
@@ -352,6 +392,12 @@ namespace PixelFrontier.Multiplayer
             if (publicRoomButtons == null) return;
 
             IReadOnlyList<CoopPublicRoomInfo> rooms = mgr.PublicRooms;
+            if (roomsHint != null)
+            {
+                roomsHint.gameObject.SetActive(mgr.IsInSession || rooms.Count == 0);
+                roomsHint.text = mgr.IsInSession ? "Sal de tu sala para unirte a otra."
+                    : "No hay salas públicas. Crea una o actualiza la lista.";
+            }
             for (int i = 0; i < publicRoomButtons.Length; i++)
             {
                 if (publicRoomButtons[i] == null) continue;
@@ -363,7 +409,7 @@ namespace PixelFrontier.Multiplayer
                     _visiblePublicLobbyIds.Add(r.LobbyId);
                     if (publicRoomLabels != null && i < publicRoomLabels.Length && publicRoomLabels[i] != null)
                     {
-                        publicRoomLabels[i].text = $"{r.RoomName} ({r.HostName}) · {r.PlayerCount}/{r.MaxPlayers}  [UNIRSE]";
+                        publicRoomLabels[i].text = $"{r.RoomName} ({r.HostName}) · {r.PlayerCount}/{r.MaxPlayers} · Unirse";
                     }
                 }
             }

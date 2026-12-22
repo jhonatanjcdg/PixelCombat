@@ -14,11 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Crafting.CombinationRecipeSO
   recipeId: obsidian_helmet
   ingredients:
-  - {fileID: 11400000, guid: da1fdc6cdbbf7434fb66b80c183f14ce, type: 2}
-  - {fileID: 11400000, guid: 99a27ec373135cd459d74bae27747d2d, type: 2}
-  - {fileID: 11400000, guid: 243bf6ef467b8bb4990953b47ecab9b0, type: 2}
+  - {fileID: 11400000, guid: bb568f1d656a479780b0185eb6a6a4aa, type: 2}
+  - {fileID: 11400000, guid: bc715307f435489d9e3b0cb1d4ef3da9, type: 2}
+  - {fileID: 11400000, guid: bc715307f435489d9e3b0cb1d4ef3da9, type: 2}
   isOrderSensitive: 0
   resultItem: {fileID: 11400000, guid: 6f9533f4dccf5db4db99ae18885411b8, type: 2}
   resultQuantity: 1
-  baseSuccessRate: 70
+  baseSuccessRate: 100
   requiredBookId: 

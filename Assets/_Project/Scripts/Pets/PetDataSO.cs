@@ -1,3 +1,4 @@
+using PixelFrontier.Combat;
 using PixelFrontier.Inventory;
 using UnityEngine;
 
@@ -17,6 +18,24 @@ namespace PixelFrontier.Pets
         Flying = 1
     }
 
+    public enum PetRole
+    {
+        Attack = 0,
+        Defense = 1,
+        Healing = 2,
+        Gathering = 3,
+        MagicSupport = 4
+    }
+
+    public enum PetActiveSkillType
+    {
+        PowerStrike = 0,
+        AegisShield = 1,
+        HealingPulse = 2,
+        ResourceMagnet = 3,
+        ArcaneSurge = 4
+    }
+
     [CreateAssetMenu(menuName = "PixelFrontier/PetData")]
     public class PetDataSO : ScriptableObject
     {
@@ -25,6 +44,12 @@ namespace PixelFrontier.Pets
         public string evolvedDisplayName;
         public ItemRarity rarity = ItemRarity.Common;
         public string eggItemId;
+
+        [Header("Role & Active Skill (Phase 8)")]
+        public PetRole role = PetRole.Attack;
+        public PetActiveSkillType activeSkill = PetActiveSkillType.PowerStrike;
+        public float activeSkillCooldown = 12f;
+        public string activeSkillNameEs = "Golpe Feroz";
 
         [Header("Visuals, Scale & 2-Frame Animation (v0.7.2)")]
         public Sprite baseSprite;
@@ -37,6 +62,7 @@ namespace PixelFrontier.Pets
 
         [Header("Combat & Movement (Ground vs Flying)")]
         public PetMovementMode movementMode = PetMovementMode.Ground;
+        public ElementType attackElement;
         public int baseAttackDamage = 6;
         public float attackInterval = 1.6f;
         public float attackRange = 3.2f;
@@ -72,20 +98,39 @@ namespace PixelFrontier.Pets
             return baseSprite;
         }
 
-        public int GetAttackForLevel(int level)
+        public int GetAttackForLevel(int level, int affinity = 0)
         {
             int lvl = Mathf.Max(1, level);
-            return baseAttackDamage + ((lvl - 1) / 2) + (IsEvolved(lvl) ? 4 : 0);
+            int power = baseAttackDamage + ((lvl - 1) / 2) + (IsEvolved(lvl) ? 4 : 0);
+            return Mathf.RoundToInt(power * GetAffinityMultiplier(affinity));
         }
 
-        public float GetPassiveValueForLevel(int level)
+        public float GetPassiveValueForLevel(int level, int affinity = 0)
         {
-            return IsEvolved(level) ? passiveValue * 1.5f : passiveValue;
+            return passiveValue * (IsEvolved(level) ? 1.5f : 1f) * GetAffinityMultiplier(affinity);
         }
 
-        public string GetPassiveSummaryForLevel(int level)
+        public static float GetAffinityMultiplier(int affinity)
         {
-            float val = GetPassiveValueForLevel(level);
+            return 1f + Mathf.Clamp(affinity, 0, 100) * 0.0025f;
+        }
+
+        public static string GetRoleNameEs(PetRole r)
+        {
+            return r switch
+            {
+                PetRole.Attack => "Ataque",
+                PetRole.Defense => "Defensa",
+                PetRole.Healing => "Curación",
+                PetRole.Gathering => "Recolección",
+                PetRole.MagicSupport => "Apoyo Mágico",
+                _ => "Compañero"
+            };
+        }
+
+        public string GetPassiveSummaryForLevel(int level, int affinity = 0)
+        {
+            float val = GetPassiveValueForLevel(level, affinity);
             return passiveType switch
             {
                 PetPassiveType.BonusDefense => $"+{Mathf.RoundToInt(val)} DEF pasiva",
@@ -96,15 +141,15 @@ namespace PixelFrontier.Pets
             };
         }
 
-        public string GetFullCapabilitySummary(int level, int xp, int xpToNext)
+        public string GetFullCapabilitySummary(int level, int xp, int xpToNext, int affinity = 0)
         {
-            int atk = GetAttackForLevel(level);
+            int atk = GetAttackForLevel(level, affinity);
             string evoTag = IsEvolved(level) ? $"Evolucionada (Nv.{evolveLevel}+) [EVO]" : $"Evoluciona en Nv.{evolveLevel}";
             string moveTag = movementMode == PetMovementMode.Flying ? "Voladora" : "Terrestre";
             return $"{GetNameForLevel(level)} · Nv.{level} ({xp}/{xpToNext} XP) · {moveTag}\n" +
                    $"Estado: {evoTag}\n" +
                    $"Ataque a enemigos: {atk} DMG cada {attackInterval:0.#}s\n" +
-                   $"Bono pasivo: {GetPassiveSummaryForLevel(level)}";
+                   $"Bono pasivo: {GetPassiveSummaryForLevel(level, affinity)}";
         }
     }
 }

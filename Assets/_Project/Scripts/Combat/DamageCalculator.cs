@@ -37,11 +37,12 @@ namespace PixelFrontier.Combat
             int attackerAtk,
             int defenderDef,
             float skillMultiplier = 1f,
-            float critChance = BaseCritChance)
+            float critChance = BaseCritChance,
+            float critMultiplier = CritMultiplier)
         {
             float varianceNormalized = Random.Range(-1f, 1f);
             float critRoll = Random.value;
-            return CalculateDeterministic(attackerAtk, defenderDef, skillMultiplier, varianceNormalized, critRoll, critChance);
+            return CalculateDeterministic(attackerAtk, defenderDef, skillMultiplier, varianceNormalized, critRoll, critChance, critMultiplier);
         }
 
         public static CalculationResult CalculateDeterministic(
@@ -50,7 +51,8 @@ namespace PixelFrontier.Combat
             float skillMultiplier,
             float varianceNormalized,
             float critRoll,
-            float critChance = BaseCritChance)
+            float critChance = BaseCritChance,
+            float critMultiplier = CritMultiplier)
         {
             float clampedAtk = Mathf.Max(0, attackerAtk);
             float clampedDef = Mathf.Max(0, defenderDef);
@@ -58,10 +60,10 @@ namespace PixelFrontier.Combat
 
             float baseDamage = (clampedAtk * clampedSkill) - (clampedDef * DefenseFactor);
             float varianceFactor = 1f + (Mathf.Clamp(varianceNormalized, -1f, 1f) * VariancePercent);
-            bool isCritical = critChance > 0f && critRoll < critChance;
+            bool isCritical = critChance > 0f && (critChance >= 1f || critRoll < critChance);
 
             float effective = baseDamage > 0f
-                ? baseDamage * varianceFactor * (isCritical ? CritMultiplier : 1f)
+                ? baseDamage * varianceFactor * (isCritical ? critMultiplier : 1f)
                 : 0f;
 
             int finalDamage = Mathf.Max(1, Mathf.RoundToInt(effective));
@@ -137,6 +139,16 @@ namespace PixelFrontier.Combat
             if (defenderDef >= Psg2Boost2Threshold) return 2;
             if (defenderDef >= Psg2Boost1Threshold) return 1;
             return 0;
+        }
+
+        public static int ApplyElementalDamage(
+            int baseDamage,
+            ElementType attackElement,
+            ElementType defenderElement,
+            float reactionMultiplier = 1f)
+        {
+            float eff = ElementalSystem.GetEffectivenessMultiplier(attackElement, defenderElement);
+            return Mathf.Max(1, Mathf.RoundToInt(Mathf.Max(1, baseDamage) * eff * Mathf.Max(1f, reactionMultiplier)));
         }
 
         public static Vector2 CalculateKnockback(float horizontalDirection, float knockbackForce, float targetKnockbackResist)

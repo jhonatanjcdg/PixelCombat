@@ -265,7 +265,7 @@ namespace PixelFrontier.UI
         {
             if (storageCapacityText != null)
             {
-                storageCapacityText.text = $"BAÚL {_activeStorageTab + 1}/{InventoryManager.StorageTabCount} ({unlockedTabs} activas · {unlockedTabs * InventoryManager.StorageSlotsPerTab} ranuras)";
+                storageCapacityText.text = $"Baúl {_activeStorageTab + 1}/{InventoryManager.StorageTabCount} · {unlockedTabs * InventoryManager.StorageSlotsPerTab} espacios";
             }
 
             if (storageTabBackgrounds != null)
@@ -305,7 +305,7 @@ namespace PixelFrontier.UI
             if (unlockTabBar != null) unlockTabBar.SetActive(canExpand);
             if (canExpand)
             {
-                if (unlockTabGoldLabel != null) unlockTabGoldLabel.text = $"+Pestaña | {goldCost}g";
+                if (unlockTabGoldLabel != null) unlockTabGoldLabel.text = $"+Pestaña | {goldCost} Oro";
                 if (unlockTabGemsLabel != null) unlockTabGemsLabel.text = $"+Pestaña | {gemCost}";
                 if (unlockTabGoldButton != null && save != null) unlockTabGoldButton.interactable = save.gold >= goldCost;
                 if (unlockTabGemsButton != null && save != null) unlockTabGemsButton.interactable = save.gems >= gemCost;

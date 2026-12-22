@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4586b4a89c2ce95419539dd075d44332, type: 3}
+  m_Name: quest_main_05
+  m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Quests.QuestDataSO
+  questId: quest_main_05
+  questNumber: 105
+  category: 1
+  title: "Se\xF1or de la Ceniza"
+  description: "Derrota al jefe de Profundidades \xCDgneas para desbloquear el Arma Secundaria."
+  objectiveType: 6
+  targetId: inferno
+  targetCount: 1
+  stepByStepGuide: 
+  whereToFindHint: 
+  requiresSmeltCopperStep: 0
+  requiredTurnInItem: {fileID: 0}
+  requiredTurnInCount: 0
+  rewardItems: []
+  rewardQuantities: 
+  rewardGold: 900
+  rewardSurvivalTokens: 5
+  rewardGems: 5
+  unlocksSmelter: 0

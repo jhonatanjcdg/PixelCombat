@@ -14,10 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Crafting.CombinationRecipeSO
   recipeId: copper_sword
   ingredients:
-  - {fileID: 11400000, guid: e3b5fffdecd9df943984e7c6e183a1b9, type: 2}
-  - {fileID: 11400000, guid: 8196991b07c7ee741b64485e84f1886f, type: 2}
+  - {fileID: 11400000, guid: 6b31acad742a4043a4a407fcbba00099, type: 2}
+  - {fileID: 11400000, guid: 03e0b1f238804da9a49205d0556fd513, type: 2}
+  - {fileID: 11400000, guid: 03e0b1f238804da9a49205d0556fd513, type: 2}
   isOrderSensitive: 0
   resultItem: {fileID: 11400000, guid: 837bac63da8fca74db3b371f7607e604, type: 2}
   resultQuantity: 1
-  baseSuccessRate: 75
+  baseSuccessRate: 100
   requiredBookId: 

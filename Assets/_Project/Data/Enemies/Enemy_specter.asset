@@ -17,7 +17,7 @@ MonoBehaviour:
   prefab: {fileID: 3352149862196599258, guid: 45d5bff1772289b48a3418390d033b2c, type: 3}
   maxHP: 240
   defense: 20
-  attackDamage: 124
+  attackDamage: 165
   moveSpeed: 4.1
   dropItem: {fileID: 11400000, guid: 3d71230cb21f7d1428657a709dd01554, type: 2}
   minDrops: 1
@@ -27,4 +27,4 @@ MonoBehaviour:
   statusEffect: 1
   statusApplyChance: 0.65
   eggPickupPrefab: {fileID: 0}
-  eggDropChance: 0.12
+  eggDropChance: 0

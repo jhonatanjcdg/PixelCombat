@@ -14,11 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Crafting.CombinationRecipeSO
   recipeId: obsidian_pickaxe
   ingredients:
-  - {fileID: 11400000, guid: 06303cf19a4c81c4c9c51a023812e26b, type: 2}
+  - {fileID: 11400000, guid: bb568f1d656a479780b0185eb6a6a4aa, type: 2}
+  - {fileID: 11400000, guid: bb568f1d656a479780b0185eb6a6a4aa, type: 2}
   - {fileID: 11400000, guid: 99a27ec373135cd459d74bae27747d2d, type: 2}
-  - {fileID: 11400000, guid: 243bf6ef467b8bb4990953b47ecab9b0, type: 2}
   isOrderSensitive: 0
   resultItem: {fileID: 11400000, guid: 3984291a490bb214a9aceb673f7faad0, type: 2}
   resultQuantity: 1
-  baseSuccessRate: 75
+  baseSuccessRate: 100
   requiredBookId: 

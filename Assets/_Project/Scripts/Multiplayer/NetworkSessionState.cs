@@ -62,14 +62,33 @@ namespace PixelFrontier.Multiplayer
             public Vector3 Position;
         }
 
+        public struct PlacedStructureRecord
+        {
+            public int StructureId;
+            public int TrapTypeInt;
+            public Vector3 Position;
+            public Vector2Int Cell;
+            public int CurrentHp;
+            public int Level;
+        }
+
         private readonly HashSet<ulong> _downedClients = new();
+        private readonly Dictionary<ulong, string> _clientScenes = new();
+        private readonly Dictionary<string, float> _pendingWipeTimersByScene = new();
+        private readonly List<string> _wipeScenesScratch = new();
         private readonly HashSet<int> _openedChests = new();
         private readonly HashSet<int> _harvestedNodes = new();
         private readonly HashSet<int> _activeDroppedItemIds = new();
         private int _nextDroppedItemId = 1;
         private readonly List<PlacedTrapRecord> _placedTraps = new();
-        private bool _teamWipeInProgress;
-        private float _teamWipeReturnTimer;
+        private readonly Dictionary<int, PlacedStructureRecord> _activeStructures = new();
+        private readonly Dictionary<Vector2Int, int> _structureIdByCell = new();
+        private int _nextServerStructureId = 1;
+        private readonly HashSet<int> _rewardedSurvivalDays = new();
+        private bool _endZonePortalOpened;
+        private float _endZonePortalX;
+
+        public IReadOnlyCollection<PlacedStructureRecord> ActiveStructuresSnapshot => _activeStructures.Values;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
@@ -80,6 +99,8 @@ namespace PixelFrontier.Multiplayer
         public override void OnNetworkSpawn()
         {
             base.OnNetworkSpawn();
+            AdventureSession.SendRequest = SendAdventureAction;
+            AdventureSession.PublishState = PublishAdventure;
             Instance = this;
 
             ActiveWorldId.OnValueChanged += HandleWorldIdChanged;
@@ -97,10 +118,13 @@ namespace PixelFrontier.Multiplayer
             SurvivalIsNight.OnValueChanged += HandleSurvivalBoolChanged;
             SurvivalPhaseRemaining.OnValueChanged += HandleSurvivalFloatChanged;
 
+            SceneManager.sceneLoaded += HandleLocalSceneLoaded;
+
             if (IsServer)
             {
                 string currentScene = SceneManager.GetActiveScene().name;
                 ActiveSceneName.Value = new FixedString64Bytes(currentScene);
+                _clientScenes[NetworkManager.ServerClientId] = NormalizeSceneName(currentScene);
                 if (WorldSelectionState.SelectedWorld != null)
                 {
                     ActiveWorldId.Value = new FixedString64Bytes(WorldSelectionState.SelectedWorld.worldId ?? string.Empty);
@@ -113,6 +137,7 @@ namespace PixelFrontier.Multiplayer
 
                 if (NetworkManager.Singleton != null)
                 {
+                    NetworkManager.Singleton.OnClientConnectedCallback += HandleServerClientConnected;
                     NetworkManager.Singleton.OnClientDisconnectCallback += HandleServerClientDisconnected;
                     if (NetworkManager.Singleton.SceneManager != null)
                     {
@@ -131,13 +156,16 @@ namespace PixelFrontier.Multiplayer
 
             if (!IsServer)
             {
-                // Request Late-Join world delta (opened chests, harvested nodes, placed traps) from Host
+                // Report local scene and request Late-Join world delta from Host
+                ReportClientSceneServerRpc(new FixedString64Bytes(SceneManager.GetActiveScene().name));
                 RequestLateJoinDeltaServerRpc();
             }
         }
 
         public override void OnNetworkDespawn()
         {
+            if (AdventureSession.SendRequest == SendAdventureAction) AdventureSession.SendRequest = null;
+            if (AdventureSession.PublishState == PublishAdventure) AdventureSession.PublishState = null;
             ActiveWorldId.OnValueChanged -= HandleWorldIdChanged;
             ActiveWorldSeed.OnValueChanged -= HandleWorldSeedChanged;
             ActiveSceneName.OnValueChanged -= HandleSceneNameChanged;
@@ -153,8 +181,11 @@ namespace PixelFrontier.Multiplayer
             SurvivalIsNight.OnValueChanged -= HandleSurvivalBoolChanged;
             SurvivalPhaseRemaining.OnValueChanged -= HandleSurvivalFloatChanged;
 
+            SceneManager.sceneLoaded -= HandleLocalSceneLoaded;
+
             if (NetworkManager.Singleton != null)
             {
+                NetworkManager.Singleton.OnClientConnectedCallback -= HandleServerClientConnected;
                 NetworkManager.Singleton.OnClientDisconnectCallback -= HandleServerClientDisconnected;
                 if (NetworkManager.Singleton.SceneManager != null)
                 {
@@ -164,11 +195,18 @@ namespace PixelFrontier.Multiplayer
 
             UnbindBridgeCallbacks();
             _downedClients.Clear();
+            _clientScenes.Clear();
+            _pendingWipeTimersByScene.Clear();
             _openedChests.Clear();
             _harvestedNodes.Clear();
             _activeDroppedItemIds.Clear();
             _placedTraps.Clear();
-            _teamWipeInProgress = false;
+            _activeStructures.Clear();
+            _structureIdByCell.Clear();
+            _nextServerStructureId = 1;
+            _rewardedSurvivalDays.Clear();
+            _endZonePortalOpened = false;
+            _endZonePortalX = 0f;
 
             if (Instance == this) Instance = null;
             base.OnNetworkDespawn();
@@ -176,14 +214,28 @@ namespace PixelFrontier.Multiplayer
 
         private void Update()
         {
-            if (!IsServer || !_teamWipeInProgress) return;
+            if (!IsServer || _pendingWipeTimersByScene.Count == 0) return;
 
-            _teamWipeReturnTimer -= Time.unscaledDeltaTime;
-            if (_teamWipeReturnTimer <= 0f)
+            _wipeScenesScratch.Clear();
+            foreach (var kvp in _pendingWipeTimersByScene)
             {
-                _teamWipeInProgress = false;
-                _downedClients.Clear();
-                HostActivatePortal(string.Empty, 0, "02_TownHub");
+                _wipeScenesScratch.Add(kvp.Key);
+            }
+
+            for (int i = 0; i < _wipeScenesScratch.Count; i++)
+            {
+                string sceneName = _wipeScenesScratch[i];
+                if (!_pendingWipeTimersByScene.TryGetValue(sceneName, out float remaining)) continue;
+                remaining -= Time.unscaledDeltaTime;
+                if (remaining > 0f)
+                {
+                    _pendingWipeTimersByScene[sceneName] = remaining;
+                    continue;
+                }
+
+                _pendingWipeTimersByScene.Remove(sceneName);
+                ClearDownedClientsInScene(sceneName);
+                ReturnWipedSceneToTownClientRpc(new FixedString64Bytes(sceneName));
             }
         }
 
@@ -195,6 +247,10 @@ namespace PixelFrontier.Multiplayer
             CoopRuntimeBridge.OnHostPublishArenaState = HandleHostPublishArenaState;
             CoopRuntimeBridge.OnHostPublishDayNightState = HandleHostPublishDayNightState;
             CoopRuntimeBridge.OnCoopRequestPlaceTrap = HandleCoopRequestPlaceTrap;
+            CoopRuntimeBridge.OnCoopRequestStructureAction = HandleCoopRequestStructureAction;
+            CoopRuntimeBridge.OnHostPublishSurvivalEvent = HandleHostPublishSurvivalEvent;
+            CoopRuntimeBridge.OnHostPublishSurvivalNightReward = HandleHostPublishSurvivalNightReward;
+            CoopRuntimeBridge.OnHostPublishEndZonePortal = HandleHostPublishEndZonePortal;
             CoopRuntimeBridge.OnCoopRequestOpenChest = HandleCoopRequestOpenChest;
             CoopRuntimeBridge.OnCoopRequestDamageResourceNode = HandleCoopRequestDamageResourceNode;
             CoopRuntimeBridge.OnCoopRequestDropItem = HandleCoopRequestDropItem;
@@ -211,6 +267,10 @@ namespace PixelFrontier.Multiplayer
             if (CoopRuntimeBridge.OnHostPublishArenaState == HandleHostPublishArenaState) CoopRuntimeBridge.OnHostPublishArenaState = null;
             if (CoopRuntimeBridge.OnHostPublishDayNightState == HandleHostPublishDayNightState) CoopRuntimeBridge.OnHostPublishDayNightState = null;
             if (CoopRuntimeBridge.OnCoopRequestPlaceTrap == HandleCoopRequestPlaceTrap) CoopRuntimeBridge.OnCoopRequestPlaceTrap = null;
+            if (CoopRuntimeBridge.OnCoopRequestStructureAction == HandleCoopRequestStructureAction) CoopRuntimeBridge.OnCoopRequestStructureAction = null;
+            if (CoopRuntimeBridge.OnHostPublishSurvivalEvent == HandleHostPublishSurvivalEvent) CoopRuntimeBridge.OnHostPublishSurvivalEvent = null;
+            if (CoopRuntimeBridge.OnHostPublishSurvivalNightReward == HandleHostPublishSurvivalNightReward) CoopRuntimeBridge.OnHostPublishSurvivalNightReward = null;
+            if (CoopRuntimeBridge.OnHostPublishEndZonePortal == HandleHostPublishEndZonePortal) CoopRuntimeBridge.OnHostPublishEndZonePortal = null;
             if (CoopRuntimeBridge.OnCoopRequestOpenChest == HandleCoopRequestOpenChest) CoopRuntimeBridge.OnCoopRequestOpenChest = null;
             if (CoopRuntimeBridge.OnCoopRequestDamageResourceNode == HandleCoopRequestDamageResourceNode) CoopRuntimeBridge.OnCoopRequestDamageResourceNode = null;
             if (CoopRuntimeBridge.OnCoopRequestDropItem == HandleCoopRequestDropItem) CoopRuntimeBridge.OnCoopRequestDropItem = null;
@@ -243,11 +303,17 @@ namespace PixelFrontier.Multiplayer
             }
 
             _downedClients.Clear();
+            _pendingWipeTimersByScene.Clear();
             _openedChests.Clear();
             _harvestedNodes.Clear();
             _activeDroppedItemIds.Clear();
             _placedTraps.Clear();
-            _teamWipeInProgress = false;
+            _activeStructures.Clear();
+            _structureIdByCell.Clear();
+            _nextServerStructureId = 1;
+            _rewardedSurvivalDays.Clear();
+            _endZonePortalOpened = false;
+            _endZonePortalX = 0f;
 
             string safeWorldId = worldId ?? string.Empty;
             int safeSeed = worldSeed != 0 ? worldSeed : 12345;
@@ -297,11 +363,17 @@ namespace PixelFrontier.Multiplayer
 
             // Reset per-scene transient state
             _downedClients.Clear();
+            _pendingWipeTimersByScene.Clear();
             _openedChests.Clear();
             _harvestedNodes.Clear();
             _activeDroppedItemIds.Clear();
             _placedTraps.Clear();
-            _teamWipeInProgress = false;
+            _activeStructures.Clear();
+            _structureIdByCell.Clear();
+            _nextServerStructureId = 1;
+            _rewardedSurvivalDays.Clear();
+            _endZonePortalOpened = false;
+            _endZonePortalX = 0f;
 
             string safeWorldId = worldId ?? string.Empty;
             int safeSeed = worldSeed != 0 ? worldSeed : 12345;
@@ -382,6 +454,264 @@ namespace PixelFrontier.Multiplayer
             CoopRuntimeBridge.OnApplyNetworkTrapPlaced?.Invoke(itemId.ToString(), position);
         }
 
+        public bool TryValidateServerStructureAction(int actionType, int structureId, Vector3 position)
+        {
+            return TryProcessServerStructureAction(actionType, structureId, 0, position, -1, 1, out _, out _, out _);
+        }
+
+        public bool TryProcessServerStructureAction(
+            int actionType,
+            int requestedStructureId,
+            int trapTypeInt,
+            Vector3 position,
+            int requestedHp,
+            int requestedLevel,
+            out int resolvedStructureId,
+            out int resolvedHp,
+            out int resolvedLevel)
+        {
+            resolvedStructureId = requestedStructureId;
+            resolvedHp = requestedHp;
+            resolvedLevel = Mathf.Clamp(requestedLevel, 1, TrapBase.MaxStructureLevel);
+
+            Vector3 snapped = TrapPlacer.SnapToGrid(position);
+            Vector2Int cell = TrapPlacer.ToGridCell(snapped);
+            int clampedType = Mathf.Clamp(trapTypeInt, 0, 14);
+            TrapType kind = (TrapType)clampedType;
+
+            switch (actionType)
+            {
+                case 0: // Place: server assigns authoritative unique ID and rejects duplicate cells
+                    if (_structureIdByCell.ContainsKey(cell) || _activeStructures.Count >= TrapPlacer.MaxActiveStructures)
+                    {
+                        return false;
+                    }
+
+                    int assignedId = _nextServerStructureId++;
+                    int baseMaxHp = TrapBase.ComputeMaxHpForLevel(kind, 1);
+                    int initialHp = (requestedHp > 0 && requestedHp <= baseMaxHp) ? requestedHp : baseMaxHp;
+
+                    var created = new PlacedStructureRecord
+                    {
+                        StructureId = assignedId,
+                        TrapTypeInt = clampedType,
+                        Position = snapped,
+                        Cell = cell,
+                        CurrentHp = initialHp,
+                        Level = 1
+                    };
+                    _activeStructures[assignedId] = created;
+                    _structureIdByCell[cell] = assignedId;
+
+                    resolvedStructureId = assignedId;
+                    resolvedHp = initialHp;
+                    resolvedLevel = 1;
+                    return true;
+
+                case 1: // Repair: preserve current structure level, restore HP up to max for that level
+                    if (!TryResolveExistingStructure(requestedStructureId, cell, out PlacedStructureRecord repairTarget))
+                    {
+                        return false;
+                    }
+
+                    int repairMaxHp = TrapBase.ComputeMaxHpForLevel((TrapType)repairTarget.TrapTypeInt, repairTarget.Level);
+                    int repairedHp = requestedHp > 0 ? Mathf.Clamp(requestedHp, repairTarget.CurrentHp, repairMaxHp) : repairMaxHp;
+                    repairTarget.CurrentHp = repairedHp;
+                    _activeStructures[repairTarget.StructureId] = repairTarget;
+
+                    resolvedStructureId = repairTarget.StructureId;
+                    resolvedHp = repairedHp;
+                    resolvedLevel = repairTarget.Level;
+                    return true;
+
+                case 2: // Upgrade: advance authoritative level (max 3) and scale HP
+                    if (!TryResolveExistingStructure(requestedStructureId, cell, out PlacedStructureRecord upgradeTarget))
+                    {
+                        return false;
+                    }
+                    if (upgradeTarget.Level >= TrapBase.MaxStructureLevel)
+                    {
+                        return false;
+                    }
+
+                    int prevMaxHp = TrapBase.ComputeMaxHpForLevel((TrapType)upgradeTarget.TrapTypeInt, upgradeTarget.Level);
+                    int nextLevel = Mathf.Clamp(upgradeTarget.Level + 1, 1, TrapBase.MaxStructureLevel);
+                    int nextMaxHp = TrapBase.ComputeMaxHpForLevel((TrapType)upgradeTarget.TrapTypeInt, nextLevel);
+                    float hpRatio = prevMaxHp > 0 ? Mathf.Clamp01((float)upgradeTarget.CurrentHp / prevMaxHp) : 1f;
+                    int upgradedHp = requestedHp > 0
+                        ? Mathf.Clamp(requestedHp, 1, nextMaxHp)
+                        : Mathf.Clamp(Mathf.CeilToInt(nextMaxHp * hpRatio), 1, nextMaxHp);
+
+                    upgradeTarget.Level = nextLevel;
+                    upgradeTarget.CurrentHp = upgradedHp;
+                    _activeStructures[upgradeTarget.StructureId] = upgradeTarget;
+
+                    resolvedStructureId = upgradeTarget.StructureId;
+                    resolvedHp = upgradedHp;
+                    resolvedLevel = nextLevel;
+                    return true;
+
+                case 3: // Dismantle: remove structure cleanly
+                    if (!TryResolveExistingStructure(requestedStructureId, cell, out PlacedStructureRecord victim))
+                    {
+                        return false;
+                    }
+
+                    _activeStructures.Remove(victim.StructureId);
+                    _structureIdByCell.Remove(victim.Cell);
+                    resolvedStructureId = victim.StructureId;
+                    resolvedHp = 0;
+                    resolvedLevel = victim.Level;
+                    return true;
+
+                case 4: // Damage snapshot: preserve level, update or remove if destroyed
+                    if (!TryResolveExistingStructure(requestedStructureId, cell, out PlacedStructureRecord dmgTarget))
+                    {
+                        return false;
+                    }
+
+                    int dmgMaxHp = TrapBase.ComputeMaxHpForLevel((TrapType)dmgTarget.TrapTypeInt, dmgTarget.Level);
+                    int clampedHp = Mathf.Clamp(requestedHp, 0, dmgMaxHp);
+                    if (clampedHp <= 0)
+                    {
+                        _activeStructures.Remove(dmgTarget.StructureId);
+                        _structureIdByCell.Remove(dmgTarget.Cell);
+                    }
+                    else
+                    {
+                        dmgTarget.CurrentHp = clampedHp;
+                        _activeStructures[dmgTarget.StructureId] = dmgTarget;
+                    }
+
+                    resolvedStructureId = dmgTarget.StructureId;
+                    resolvedHp = clampedHp;
+                    resolvedLevel = dmgTarget.Level;
+                    return true;
+
+                default:
+                    return false;
+            }
+        }
+
+        private bool TryResolveExistingStructure(int requestedStructureId, Vector2Int cell, out PlacedStructureRecord record)
+        {
+            if (requestedStructureId > 0 && _activeStructures.TryGetValue(requestedStructureId, out record))
+            {
+                return true;
+            }
+            if (_structureIdByCell.TryGetValue(cell, out int mappedId) && _activeStructures.TryGetValue(mappedId, out record))
+            {
+                return true;
+            }
+            record = default;
+            return false;
+        }
+
+        public bool TryRegisterServerNightReward(int survivedDay)
+        {
+            return survivedDay > 0 && _rewardedSurvivalDays.Add(survivedDay);
+        }
+
+        private bool HandleCoopRequestStructureAction(int actionType, int structureId, int trapTypeInt, Vector3 pos, int hp, int level)
+        {
+            if (!IsSpawned) return false;
+            RequestStructureActionServerRpc(actionType, structureId, trapTypeInt, pos, hp, level);
+            return true;
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+        public void RequestStructureActionServerRpc(int actionType, int structureId, int trapTypeInt, Vector3 pos, int hp, int level)
+        {
+            if (!TryProcessServerStructureAction(
+                actionType, structureId, trapTypeInt, pos, hp, level,
+                out int resolvedId, out int resolvedHp, out int resolvedLevel))
+            {
+                return;
+            }
+            BroadcastStructureActionClientRpc(
+                actionType,
+                resolvedId,
+                Mathf.Clamp(trapTypeInt, 0, 14),
+                TrapPlacer.SnapToGrid(pos),
+                resolvedHp,
+                resolvedLevel);
+        }
+
+        [Rpc(SendTo.Everyone)]
+        private void BroadcastStructureActionClientRpc(int actionType, int structureId, int trapTypeInt, Vector3 pos, int hp, int level)
+        {
+            CoopRuntimeBridge.OnApplyNetworkStructureAction?.Invoke(actionType, structureId, trapTypeInt, pos, hp, level);
+        }
+
+        private void SendAdventureAction(int seed, int flag)
+        {
+            if (IsSpawned) RequestAdventureServerRpc(seed, flag);
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+        private void RequestAdventureServerRpc(int seed, int flag, RpcParams rpcParams = default)
+        {
+            var run = AdventureSession.Current;
+            if (run == null || run.Seed != seed || seed != ActiveWorldSeed.Value) return;
+            ulong id = rpcParams.Receive.SenderClientId;
+            if (!NetworkManager.Singleton.ConnectedClients.TryGetValue(id, out var client) ||
+                client.PlayerObject == null) return;
+            run.Authorize((AdventureFlag)flag, client.PlayerObject.transform.position);
+        }
+
+        private void PublishAdventure(int seed, int flags, int curse, int wave)
+        {
+            if (IsServer && IsSpawned) AdventureClientRpc(seed, flags, curse, wave, false,
+                RpcTarget.NotServer);
+        }
+
+        [Rpc(SendTo.SpecifiedInParams)]
+        private void AdventureClientRpc(int seed, int flags, int curse, int wave, bool snapshot,
+            RpcParams rpcParams = default)
+        {
+            var run = AdventureSession.Current;
+            if (run != null && run.Seed == seed) run.Apply((AdventureFlag)flags, curse, wave, snapshot);
+        }
+
+        private void HandleHostPublishEndZonePortal(float portalX)
+        {
+            if (!IsSpawned || !IsServer) return;
+            _endZonePortalOpened = true;
+            _endZonePortalX = portalX;
+            BroadcastEndZonePortalClientRpc(portalX);
+        }
+
+        [Rpc(SendTo.NotServer)]
+        private void BroadcastEndZonePortalClientRpc(float portalX)
+        {
+            CoopRuntimeBridge.OnApplyNetworkEndZonePortal?.Invoke(portalX);
+        }
+
+        private void HandleHostPublishSurvivalEvent(int dayNumber, int eventTypeInt)
+        {
+            if (!IsSpawned || !IsServer) return;
+            BroadcastSurvivalEventClientRpc(dayNumber, eventTypeInt);
+        }
+
+        [Rpc(SendTo.Everyone)]
+        private void BroadcastSurvivalEventClientRpc(int dayNumber, int eventTypeInt)
+        {
+            CoopRuntimeBridge.OnApplyNetworkSurvivalEvent?.Invoke(dayNumber, eventTypeInt);
+        }
+
+        private void HandleHostPublishSurvivalNightReward(int survivedDay, int tokens, int gold)
+        {
+            if (!IsSpawned || !IsServer) return;
+            if (!TryRegisterServerNightReward(survivedDay)) return;
+            BroadcastSurvivalNightRewardClientRpc(survivedDay, tokens, gold);
+        }
+
+        [Rpc(SendTo.Everyone)]
+        private void BroadcastSurvivalNightRewardClientRpc(int survivedDay, int tokens, int gold)
+        {
+            CoopRuntimeBridge.OnApplyNetworkSurvivalNightReward?.Invoke(survivedDay, tokens, gold);
+        }
+
         private bool HandleCoopRequestOpenChest(int chestIndex)
         {
             if (!IsSpawned || chestIndex < 0) return false;
@@ -392,7 +722,8 @@ namespace PixelFrontier.Multiplayer
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
         public void RequestOpenChestServerRpc(int chestIndex)
         {
-            if (chestIndex < 0 || !_openedChests.Add(chestIndex))
+            if (chestIndex < 0 || (AdventureSession.Current != null && !CoopCombatRegistry.CanOpenChest(chestIndex)) ||
+                !_openedChests.Add(chestIndex))
             {
                 return; // Already opened -> prevent duplicate loot!
             }
@@ -490,6 +821,11 @@ namespace PixelFrontier.Multiplayer
             var target = RpcTarget.Single(senderId, RpcTargetUse.Temp);
             SendLateJoinWorldHeaderClientRpc(ActiveWorldId.Value, ActiveWorldSeed.Value, ActiveSceneName.Value, target);
 
+            var adventure = AdventureSession.Current;
+            if (adventure != null)
+                AdventureClientRpc(adventure.Seed, (int)adventure.State, adventure.CurseLeft,
+                    adventure.WaveLeft, true, target);
+
             foreach (int chestIdx in _openedChests)
             {
                 SendLateJoinChestOpenedClientRpc(chestIdx, target);
@@ -501,6 +837,14 @@ namespace PixelFrontier.Multiplayer
             for (int i = 0; i < _placedTraps.Count; i++)
             {
                 SendLateJoinTrapClientRpc(new FixedString32Bytes(_placedTraps[i].ItemId), _placedTraps[i].Position, target);
+            }
+            foreach (PlacedStructureRecord s in _activeStructures.Values)
+            {
+                SendLateJoinStructureClientRpc(s.StructureId, s.TrapTypeInt, s.Position, s.CurrentHp, s.Level, target);
+            }
+            if (_endZonePortalOpened)
+            {
+                SendLateJoinEndZonePortalClientRpc(_endZonePortalX, target);
             }
         }
 
@@ -528,7 +872,78 @@ namespace PixelFrontier.Multiplayer
             CoopRuntimeBridge.OnApplyNetworkTrapPlaced?.Invoke(itemId.ToString(), pos);
         }
 
+        [Rpc(SendTo.SpecifiedInParams)]
+        private void SendLateJoinStructureClientRpc(int structureId, int trapTypeInt, Vector3 pos, int hp, int level, RpcParams rpcParams = default)
+        {
+            CoopRuntimeBridge.OnApplyNetworkStructureAction?.Invoke(0, structureId, trapTypeInt, pos, hp, level);
+        }
+
+        [Rpc(SendTo.SpecifiedInParams)]
+        private void SendLateJoinEndZonePortalClientRpc(float portalX, RpcParams rpcParams = default)
+        {
+            CoopRuntimeBridge.OnApplyNetworkEndZonePortal?.Invoke(portalX);
+        }
+
         // --- Independent Death, Teammate Revive, and Team Wipe ---
+
+        public static bool IsCombatScene(string sceneName)
+        {
+            return sceneName == "03_Exploration" || sceneName == "04_Arena" || sceneName == "05_Survival";
+        }
+
+        private static string NormalizeSceneName(string sceneName)
+        {
+            return string.IsNullOrWhiteSpace(sceneName) ? "02_TownHub" : sceneName.Trim();
+        }
+
+        private void HandleLocalSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            if (!IsSpawned) return;
+            if (IsServer)
+            {
+                SetClientSceneAuthoritative(NetworkManager.ServerClientId, scene.name);
+            }
+            else
+            {
+                ReportClientSceneServerRpc(new FixedString64Bytes(scene.name));
+            }
+        }
+
+        private void HandleServerClientConnected(ulong clientId)
+        {
+            if (!IsServer) return;
+            if (!_clientScenes.ContainsKey(clientId))
+            {
+                _clientScenes[clientId] = NormalizeSceneName(ActiveSceneName.Value.ToString());
+            }
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+        public void ReportClientSceneServerRpc(FixedString64Bytes sceneName, RpcParams rpcParams = default)
+        {
+            SetClientSceneAuthoritative(rpcParams.Receive.SenderClientId, sceneName.ToString());
+        }
+
+        private void SetClientSceneAuthoritative(ulong clientId, string sceneName)
+        {
+            string normalized = NormalizeSceneName(sceneName);
+            _clientScenes.TryGetValue(clientId, out string prevScene);
+            _clientScenes[clientId] = normalized;
+
+            if (!string.Equals(prevScene, normalized, System.StringComparison.Ordinal))
+            {
+                _downedClients.Remove(clientId);
+                if (IsCombatScene(prevScene))
+                {
+                    EvaluateTeamWipeForScene(prevScene);
+                }
+            }
+
+            if (IsCombatScene(normalized))
+            {
+                EvaluateTeamWipeForScene(normalized);
+            }
+        }
 
         private void HandleLocalPlayerDownedChanged(bool isDowned)
         {
@@ -540,6 +955,11 @@ namespace PixelFrontier.Multiplayer
         public void ReportPlayerDownedServerRpc(bool isDowned, RpcParams rpcParams = default)
         {
             ulong clientId = rpcParams.Receive.SenderClientId;
+            if (!_clientScenes.ContainsKey(clientId))
+            {
+                _clientScenes[clientId] = NormalizeSceneName(SceneManager.GetActiveScene().name);
+            }
+
             if (isDowned)
             {
                 _downedClients.Add(clientId);
@@ -547,6 +967,10 @@ namespace PixelFrontier.Multiplayer
             else
             {
                 _downedClients.Remove(clientId);
+                if (_clientScenes.TryGetValue(clientId, out string scene))
+                {
+                    _pendingWipeTimersByScene.Remove(scene);
+                }
             }
 
             EvaluateTeamWipeOnServer();
@@ -563,7 +987,10 @@ namespace PixelFrontier.Multiplayer
         {
             if (!_downedClients.Contains(targetClientId)) return;
             _downedClients.Remove(targetClientId);
-            _teamWipeInProgress = false;
+            if (_clientScenes.TryGetValue(targetClientId, out string scene))
+            {
+                _pendingWipeTimersByScene.Remove(scene);
+            }
             BroadcastPlayerRevivedClientRpc(targetClientId, reviverName);
         }
 
@@ -580,23 +1007,73 @@ namespace PixelFrontier.Multiplayer
             }
         }
 
-        private void EvaluateTeamWipeOnServer()
+        private void EvaluateTeamWipeOnServer(ulong? excludedClientId = null)
         {
-            if (!IsServer || _teamWipeInProgress || NetworkManager.Singleton == null) return;
+            if (!IsServer) return;
+            EvaluateTeamWipeForScene("03_Exploration", excludedClientId);
+            EvaluateTeamWipeForScene("04_Arena", excludedClientId);
+            EvaluateTeamWipeForScene("05_Survival", excludedClientId);
+        }
 
-            string activeScene = SceneManager.GetActiveScene().name;
-            if (activeScene != "03_Exploration" && activeScene != "04_Arena" && activeScene != "05_Survival")
+        private bool EvaluateTeamWipeForScene(string sceneName, ulong? excludedClientId = null)
+        {
+            if (!IsServer || !IsCombatScene(sceneName) || _pendingWipeTimersByScene.ContainsKey(sceneName))
             {
-                return;
+                return false;
             }
 
-            int totalConnected = NetworkManager.Singleton.ConnectedClientsIds.Count;
-            if (ShouldTriggerTeamWipe(totalConnected, _downedClients.Count))
+            if (ShouldTriggerTeamWipeInScene(sceneName, _clientScenes, _downedClients, excludedClientId))
             {
-                _teamWipeInProgress = true;
-                _teamWipeReturnTimer = 2.0f;
-                BroadcastTeamWipeClientRpc();
+                _pendingWipeTimersByScene[sceneName] = 2.0f;
+                BroadcastTeamWipeForSceneClientRpc(new FixedString64Bytes(sceneName));
+                return true;
             }
+            return false;
+        }
+
+        private void ClearDownedClientsInScene(string sceneName)
+        {
+            if (string.IsNullOrEmpty(sceneName)) return;
+            var toRemove = new List<ulong>();
+            foreach (ulong cid in _downedClients)
+            {
+                if (_clientScenes.TryGetValue(cid, out string s) && string.Equals(s, sceneName, System.StringComparison.Ordinal))
+                {
+                    toRemove.Add(cid);
+                }
+            }
+            for (int i = 0; i < toRemove.Count; i++)
+            {
+                _downedClients.Remove(toRemove[i]);
+            }
+        }
+
+        public static bool ShouldTriggerTeamWipeInScene(
+            string combatSceneName,
+            IReadOnlyDictionary<ulong, string> clientScenes,
+            ISet<ulong> downedClients,
+            ulong? excludedClientId = null)
+        {
+            if (!IsCombatScene(combatSceneName) || clientScenes == null || downedClients == null)
+            {
+                return false;
+            }
+
+            int playersInScene = 0;
+            int downedInScene = 0;
+            foreach (var kvp in clientScenes)
+            {
+                if (excludedClientId.HasValue && kvp.Key == excludedClientId.Value) continue;
+                if (!string.Equals(kvp.Value, combatSceneName, System.StringComparison.Ordinal)) continue;
+
+                playersInScene++;
+                if (downedClients.Contains(kvp.Key))
+                {
+                    downedInScene++;
+                }
+            }
+
+            return ShouldTriggerTeamWipe(playersInScene, downedInScene);
         }
 
         public static bool ShouldTriggerTeamWipe(int connectedPlayerCount, int downedPlayerCount)
@@ -605,8 +1082,14 @@ namespace PixelFrontier.Multiplayer
         }
 
         [Rpc(SendTo.Everyone)]
-        private void BroadcastTeamWipeClientRpc()
+        private void BroadcastTeamWipeForSceneClientRpc(FixedString64Bytes wipedScene)
         {
+            string targetScene = wipedScene.ToString();
+            if (!string.Equals(SceneManager.GetActiveScene().name, targetScene, System.StringComparison.Ordinal))
+            {
+                return;
+            }
+
             if (GameManager.Instance != null && GameManager.Instance.CurrentSaveData != null)
             {
                 int penalty = Mathf.RoundToInt(WorldSelectionState.SessionGoldEarned * 0.15f);
@@ -619,26 +1102,95 @@ namespace PixelFrontier.Multiplayer
                 GameManager.Instance.SaveGame();
             }
 
-            EventBus.Publish(new CoopTeamWipeEvent("¡Todo el equipo ha caído! Volviendo juntos al Pueblo (-15% oro de sesión)..."));
+            EventBus.Publish(new CoopTeamWipeEvent("¡Todo el equipo ha caído! Volviendo al Pueblo (-15% oro de sesión)..."));
+        }
+
+        [Rpc(SendTo.Everyone)]
+        private void ReturnWipedSceneToTownClientRpc(FixedString64Bytes wipedScene)
+        {
+            string targetScene = wipedScene.ToString();
+            if (!string.Equals(SceneManager.GetActiveScene().name, targetScene, System.StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            if (SceneLoader.Instance != null)
+            {
+                SceneLoader.Instance.LoadScene("02_TownHub", useFade: true);
+            }
+            else if (Application.isPlaying)
+            {
+                SceneManager.LoadScene("02_TownHub");
+            }
         }
 
         private void HandleServerClientDisconnected(ulong clientId)
         {
             if (!IsServer) return;
+            _clientScenes.TryGetValue(clientId, out string departedScene);
             _downedClients.Remove(clientId);
-            int remaining = NetworkManager.Singleton != null
-                ? Mathf.Clamp(Mathf.Max(1, NetworkManager.Singleton.ConnectedClientsIds.Count - 1), 1, CoopDifficultyScaler.MaxPlayers)
-                : 1;
+            _clientScenes.Remove(clientId);
+
+            int remaining = 1;
+            if (NetworkManager.Singleton != null)
+            {
+                int activeOthers = 0;
+                var ids = NetworkManager.Singleton.ConnectedClientsIds;
+                for (int i = 0; i < ids.Count; i++)
+                {
+                    if (ids[i] != clientId) activeOthers++;
+                }
+                remaining = Mathf.Clamp(Mathf.Max(1, activeOthers), 1, CoopDifficultyScaler.MaxPlayers);
+            }
             ActivePlayerCount.Value = remaining;
-            EvaluateTeamWipeOnServer();
+
+            if (IsCombatScene(departedScene))
+            {
+                EvaluateTeamWipeForScene(departedScene, excludedClientId: clientId);
+            }
+            else
+            {
+                EvaluateTeamWipeOnServer(excludedClientId: clientId);
+            }
         }
 
         private void HandleSceneLoadEventCompleted(string sceneName, LoadSceneMode loadSceneMode, List<ulong> clientsCompleted, List<ulong> clientsTimedOut)
         {
             if (!IsServer) return;
-            ActiveSceneName.Value = new FixedString64Bytes(sceneName);
-            _downedClients.Clear();
-            _teamWipeInProgress = false;
+            string normalized = NormalizeSceneName(sceneName);
+            ActiveSceneName.Value = new FixedString64Bytes(normalized);
+            if (clientsCompleted != null)
+            {
+                for (int i = 0; i < clientsCompleted.Count; i++)
+                {
+                    ulong cid = clientsCompleted[i];
+                    _clientScenes[cid] = normalized;
+                    _downedClients.Remove(cid);
+                }
+            }
+            _pendingWipeTimersByScene.Remove(normalized);
+        }
+
+        public void RegisterClientSceneForTests(ulong clientId, string sceneName)
+        {
+            _clientScenes[clientId] = NormalizeSceneName(sceneName);
+        }
+
+        public void SetClientDownedForTests(ulong clientId, bool isDowned)
+        {
+            if (isDowned) _downedClients.Add(clientId);
+            else _downedClients.Remove(clientId);
+        }
+
+        public void RemoveClientForTests(ulong clientId)
+        {
+            _downedClients.Remove(clientId);
+            _clientScenes.Remove(clientId);
+        }
+
+        public bool EvaluateTeamWipeForSceneForTests(string sceneName)
+        {
+            return ShouldTriggerTeamWipeInScene(sceneName, _clientScenes, _downedClients);
         }
 
         // --- NetworkVariable Callbacks ---

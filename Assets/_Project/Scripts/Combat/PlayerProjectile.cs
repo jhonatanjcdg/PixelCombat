@@ -31,6 +31,8 @@ namespace PixelFrontier.Combat
         private bool _inflictsFreeze;
         private bool _visualOnly;
         private float _lifetime;
+        private float _remainingRange;
+        public ElementType Element { get; private set; }
         private float _trailTimer;
         private bool _consumed;
 
@@ -127,7 +129,9 @@ namespace PixelFrontier.Combat
             GameObject owner,
             bool inflictsBurn = false,
             bool inflictsFreeze = false,
-            bool visualOnly = false)
+            bool visualOnly = false,
+            ElementType element = ElementType.Physical,
+            float maxDistance = float.PositiveInfinity)
         {
             EnsureSceneCleanupHooked();
             GameObject template = EnsurePoolTemplate();
@@ -144,7 +148,7 @@ namespace PixelFrontier.Combat
             }
 
             PlayerProjectile proj = go.GetComponent<PlayerProjectile>();
-            proj.Launch(origin, direction, speed, rawAtk, knockback, visualType, targetLayers, owner, inflictsBurn, inflictsFreeze, visualOnly);
+            proj.Launch(origin, direction, speed, rawAtk, knockback, visualType, targetLayers, owner, inflictsBurn, inflictsFreeze, visualOnly, element, maxDistance);
             return proj;
         }
 
@@ -191,7 +195,9 @@ namespace PixelFrontier.Combat
             GameObject owner,
             bool inflictsBurn,
             bool inflictsFreeze,
-            bool visualOnly)
+            bool visualOnly,
+            ElementType element = ElementType.Physical,
+            float maxDistance = float.PositiveInfinity)
         {
             transform.position = origin;
             Vector2 dir = direction.sqrMagnitude > 0.0001f ? direction.normalized : Vector2.right;
@@ -204,6 +210,9 @@ namespace PixelFrontier.Combat
             _inflictsBurn = inflictsBurn;
             _inflictsFreeze = inflictsFreeze;
             _visualOnly = visualOnly;
+            Element = element != ElementType.Physical ? element :
+                inflictsBurn ? ElementType.Fire : inflictsFreeze ? ElementType.Ice : ElementType.Physical;
+            _remainingRange = Mathf.Max(0f, maxDistance);
             _lifetime = _visualType == ProjectileVisualType.Arrow ? 2.2f : 2.6f;
             _trailTimer = 0.03f;
             _consumed = false;
@@ -237,7 +246,11 @@ namespace PixelFrontier.Combat
                 // Subtle realistic arrow arc
                 _velocity.y -= 2.4f * dt;
             }
-            transform.position += step;
+            if (AdvanceUntilHit(step) || _remainingRange <= 0f)
+            {
+                DespawnSelf();
+                return;
+            }
 
             // Luminous magic trail particles
             if (_visualType != ProjectileVisualType.Arrow)
@@ -250,16 +263,29 @@ namespace PixelFrontier.Combat
                     PixelBurstVfx.Spawn(transform.position, c1, c2, 3, 1.3f, 0.5f, 0.22f, 0.36f);
                 }
             }
+        }
 
-            if (CheckCollision())
+        private float HitRadius => _visualType == ProjectileVisualType.Arrow ? 0.32f : 0.42f;
+
+        // Sample the path on slow frames so a fast shot cannot skip a nearby hurtbox.
+        private bool AdvanceUntilHit(Vector3 step)
+        {
+            step = Vector3.ClampMagnitude(step, _remainingRange);
+            float distance = step.magnitude;
+            _remainingRange -= distance;
+            int samples = Mathf.Max(1, Mathf.CeilToInt(distance / HitRadius));
+            Vector3 origin = transform.position;
+            for (int i = 1; i <= samples; i++)
             {
-                DespawnSelf();
+                transform.position = origin + step * ((float)i / samples);
+                if (CheckCollision()) return true;
             }
+            return false;
         }
 
         private bool CheckCollision()
         {
-            float radius = _visualType == ProjectileVisualType.Arrow ? 0.32f : 0.42f;
+            float radius = HitRadius;
             ContactFilter2D filter = default;
             if (_targetLayers.value != 0)
             {
@@ -281,13 +307,8 @@ namespace PixelFrontier.Combat
                     if (!_visualOnly)
                     {
                         float hitDir = _velocity.x >= 0f ? 1f : -1f;
-                        var info = new DamageInfo(_rawAtk, 1.0f, hitDir, _knockback, _owner);
+                        var info = new DamageInfo(_rawAtk, 1.0f, hitDir, _knockback, _owner, element: Element);
                         target.TakeDamage(in info);
-
-                        if (_inflictsBurn || _inflictsFreeze)
-                        {
-                            ApplyElementalEffect(col);
-                        }
                     }
 
                     SpawnImpactBurst(transform.position);
@@ -303,21 +324,6 @@ namespace PixelFrontier.Combat
             }
 
             return false;
-        }
-
-        private void ApplyElementalEffect(Collider2D col)
-        {
-            EnemyAI enemy = col.GetComponentInParent<EnemyAI>();
-            if (enemy != null)
-            {
-                enemy.ApplyElementalStatus(_inflictsBurn, _inflictsFreeze, _inflictsBurn ? 4.0f : 3.5f);
-                return;
-            }
-            BossAI boss = col.GetComponentInParent<BossAI>();
-            if (boss != null)
-            {
-                boss.ApplyElementalStatus(_inflictsBurn, _inflictsFreeze, _inflictsBurn ? 4.0f : 3.0f);
-            }
         }
 
         private void SpawnImpactBurst(Vector3 pos)

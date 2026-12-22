@@ -163,7 +163,7 @@ BoxCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0}
-    oldSize: {x: 1, y: 1}
+    oldSize: {x: 1.5, y: 1.5}
     newSize: {x: 1, y: 1}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
@@ -188,6 +188,12 @@ MonoBehaviour:
   attackDamage: 40
   knockbackForce: 4
   knockbackResist: 0.1
+  enemyData: {fileID: 11400000, guid: 7aae59c2141642643a8f858ab05fae40, type: 2}
+  enemyId: beetle
+  innateElement: 0
+  spriteRenderer: {fileID: 7158335080911120981}
+  whiteFlashMaterial: {fileID: 2100000, guid: 5d6636b73eff06c449fb35d016083afa, type: 2}
+  healthBar: {fileID: 0}
   patrolSpeed: 1.5
   chaseSpeed: 3.2
   patrolRange: 3.5
@@ -199,10 +205,14 @@ MonoBehaviour:
   canLungeOnAggro: 1
   lungeSpeedMultiplier: 1.65
   lungeCooldown: 4
-  enemyId: slime
-  spriteRenderer: {fileID: 7158335080911120981}
-  whiteFlashMaterial: {fileID: 2100000, guid: 5d6636b73eff06c449fb35d016083afa, type: 2}
-  healthBar: {fileID: 0}
+  canSmartJump: 1
+  jumpForce: 8.2
+  smartJumpCooldown: 1.05
+  meleeTelegraphDuration: 0.22
+  isRangedEnemy: 0
+  projectilePrefab: {fileID: 0}
+  rangedAttackRange: 7.5
+  projectileSpeed: 6.2
   pickupPrefab: {fileID: 4993512720091260731, guid: 70388df463d60a141b0a0199fe4e1c3b, type: 3}
   minDrops: 1
   maxDrops: 2
@@ -210,7 +220,11 @@ MonoBehaviour:
   statusEffectToInflict: 0
   statusApplyChance: 0.5
   eggPickupPrefab: {fileID: 0}
-  eggDropChance: 0.12
+  eggDropChance: 0
+  activeSimulationRadius: 28
+  behaviorArchetype: 0
+  alertNearbyAlliesOnHit: 1
+  allyAlertRadius: 6
 --- !u!114 &6948361214258041261
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -225,9 +239,24 @@ MonoBehaviour:
   m_EditorClassIdentifier: PixelFrontier.Gameplay::PixelFrontier.Combat.EnemyVisualAnimator
   targetRenderer: {fileID: 7158335080911120981}
   animationKind: 2
-  cycleSpeed: 5.5
-  squashAmount: 0.12
-  bobHeight: 0.08
+  idle:
+  - {fileID: 21300000, guid: 89972ad8172739d49b4fe572350e2dd6, type: 3}
+  - {fileID: 21300002, guid: 8c470959c5334ad9b00b41e1da0603ce, type: 3}
+  - {fileID: 21300004, guid: 8c470959c5334ad9b00b41e1da0603ce, type: 3}
+  - {fileID: 21300006, guid: 8c470959c5334ad9b00b41e1da0603ce, type: 3}
+  move:
+  - {fileID: 21300008, guid: 8c470959c5334ad9b00b41e1da0603ce, type: 3}
+  - {fileID: 21300010, guid: 8c470959c5334ad9b00b41e1da0603ce, type: 3}
+  - {fileID: 21300012, guid: 8c470959c5334ad9b00b41e1da0603ce, type: 3}
+  - {fileID: 21300014, guid: 8c470959c5334ad9b00b41e1da0603ce, type: 3}
+  - {fileID: 21300016, guid: 8c470959c5334ad9b00b41e1da0603ce, type: 3}
+  - {fileID: 21300018, guid: 8c470959c5334ad9b00b41e1da0603ce, type: 3}
+  windup: {fileID: 21300020, guid: 8c470959c5334ad9b00b41e1da0603ce, type: 3}
+  impact: {fileID: 21300022, guid: 8c470959c5334ad9b00b41e1da0603ce, type: 3}
+  recover: {fileID: 21300024, guid: 8c470959c5334ad9b00b41e1da0603ce, type: 3}
+  hurt: {fileID: 21300026, guid: 8c470959c5334ad9b00b41e1da0603ce, type: 3}
+  rise: {fileID: 21300028, guid: 8c470959c5334ad9b00b41e1da0603ce, type: 3}
+  fall: {fileID: 21300030, guid: 8c470959c5334ad9b00b41e1da0603ce, type: 3}
 --- !u!114 &5650042795268489642
 MonoBehaviour:
   m_ObjectHideFlags: 0
